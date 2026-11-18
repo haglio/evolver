@@ -14,8 +14,8 @@ from util.frame_hashes import (
     SAMPLE_HEIGHT,
     SAMPLE_WIDTH,
     align,
+    cut_from,
     frame_hashes,
-    locate,
 )
 
 
@@ -217,22 +217,21 @@ class TestAlign:
         assert abs(found.offset - 25.0) <= 1 / 8
 
 
-class TestLocate:
-    def test_picks_the_candidate_whose_frames_are_in_the_scene(self):
+class TestCutFrom:
+    def test_finds_every_candidate_whose_frames_are_in_the_scene_and_where(self):
         scene = _hashes(400)
         candidates = {
             Path("wrong.mp4"): _hashes(40, seed=7),
             Path("right.mp4"): scene[200:240],
-            Path("also wrong.mp4"): _hashes(40, seed=8),
+            Path("right too.mp4"): scene[80:120],
         }
 
-        found = locate(scene, candidates, fps=8.0)
+        found = cut_from(scene, candidates, fps=8.0)
 
-        assert found is not None
-        assert found.clip == Path("right.mp4")
-        assert found.offset == 25.0
+        assert {clip: alignment.offset for clip, alignment in found.items()} == {
+            Path("right.mp4"): 25.0, Path("right too.mp4"): 10.0}
 
     def test_no_candidate_belongs_to_this_scene(self):
         candidates = {Path(f"{i}.mp4"): _hashes(40, seed=10 + i) for i in range(3)}
 
-        assert locate(_hashes(400), candidates, fps=8.0) is None
+        assert cut_from(_hashes(400), candidates, fps=8.0) == {}

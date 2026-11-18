@@ -112,20 +112,11 @@ def _distances(clip: np.ndarray, scene: np.ndarray) -> np.ndarray:
     return _POPCOUNT[xor].sum(axis=2, dtype=np.uint8)
 
 
-@dataclass(frozen=True)
-class Match:
-    clip: Path
-    offset: float
-    score: float
-
-
-def locate(scene: np.ndarray, candidates: dict[Path, np.ndarray], *, fps: float) -> Match | None:
-    found = {
+def cut_from(
+    scene: np.ndarray, candidates: dict[Path, np.ndarray], *, fps: float,
+) -> dict[Path, Alignment]:
+    return {
         clip: alignment
         for clip, hashes in candidates.items()
         if (alignment := align(hashes, scene, fps=fps)) is not None
     }
-    if not found:
-        return None
-    clip = max(found, key=lambda candidate: found[candidate].score)
-    return Match(clip=clip, offset=found[clip].offset, score=found[clip].score)

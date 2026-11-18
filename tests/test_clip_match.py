@@ -113,6 +113,28 @@ class TestClipMatch(unittest.TestCase):
                 other = non_ai / "clips" / "Nora Quill - Scene Three 3.mp4"
                 assert scene_links.SCENE_ID not in _recorded(other)
 
+    def test_every_clip_cut_from_one_scene_is_linked_to_it(self):
+        with workspace_temp_dir() as root:
+            non_ai, settings = _library(root, ONE_SCENE_TWO_CLIPS)
+            scene_frames = _frames(400, seed=1)
+
+            def sampler(video, fps):
+                if video.parent.name == "scenes":
+                    return scene_frames
+                return scene_frames[80:120] if "Nights" in video.name else scene_frames[200:230]
+
+            with settings:
+                result = clip_match.run(fps=8.0, sampler=sampler)
+
+                scene = non_ai / "scenes" / "Nora-Quill_540-izb4ykfa.mp4"
+                offsets = {clip.name: (scene_links.scene_id(_recorded(clip)),
+                                       _recorded(clip).get("scene_offset"))
+                           for clip in sorted((non_ai / "clips").iterdir())}
+                assert result.matched == 2
+                assert offsets == {
+                    "Nora Quill - Nights of Nonsense 8.mp4": (_id(scene), 10.0),
+                    "Nora Quill - Scene Three 3.mp4": (_id(scene), 25.0)}
+
     def test_the_clips_own_record_survives_the_answer(self):
         with workspace_temp_dir() as root:
             non_ai, settings = _library(root, ONE_SCENE_TWO_CLIPS)

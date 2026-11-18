@@ -272,9 +272,11 @@ python tools/run_stage.py clip_match
 Only the `2D/non_AI` library is searched, that being where carved clips and the
 scenes they came from both live. A scene is any video with no `clip` record on
 its sidecar; every version of one cut is folded together so only the cheapest is
-decoded, and a clip's own version family (the one `tasks/nonai_group.py`
-records) is offered the winner's answer rather than told it, since a family read
-off names can hold two genuinely different cuts.
+decoded. Every clip whose frames are found in a scene is linked to it, each to
+the scene that holds it best, so one scene can have many clips. A clip's own
+version family (the one `tasks/nonai_group.py` records) is offered a linked
+version's answer rather than told it, since a family read off names can hold two
+genuinely different cuts.
 
 ## One-time correspondence check
 
