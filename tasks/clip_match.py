@@ -10,7 +10,7 @@ import numpy as np
 from app_support.video_names import stable_title
 
 from util import lanes, scene_links, sidecar
-from util.frame_hashes import SAMPLE_FPS, Match, align, frame_hashes, locate, sample_frames
+from util.frame_hashes import SAMPLE_FPS, Alignment, align, cut_from, frame_hashes, sample_frames
 from util.library_records import (
     CLIP_BLOCK,
     CLIP_PERFORMER_FIELD,
@@ -75,10 +75,12 @@ def run(
 
     result = ClipMatchResult(scenes=len(scenes), clips=len(clips))
     hashed = _hashed_once(sampler, fps)
-    matched = _best_scene_per_clip(_match_every_scene(scenes, clips, payloads, hashed, fps))
-    for scene, match in matched.items():
-        record(match.clip, scene, offset=match.offset)
-        _measure_the_winners_family(match.clip, scene, families[match.clip], hashed, fps)
+    matched = _best_scene_of_each_clip(scenes, clips, payloads, hashed, fps)
+    for clip, found in matched.items():
+        record(clip, found.scene, offset=found.alignment.offset)
+    for clip, found in matched.items():
+        _measure_the_rest_of_its_family(
+            found.scene, [entry for entry in families[clip] if entry not in matched], hashed, fps)
     result.matched = len(matched)
 
     log.info("Clip match done. Scenes: %d, clips: %d, matched: %d",
@@ -99,11 +101,17 @@ def _hashed_once(
     return hashed
 
 
-def _match_every_scene(
+@dataclass(frozen=True)
+class _Found:
+    scene: Path
+    alignment: Alignment
+
+
+def _best_scene_of_each_clip(
     scenes: list[_SceneCut], clips: list[Path], payloads: dict[Path, dict],
     hashed: Callable[[Path], np.ndarray], fps: float,
-) -> dict[Path, Match]:
-    matched: dict[Path, Match] = {}
+) -> dict[Path, _Found]:
+    matched: dict[Path, _Found] = {}
     for cut in scenes:
         candidates = [
             clip for clip in clips
@@ -111,21 +119,20 @@ def _match_every_scene(
         ]
         if not candidates:
             continue
-        found = locate(hashed(cut.cheapest), {c: hashed(c) for c in candidates}, fps=fps)
-        if found is not None:
-            matched[cut.cheapest] = found
+        found = cut_from(hashed(cut.cheapest), {c: hashed(c) for c in candidates}, fps=fps)
+        for clip, alignment in found.items():
             log.info("%4.0f%% %s @%.1fs <- %s",
-                     found.score * 100, cut.cheapest.name, found.offset, found.clip.name)
+                     alignment.score * 100, cut.cheapest.name, alignment.offset, clip.name)
+            held = matched.get(clip)
+            if held is None or held.alignment.score < alignment.score:
+                matched[clip] = _Found(cut.cheapest, alignment)
     return matched
 
 
-def _measure_the_winners_family(
-    winner: Path, scene: Path, family: tuple[Path, ...],
-    hashed: Callable[[Path], np.ndarray], fps: float,
+def _measure_the_rest_of_its_family(
+    scene: Path, family: list[Path], hashed: Callable[[Path], np.ndarray], fps: float,
 ) -> None:
     for entry in family:
-        if entry == winner:
-            continue
         own = align(hashed(entry), hashed(scene), fps=fps)
         if own is None:
             forget(entry, scene)
@@ -157,16 +164,6 @@ def _clip_families(clips: list[Path], payloads: dict[Path, dict]) -> dict[Path, 
         group = version.get(VERSION_GROUP_FIELD) if isinstance(version, dict) else None
         grouped.setdefault(str(group) if group else f"\0{clip}", []).append(clip)
     return {clip: tuple(family) for family in grouped.values() for clip in family}
-
-
-def _best_scene_per_clip(matched: dict[Path, Match]) -> dict[Path, Match]:
-    winner: dict[Path, Path] = {}
-    for scene, match in matched.items():
-        held = winner.get(match.clip)
-        if held is None or matched[held].score < match.score:
-            winner[match.clip] = scene
-    winners = set(winner.values())
-    return {scene: match for scene, match in matched.items() if scene in winners}
 
 
 def _largest_first(videos: list[Path]) -> list[Path]:
