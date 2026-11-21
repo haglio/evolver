@@ -137,6 +137,7 @@ class EvolverApp:
         self._runs.run_overran.connect(self._on_overrun)
 
         self._queue = QueueController(self._window, self._background)
+        self._queue.set_nonai_enabled(self._settings.nonai_upscale_enabled)
         self._queue.run_wanted.connect(self._runs.start_when_free)
         self._queue.presence_poll_wanted.connect(self._presence.poll)
         self._runs.run_ended.connect(self._scheduler.mark_idle)
@@ -224,6 +225,7 @@ class EvolverApp:
         self._settings.save()
         self._tray.set_nonai_enabled(enabled)
         self._window.set_nonai_enabled(enabled)
+        self._queue.set_nonai_enabled(enabled)
 
     def _show_settings(self):
         dialog = SettingsDialog(self._settings, self._window)

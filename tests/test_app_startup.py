@@ -34,6 +34,7 @@ from tests.gui_support import (
 )
 from tests.product_sources import PROJECT_ROOT
 from tests.temp_helpers import make_run_record, override_config
+from util.upscale_queue import NEXT, Entry, Head, UpscaleQueue
 
 
 def _calls_named(tree: ast.AST, name: str) -> bool:
@@ -487,6 +488,31 @@ class TestTheUpscaleQueueWindowsWiring:
             app._queue._window.current.now_withdrawn.emit()
 
         parked.assert_called_once_with()
+
+    def _opened_on_one_waiting_video(self, request):
+        with patch("gui.app.EvolverSettings.load", return_value=EvolverSettings()), \
+                patch("gui.app.BackgroundQueue", DoneWhileTheTestsPatchesStand):
+            app = build_evolver_app(request)
+        waiting = UpscaleQueue(rows=(Entry("lagoon/0 unsorted/a.mp4", "video one", 60.0),),
+                               head=Head(NEXT))
+        with patch("evolver.upscale_queue", return_value=waiting):
+            app._tray.queue_action.trigger()
+        return app
+
+    def test_while_the_switch_is_off_its_top_row_waits_for_the_switch(self, request):
+        app = self._opened_on_one_waiting_video(request)
+
+        assert app._queue._window.current._tree.topLevelItem(0).text(2) == (
+            "Next, once Enhance non-AI when idle is switched on")
+
+    def test_switching_it_on_in_the_tray_redraws_its_top_row(self, request):
+        app = self._opened_on_one_waiting_video(request)
+
+        with patch("gui.app.EvolverSettings.save"):
+            app._tray.nonai_action.trigger()
+
+        assert app._queue._window.current._tree.topLevelItem(0).text(2) == (
+            "Next, once you're away from the computer")
 
     def test_a_finished_run_redraws_it(self, request):
         app = self._opened(request)

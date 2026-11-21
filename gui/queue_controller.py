@@ -20,10 +20,16 @@ class QueueController(QObject):
         self._background = background
         self._window = OneWindow()
         self._shown = None
+        self._nonai_enabled = True
 
     @property
     def is_on_screen(self) -> bool:
         return self._window.is_on_screen
+
+    def set_nonai_enabled(self, enabled: bool) -> None:
+        self._nonai_enabled = enabled
+        if self._window.current is not None:
+            self._window.current.set_nonai_enabled(enabled)
 
     def show(self) -> None:
         if self._window.show(self._wired_window) is not None:
@@ -35,6 +41,7 @@ class QueueController(QObject):
 
     def _wired_window(self) -> UpscaleQueueWindow:
         window = UpscaleQueueWindow(self._parent_window)
+        window.set_nonai_enabled(self._nonai_enabled)
         window.arranged.connect(self._arrange)
         window.placed_first.connect(self._put_first)
         window.now_requested.connect(self._ask_for_now)

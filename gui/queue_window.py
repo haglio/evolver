@@ -17,6 +17,7 @@ from shared_ui.icons import qt_icon
 from shared_ui.spacing import MARGIN_STANDARD
 
 from gui import hold_words
+from gui.commands import NONAI
 from gui.status_symbols import GRAY
 from util import upscale_queue
 from util.selection_highlight import SELECTION_HIGHLIGHT
@@ -45,6 +46,7 @@ _STATE_WORDS = {
     upscale_queue.STARTING: "Starting at your request",
     upscale_queue.FINISHING: "Done enhancing; Evolver's next run replaces the original with it",
 }
+_NEXT_ONCE_SWITCHED_ON = f"Next, once {NONAI.label} is switched on"
 
 _RUNS_NOW_TIP = ("Enhancing now, even while you're at the computer. "
                  "Click to let it wait until you are away.")
@@ -202,6 +204,7 @@ class UpscaleQueueWindow(QDialog):
 
         self._pinned: set[str] = set()
         self._head: Head | None = None
+        self._nonai_enabled = True
         self._held: UpscaleQueue | None = None
         self._widest_columns = 0
 
@@ -228,6 +231,10 @@ class UpscaleQueueWindow(QDialog):
         self._mark_places()
         self._widen_for(self._tree.fit_columns())
         self._tree.verticalScrollBar().setValue(scrolled)
+
+    def set_nonai_enabled(self, enabled: bool) -> None:
+        self._nonai_enabled = enabled
+        self._mark_places()
 
     def _widen_for(self, columns: int) -> None:
         if columns <= self._widest_columns:
@@ -289,7 +296,7 @@ class UpscaleQueueWindow(QDialog):
             item = self._tree.topLevelItem(row)
             head = self._head if row == 0 else None
             item.setText(0, str(row + 1))
-            item.setText(2, _state_words(head) if head else "")
+            item.setText(2, _state_words(head, self._nonai_enabled) if head else "")
             item.setIcon(0, _arrow(head))
             item.setToolTip(0, _arrow_tip(head))
             in_flight = head is not None and head.in_flight
@@ -316,7 +323,9 @@ def _queue_heading(rows: tuple) -> str:
     return f"{videos}, {hours:.1f} hours of footage"
 
 
-def _state_words(head: Head) -> str:
+def _state_words(head: Head, nonai_enabled: bool) -> str:
+    if head.state == upscale_queue.NEXT and not nonai_enabled:
+        return _NEXT_ONCE_SWITCHED_ON
     words = _STATE_WORDS.get(head.state, head.state)
     if head.held_back:
         return f"{words} — {hold_words.said(head.held_back)}"

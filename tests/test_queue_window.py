@@ -99,6 +99,27 @@ class TestWhatItShows:
 
         assert window._tree.topLevelItem(0).text(2) == words
 
+    def test_with_the_switch_off_the_next_one_waits_for_the_switch(self, window):
+        window.set_nonai_enabled(False)
+        window.show_queue(queue(Head(NEXT), entry("lagoon/0 unsorted/a.mp4")))
+
+        assert window._tree.topLevelItem(0).text(2) == (
+            "Next, once Enhance non-AI when idle is switched on")
+
+    def test_switching_it_on_while_open_brings_back_the_wait_for_you_to_leave(self, window):
+        window.set_nonai_enabled(False)
+        window.show_queue(queue(Head(NEXT), entry("lagoon/0 unsorted/a.mp4")))
+
+        window.set_nonai_enabled(True)
+
+        assert window._tree.topLevelItem(0).text(2) == "Next, once you're away from the computer"
+
+    def test_with_the_switch_off_a_video_asked_for_still_says_it_is_enhancing(self, window):
+        window.set_nonai_enabled(False)
+        window.show_queue(queue(Head(ASKED_FOR, percent=2), entry("lagoon/0 unsorted/a.mp4")))
+
+        assert window._tree.topLevelItem(0).text(2) == "Enhancing at your request — 2% done"
+
     def test_the_heading_counts_the_videos_and_their_hours(self, window):
         window.show_queue(queue(None,
                                   entry("lagoon/0 unsorted/a.mp4", seconds=3600.0),
