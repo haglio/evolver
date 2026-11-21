@@ -137,7 +137,7 @@ The video library, `videos/videos`, also holds two folders that are not Evolver'
 pythonw.exe tray_app.py
 ```
 
-This starts a system tray icon. Right-click for the context menu (Open, Run now, Pause/resume scheduling, Enhance non-AI when idle, Settings, Stats, Enhance queue, Review non-AI trash, Restart, Quit) or double-click to open the main window with run history and live progress. The window's toolbar offers the same commands under the same names, Open aside, and on both Enhance non-AI when idle wears a switch that shows whether it is on. The menu's first line is the schedule's status: Scheduled with the time of the next run, Running, or Paused. Configure the run interval and Windows startup registration from Settings.
+This starts a system tray icon. Right-click for the context menu (Open, Run now, Pause/resume scheduling, Enhance non-AI when idle, Settings, Stats, Enhance queue, Review non-AI trash, Restart, Quit) or click it to open the main window with run history and live progress. The window's toolbar offers the same commands under the same names, Open aside, and on both Enhance non-AI when idle wears a switch that shows whether it is on. The menu's first line is the schedule's status: Scheduled with the time of the next run, Running, or Paused. Configure the run interval and Windows startup registration from Settings.
 
 Run history is stored as JSON files in `runs/` (gitignored). Settings are persisted to `gui_settings.json` (gitignored).
 

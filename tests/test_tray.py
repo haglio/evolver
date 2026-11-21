@@ -182,9 +182,16 @@ class TestTrayScheduleDisplay:
         tray._on_activated(QSystemTrayIcon.ActivationReason.DoubleClick)
         assert opened == [True]
 
-    def test_a_single_click_does_not_open_the_window(self):
+    def test_a_single_click_opens_the_window_as_lines_icon_does(self):
         tray = EvolverTray()
         opened = []
         tray.open_action.triggered.connect(lambda *_: opened.append(True))
         tray._on_activated(QSystemTrayIcon.ActivationReason.Trigger)
+        assert opened == [True]
+
+    def test_a_right_click_leaves_the_window_to_the_menu(self):
+        tray = EvolverTray()
+        opened = []
+        tray.open_action.triggered.connect(lambda *_: opened.append(True))
+        tray._on_activated(QSystemTrayIcon.ActivationReason.Context)
         assert opened == []

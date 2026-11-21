@@ -25,6 +25,9 @@ from gui.commands import (
 from gui.schedule_state import ScheduleStatus
 from gui.switches import MenuWithSwitches
 
+_OPENS_THE_WINDOW = (QSystemTrayIcon.ActivationReason.Trigger,
+                     QSystemTrayIcon.ActivationReason.DoubleClick)
+
 
 class EvolverTray(QSystemTrayIcon):
 
@@ -115,5 +118,5 @@ class EvolverTray(QSystemTrayIcon):
         self._status_action.setText(f"Status: {status.headline()}")
 
     def _on_activated(self, reason):
-        if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+        if reason in _OPENS_THE_WINDOW:
             self.open_action.trigger()
