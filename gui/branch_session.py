@@ -82,7 +82,8 @@ class BranchSession(QObject):
 
     def quit_question(self) -> str:
         return ("Quit this preview? Your usual Evolver takes the work back."
-                if self.is_preview else "Are you sure?")
+                if self.is_preview
+                else "Are you sure you want to quit Evolver? Its runs stop until you start it again.")
 
     def restart_launcher(self, *, showing: bool) -> str:
         if self.is_preview:

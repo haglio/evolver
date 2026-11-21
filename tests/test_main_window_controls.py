@@ -872,10 +872,15 @@ class TestEachToolbarButtonDoesItsJob:
         app._tray.open_action.trigger()
         assert app._window.isVisible()
 
-    def test_the_trays_quit_item_quits_without_asking(self, app, monkeypatch):
-        # The tray binds the bound _quit, so only QApplication.quit is observable.
-        asked = questions_answered(monkeypatch, QMessageBox.StandardButton.No)
+    def test_the_trays_quit_item_asks_the_windows_question_and_a_yes_quits(self, app, monkeypatch):
+        asked = questions_answered(monkeypatch, QMessageBox.StandardButton.Yes)
         with patch.object(app._app, "quit") as mock_app_quit:
             app._tray.quit_action.trigger()
+        assert [box.title for box in asked] == ["Quit Evolver"]
         mock_app_quit.assert_called_once()
-        assert asked == []
+
+    def test_a_no_to_the_trays_quit_question_changes_nothing(self, app, monkeypatch):
+        questions_answered(monkeypatch, QMessageBox.StandardButton.No)
+        with patch.object(app._app, "quit") as mock_app_quit:
+            app._tray.quit_action.trigger()
+        mock_app_quit.assert_not_called()

@@ -172,6 +172,12 @@ class TestHandingTheWorkBack:
 
         assert steps.mock_calls == [call.stand_evolver_down(), call.leaving()]
 
+    def test_the_usual_evolvers_quit_question_says_its_runs_stop_until_he_starts_it(self):
+        session, _steps = _session(preview=False)
+
+        assert session.quit_question() == (
+            "Are you sure you want to quit Evolver? Its runs stop until you start it again.")
+
     def test_stepping_aside_leaves_without_standing_evolver_down(self):
         session, steps = _session(preview=False)
 

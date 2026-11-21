@@ -5,6 +5,8 @@ from unittest.mock import MagicMock, patch
 
 from app_support import peer_watch as app_support_peer_watch
 from app_support.testing import stood_down, stood_down_asking
+from PySide6.QtWidgets import QMessageBox
+from shared_ui.testing import questions_answered
 
 import config
 from gui import peer_watch
@@ -147,8 +149,9 @@ class TestTheAppKeepsTheWatch:
 
         clear.assert_called_once()
 
-    def test_quitting_from_the_tray_stands_evolver_down(self, request):
+    def test_quitting_from_the_tray_stands_evolver_down(self, request, monkeypatch):
         app = build_evolver_app(request)
+        questions_answered(monkeypatch, QMessageBox.StandardButton.Yes)
 
         with patch("gui.peer_watch.stand_evolver_down") as stand_down, \
              patch.object(app._app, "quit"):

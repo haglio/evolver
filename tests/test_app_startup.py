@@ -189,15 +189,14 @@ class TestStartingInOrder:
 
 
 class TestQuitting:
-    def test_only_the_window_asks_before_quitting(self, request, monkeypatch):
+    def test_the_tray_and_the_window_both_ask_before_quitting(self, request, monkeypatch):
         with patch("gui.app.branch_session.BranchSession.quit") as quit_evolver:
             app = build_evolver_app(request)
             asked = questions_answered(monkeypatch, QMessageBox.StandardButton.No)
             app._tray.quit_action.trigger()
             app._window.quit_action.trigger()
 
-        assert (len(asked), quit_evolver.call_count) == (1, 1), (
-            "the window is where a stray click lands")
+        assert (len(asked), quit_evolver.call_count) == (2, 0)
 
 
 class TestTheRunLogWindow:

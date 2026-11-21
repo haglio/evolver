@@ -153,10 +153,10 @@ class EvolverApp:
             "queue": self._queue.show,
             "review_trash": partial(self._launch_tool, "review_trash_app.py"),
             "restart": self._restart,
+            "quit": self._confirm_quit,
         }
-        _wire(self._tray, {**shared_commands,
-                           "open": self._show_window, "quit": self._session.quit})
-        _wire(self._window, {**shared_commands, "quit": self._confirm_quit})
+        _wire(self._tray, {**shared_commands, "open": self._show_window})
+        _wire(self._window, shared_commands)
 
         self._app.commitDataRequest.connect(self._on_session_end)
 
