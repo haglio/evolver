@@ -16,7 +16,7 @@ class FakeGallery:
         self.answer = answer
         self.records: list[tuple[Path, dict]] = []
         self.watched_totals: list[dict[Path, dict]] = []
-        self.stars: list[tuple[Path, bool]] = []
+        self.favorites: list[tuple[Path, bool]] = []
         self.upscales: list[tuple[Path, dict]] = []
 
     def record(self, video: Path, record: dict) -> Handed | None:
@@ -27,8 +27,8 @@ class FakeGallery:
         self.watched_totals.append(dict(totals))
         return self.answer
 
-    def favorite(self, video: Path, starred: bool) -> Handed | None:
-        self.stars.append((video, starred))
+    def favorite(self, video: Path, is_favorite: bool) -> Handed | None:
+        self.favorites.append((video, is_favorite))
         return self.answer
 
     def upscaled(self, video: Path, provenance: dict) -> Handed | None:

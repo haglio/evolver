@@ -301,7 +301,7 @@ class TestThePhonesFolderCannotBeReached(unittest.TestCase):
                 result = watch_weights.run(gallery=gallery)
 
             assert not s.cursor.exists()
-        assert (result.favorites_added, gallery.stars) == (0, [])
+        assert (result.favorites_added, gallery.favorites) == (0, [])
 
     def test_a_folder_gone_from_a_drive_that_is_there_holds_nothing_back(self):
         gallery = FakeGallery()
@@ -327,7 +327,7 @@ class TestThePhonesFolderCannotBeReached(unittest.TestCase):
 
 
 class TestFavorites(unittest.TestCase):
-    def test_a_favorite_on_the_phone_stars_an_ai_video_in_the_gallery(self):
+    def test_a_favorite_on_the_phone_makes_an_ai_video_a_favorite_in_the_gallery(self):
         gallery = FakeGallery()
         with _setting() as s:
             _, upscale = s.sorted_clip("clip_a")
@@ -336,10 +336,10 @@ class TestFavorites(unittest.TestCase):
             result = watch_weights.run(gallery=gallery)
 
             assert not sidecar.sidecar_path(upscale).exists()
-        assert gallery.stars == [(upscale, True)]
+        assert gallery.favorites == [(upscale, True)]
         assert result.favorites_added == 1
 
-    def test_an_unfavorite_on_the_phone_takes_an_ai_video_s_star_off(self):
+    def test_an_unfavorite_on_the_phone_makes_an_ai_video_no_longer_a_favorite_in_the_gallery(self):
         gallery = FakeGallery()
         with _setting() as s:
             _, upscale = s.sorted_clip("clip_a")
@@ -347,7 +347,7 @@ class TestFavorites(unittest.TestCase):
 
             result = watch_weights.run(gallery=gallery)
 
-        assert gallery.stars == [(upscale, False)]
+        assert gallery.favorites == [(upscale, False)]
         assert result.favorites_removed == 1
 
     def test_a_favorite_on_the_phone_marks_a_non_ai_videos_record(self):
@@ -382,7 +382,7 @@ class TestFavorites(unittest.TestCase):
 
             result = watch_weights.run(gallery=gallery)
 
-        assert gallery.stars == [(upscale_b, True), (upscale_a, True)]
+        assert gallery.favorites == [(upscale_b, True), (upscale_a, True)]
         assert result.favorites_added == 1
 
     def test_the_cursor_a_single_journal_left_behind_speaks_for_the_phone_s_file_only(self):
@@ -398,7 +398,7 @@ class TestFavorites(unittest.TestCase):
             result = watch_weights.run(gallery=gallery)
 
             assert json.loads(s.cursor.read_text(encoding="utf-8")) == {"applied_through": {"warm-gun-journal.jsonl": 20, "warm-gun-journal-mac.jsonl": 10}}
-        assert gallery.stars == [(upscale_a, True)]
+        assert gallery.favorites == [(upscale_a, True)]
         assert result.favorites_added == 1
 
     def test_a_phone_favorite_is_handed_over_once_so_fun_time_can_undo_it(self):
@@ -410,7 +410,7 @@ class TestFavorites(unittest.TestCase):
 
             result = watch_weights.run(gallery=gallery)
 
-        assert gallery.stars == [(upscale, True)]
+        assert gallery.favorites == [(upscale, True)]
         assert result.favorites_added == 0
 
     def test_a_phone_favorite_for_a_video_not_here_yet_is_left_for_a_later_run(self):
@@ -420,11 +420,11 @@ class TestFavorites(unittest.TestCase):
             s.journal((10, "favorite", "1_sorted/provider2/portrait/clip_a.mp4"))
 
             watch_weights.run(gallery=gallery)
-            assert gallery.stars == []
+            assert gallery.favorites == []
             _, upscale = s.sorted_clip("clip_a")
             watch_weights.run(gallery=gallery)
 
-        assert gallery.stars == [(upscale, True)]
+        assert gallery.favorites == [(upscale, True)]
 
     def test_a_phone_favorite_the_gallery_could_not_take_is_handed_over_on_a_later_run(self):
         with _setting() as s:
@@ -436,7 +436,7 @@ class TestFavorites(unittest.TestCase):
             taken = watch_weights.run(gallery=gallery)
 
         assert (refused.favorites_added, taken.favorites_added) == (0, 1)
-        assert gallery.stars == [(upscale, True)]
+        assert gallery.favorites == [(upscale, True)]
 
     def test_a_phone_favorite_for_a_video_that_is_gone_holds_nothing_back(self):
         gallery = FakeGallery()
@@ -450,7 +450,7 @@ class TestFavorites(unittest.TestCase):
             first = watch_weights.run(gallery=gallery)
             again = watch_weights.run(gallery=gallery)
 
-        assert gallery.stars == [(upscale, True)]
+        assert gallery.favorites == [(upscale, True)]
         assert (first.favorites_added, again.favorites_added) == (1, 0)
 
     def test_a_favorite_fun_time_marked_stays_marked_through_the_stamping(self):
@@ -476,12 +476,12 @@ class TestFavorites(unittest.TestCase):
 
             result = watch_weights.run(gallery=gallery)
 
-        assert gallery.stars == [(upscale, True)]
+        assert gallery.favorites == [(upscale, True)]
         assert result.favorites_added == 1
 
 
 class TestTellingOrigeneratorsGallery(unittest.TestCase):
-    def test_the_gallery_takes_in_its_entries_once_this_run_handed_over_its_stars(self):
+    def test_the_gallery_takes_in_its_entries_once_this_run_handed_over_its_favorites(self):
         gallery = FakeGallery()
         with _setting() as s:
             _, upscale = s.sorted_clip("clip_a")
@@ -489,7 +489,7 @@ class TestTellingOrigeneratorsGallery(unittest.TestCase):
             seen = []
 
             def tell_the_gallery() -> bool:
-                seen.append(list(gallery.stars))
+                seen.append(list(gallery.favorites))
                 return True
 
             result = watch_weights.run(tell_the_gallery=tell_the_gallery, gallery=gallery)

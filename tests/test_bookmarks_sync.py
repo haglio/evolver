@@ -29,13 +29,13 @@ class SiteFavorites:
     def add(self, name: str, page: str = "") -> Path:
         self._metadata.mkdir(parents=True, exist_ok=True)
         video = touch_video(self._upscales / name)
-        self._rows[video] = kept_at(f"outside-{len(self._rows)}", video, starred=1, web_url=page,
+        self._rows[video] = kept_at(f"outside-{len(self._rows)}", video, favorite=1, web_url=page,
                                     source="outside")
         self._write()
         return video
 
-    def unstar(self, video: Path) -> None:
-        self._rows[video]["starred"] = 0
+    def unfavorite(self, video: Path) -> None:
+        self._rows[video]["favorite"] = 0
         self._write()
 
     def _write(self) -> None:
@@ -200,7 +200,7 @@ class TestBookmarksSync(unittest.TestCase):
             kept = faves.add("scene one.mp4", "https://example.com/keep")
             dropped = faves.add("scene two.mp4", "https://example.com/drop")
             self._sync(library, user_data_dir)
-            faves.unstar(dropped)
+            faves.unfavorite(dropped)
 
             result = self._sync(library, user_data_dir)
 
@@ -283,34 +283,54 @@ class TestBookmarksSync(unittest.TestCase):
             assert result.added == 0
             assert bookmarks_path.read_text(encoding="utf-8") == before
 
-    def test_an_ai_video_starred_in_the_gallery_is_bookmarked_by_its_page_there(self):
+    def test_an_ai_video_the_gallery_holds_as_a_favorite_is_bookmarked_by_its_page_there(self):
         with workspace_temp_dir() as root:
             library = LaneLibrary(root)
             user_data_dir, bookmarks_path = chrome_profile(root)
-            starred = touch_video(library.kino_upscales / "portrait" / "a-site" / "scene one_topaz.mp4")
-            unstarred = touch_video(library.kino_upscales / "portrait" / "a-site" / "scene two_topaz.mp4")
+            favorite_video = touch_video(library.kino_upscales / "portrait" / "a-site" / "scene one_topaz.mp4")
+            other_video = touch_video(library.kino_upscales / "portrait" / "a-site" / "scene two_topaz.mp4")
             with library.config():
-                mark(sidecar.sidecar_path(unstarred), True, page="https://example.com/old-sidecar")
+                mark(sidecar.sidecar_path(other_video), True, page="https://example.com/old-sidecar")
             a_gallery_of(root / "gallery.db", [
-                kept_at("outside-1", starred, starred=1, web_url="https://example.com/starred", source="outside"),
-                kept_at("outside-2", unstarred, starred=0, web_url="https://example.com/unstarred", source="outside"),
+                kept_at("outside-1", favorite_video, favorite=1, web_url="https://example.com/favorite", source="outside"),
+                kept_at("outside-2", other_video, favorite=0, web_url="https://example.com/not-a-favorite", source="outside"),
             ])
 
             result = self._sync(library, user_data_dir)
 
             written = json.loads(bookmarks_path.read_text(encoding="utf-8"))
             urls = [child["url"] for child in written["roots"]["bookmark_bar"]["children"][0]["children"]]
-        assert urls == ["https://example.com/starred"]
+        assert urls == ["https://example.com/favorite"]
         assert result.added == 1
 
-    def test_a_starred_video_origenerator_made_has_no_page_to_bookmark_and_is_not_counted(self):
+    def test_a_gallery_origenerator_has_not_yet_moved_to_the_favorite_column_keeps_its_bookmarks(self):
+        with workspace_temp_dir() as root:
+            library = LaneLibrary(root)
+            user_data_dir, bookmarks_path = chrome_profile(root)
+            favorite_video = touch_video(library.kino_upscales / "portrait" / "a-site" / "scene one_topaz.mp4")
+            library.metadata.mkdir(parents=True)
+            bookmarks_path.write_text(json.dumps(chrome_bookmarks_payload([
+                {"id": "20", "name": "a", "type": "url", "url": "https://example.com/favorite"},
+            ])), encoding="utf-8")
+            a_gallery_of(root / "gallery.db", [
+                kept_at("outside-1", favorite_video, starred=1, web_url="https://example.com/favorite",
+                        source="outside")])
+
+            result = self._sync(library, user_data_dir)
+
+            written = json.loads(bookmarks_path.read_text(encoding="utf-8"))
+            urls = [child["url"] for child in written["roots"]["bookmark_bar"]["children"][0]["children"]]
+        assert urls == ["https://example.com/favorite"]
+        assert (result.removed, result.already) == (0, 1)
+
+    def test_a_favorite_video_origenerator_made_has_no_page_to_bookmark_and_is_not_counted(self):
         with workspace_temp_dir() as root:
             library = LaneLibrary(root)
             user_data_dir, _bookmarks_path = chrome_profile(root)
             upscale = touch_video(library.kino_upscales / "portrait" / "origenerator" / "made_00001__topaz.mp4")
             library.metadata.mkdir(parents=True)
             a_gallery_of(root / "gallery.db", [{
-                "prompt_id": "made-1", "starred": 1, "evolver_upscale": str(upscale),
+                "prompt_id": "made-1", "favorite": 1, "evolver_upscale": str(upscale),
                 "output_files": json.dumps([{"filename": "made_00001_.mp4", "subfolder": "video"}])}])
 
             result = self._sync(library, user_data_dir)
@@ -333,14 +353,14 @@ class TestBookmarksSync(unittest.TestCase):
         assert urls == ["https://example.com/site"]
         assert (result.added, result.untaught) == (1, 0)
 
-    def test_a_starred_ai_video_whose_file_is_gone_is_left_out(self):
+    def test_a_favorite_ai_video_whose_file_is_gone_is_left_out(self):
         with workspace_temp_dir() as root:
             library = LaneLibrary(root)
             user_data_dir, _bookmarks_path = chrome_profile(root)
             gone = library.kino_upscales / "portrait" / "a-site" / "scene one_topaz.mp4"
             library.metadata.mkdir(parents=True)
             a_gallery_of(root / "gallery.db", [
-                kept_at("outside-1", gone, starred=1, web_url="https://example.com/gone", source="outside")])
+                kept_at("outside-1", gone, favorite=1, web_url="https://example.com/gone", source="outside")])
 
             result = self._sync(library, user_data_dir)
 
