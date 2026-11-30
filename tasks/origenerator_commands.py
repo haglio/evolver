@@ -130,8 +130,8 @@ class GalleryRecords:
         return self._hand_over("watched",
                                totals={str(video): counts for video, counts in totals.items()})
 
-    def favorite(self, video: Path, starred: bool) -> Handed | None:
-        return self._hand_over("favorite", "--video", str(video), "--on" if starred else "--off")
+    def favorite(self, video: Path, is_favorite: bool) -> Handed | None:
+        return self._hand_over("favorite", "--video", str(video), "--on" if is_favorite else "--off")
 
     def upscaled(self, video: Path, provenance: dict) -> Handed | None:
         return self._hand_over("upscaled", "--video", str(video), provenance=provenance)

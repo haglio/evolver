@@ -12,12 +12,12 @@ from urllib.parse import urlparse
 
 from app_support.favorites import Favorite
 from app_support.file_channel import write_whole
-from app_support.gallery_rows import OUTSIDE, source_of
+from app_support.gallery_rows import FAVORITE, OUTSIDE, source_of
 from app_support.kino_folder import is_ai_video
 
 import config
 from util import lanes, origenerator_gallery
-from util.origenerator_gallery import EVOLVER_UPSCALE, STARRED, WEB_URL
+from util.origenerator_gallery import EVOLVER_UPSCALE, WEB_URL
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -78,11 +78,11 @@ def run(
     if not lanes.kino_upscales_dir().is_dir():
         log.info("Kino's folder cannot be reached. Skipping bookmarks sync.")
         return result
-    starred = _starred_site_videos()
-    if starred is None:
+    site_favorites = _favorite_site_videos()
+    if site_favorites is None:
         result.gallery_unread = True
         return result
-    favorites = _pages_of(starred, config.SITE_PAGE_BASES)
+    favorites = _pages_of(site_favorites, config.SITE_PAGE_BASES)
     result.untaught = favorites.untaught
     result.no_url = favorites.no_url
     result.bad_url = favorites.bad_url
@@ -126,10 +126,10 @@ def run(
     return result
 
 
-def _starred_site_videos() -> list[Favorite] | None:
+def _favorite_site_videos() -> list[Favorite] | None:
     try:
         rows = origenerator_gallery.rows(("prompt_id", "output_files"),
-                                         optional=(EVOLVER_UPSCALE, STARRED, WEB_URL, "source"))
+                                         optional=(EVOLVER_UPSCALE, FAVORITE, WEB_URL, "source"))
     except FileNotFoundError:
         return []
     except sqlite3.Error:
@@ -137,7 +137,7 @@ def _starred_site_videos() -> list[Favorite] | None:
                     exc_info=True)
         return None
     return [Favorite(video=video, page=row.get(WEB_URL) or "")
-            for row in rows if row.get(STARRED) and source_of(row) == OUTSIDE
+            for row in rows if row.get(FAVORITE) and source_of(row) == OUTSIDE
             for video in _ai_videos_of(row)]
 
 

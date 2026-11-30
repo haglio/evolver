@@ -463,6 +463,26 @@
       "code_word": "nonai titles",
       "status": "ruled",
       "ruled": "2026-11-07, his words; the code keeps the stage's key, which the run history stores"
+    },
+    {
+      "id": "favorite",
+      "thing": "a video he has marked as a favorite, in Fun Time, on the phone or in Origenerator's gallery, where a star shows it; the Bookmarks sync stage writes the favorites' pages into Chrome",
+      "screen": [
+        "phone favorites added",
+        "phone favorites removed",
+        "favorites have no web page"
+      ],
+      "his_word": "favorite (2026-11-30: a star is how they are represented, but they should be known as favorites)",
+      "code_today": [
+        "favorite"
+      ],
+      "code_word": "favorite",
+      "status": "ruled",
+      "ruled": "2026-11-30, his words",
+      "retired": [
+        "starred",
+        "unstarred"
+      ]
     }
   ]
 }
