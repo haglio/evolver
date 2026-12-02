@@ -3,10 +3,10 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from app_support.testing import error_popup
+from app_support.work_on_this import WorkOnThis
 from PySide6.QtWidgets import QApplication
 from shared_ui.alert import Level, Link
 from shared_ui.gui_thread_collection import the_application
@@ -63,23 +63,12 @@ class TestShowError(unittest.TestCase):
         assert _shown(show_alert)[4] == [Link("Open its folder", folder)]
 
     @alert_shown()
-    def test_work_on_this_opens_a_session_in_the_checkout_that_showed_the_window_told_what_it_said(self, show_alert):
+    def test_work_on_this_opens_a_session_in_the_checkout_that_showed_the_window_told_of_its_run_history(
+            self, show_alert):
         alert.show_error("Evolver - Made-Up Error", "Video one has no script.")
 
-        link = urlsplit(show_alert.call_args.kwargs["work_on_this"])
-        asked = parse_qs(link.query)
-        assert (link.scheme, link.netloc, link.path) == ("claude", "code", "/new")
-        assert asked["folder"] == [str(Path(PROJECT_ROOT).resolve())]
-        assert "Evolver - Made-Up Error" in asked["q"][0]
-        assert "Video one has no script." in asked["q"][0]
-
-    @alert_shown()
-    def test_work_on_this_sends_the_session_to_the_debugging_skill_to_find_the_session_that_caused_it(self, show_alert):
-        alert.show_error("Evolver - Made-Up Error", "Video one has no script.")
-
-        asked = parse_qs(urlsplit(show_alert.call_args.kwargs["work_on_this"]).query)["q"][0]
-        assert "debugging skill" in asked
-        assert "which Claude session" in asked
+        assert show_alert.call_args.kwargs["work_on_this"] == WorkOnThis(
+            "Evolver", Path(PROJECT_ROOT).resolve(), "Evolver's log, its Run history")
 
     @alert_shown()
     def test_an_error_whose_window_was_shown_before_is_not_shown_again(self, show_alert):
@@ -94,6 +83,16 @@ class TestShowError(unittest.TestCase):
         alert.show_error("Evolver - Made-Up Reminder", "Sign in again.", work_on_this=False)
 
         assert [shown.kwargs["work_on_this"] for shown in show_alert.call_args_list] == [None, None]
+
+    @error_popup()
+    @alert_shown(side_effect=ImportError("no Qt"))
+    def test_the_windows_dialog_of_a_window_no_session_could_help_with_offers_no_work_on_this(
+        self, show_alert, show_error_popup,
+    ):
+        with self.assertLogs("util.alert", level="ERROR"):
+            alert.show_error("Evolver - Made-Up Reminder", "Sign in again.", work_on_this=False)
+
+        assert show_error_popup.call_args.kwargs["work_on_this"] is None
 
     @alert_shown()
     def test_a_window_no_session_could_help_with_is_still_the_red_x_window(self, show_alert):
@@ -129,7 +128,8 @@ class TestShowError(unittest.TestCase):
         with self.assertLogs("util.alert", level="ERROR") as logged:
             alert.show_error("Title", "Body")
 
-        show_error_popup.assert_called_once_with("Title", "Body", app_icon=alert.ICON_FILE)
+        show_error_popup.assert_called_once_with("Title", "Body", app_icon=alert.ICON_FILE,
+                                                 work_on_this=alert.WORK_ON_THIS)
         assert "Title" in logged.records[0].getMessage()
 
     @error_popup()
@@ -142,7 +142,8 @@ class TestShowError(unittest.TestCase):
         with self.assertLogs("util.alert", level="ERROR"):
             alert.show_error("Title", "Body", links=[("Open its folder", folder)])
 
-        show_error_popup.assert_called_once_with("Title", f"Body\n\n{folder}", app_icon=alert.ICON_FILE)
+        show_error_popup.assert_called_once_with("Title", f"Body\n\n{folder}", app_icon=alert.ICON_FILE,
+                                                 work_on_this=alert.WORK_ON_THIS)
 
     @error_popup()
     @alert_shown(side_effect=ImportError("no Qt"))
