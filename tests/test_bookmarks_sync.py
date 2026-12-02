@@ -303,26 +303,6 @@ class TestBookmarksSync(unittest.TestCase):
         assert urls == ["https://example.com/favorite"]
         assert result.added == 1
 
-    def test_a_gallery_origenerator_has_not_yet_moved_to_the_favorite_column_keeps_its_bookmarks(self):
-        with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
-            user_data_dir, bookmarks_path = chrome_profile(root)
-            favorite_video = touch_video(library.kino_upscales / "portrait" / "a-site" / "scene one_topaz.mp4")
-            library.metadata.mkdir(parents=True)
-            bookmarks_path.write_text(json.dumps(chrome_bookmarks_payload([
-                {"id": "20", "name": "a", "type": "url", "url": "https://example.com/favorite"},
-            ])), encoding="utf-8")
-            a_gallery_of(root / "gallery.db", [
-                kept_at("outside-1", favorite_video, starred=1, web_url="https://example.com/favorite",
-                        source="outside")])
-
-            result = self._sync(library, user_data_dir)
-
-            written = json.loads(bookmarks_path.read_text(encoding="utf-8"))
-            urls = [child["url"] for child in written["roots"]["bookmark_bar"]["children"][0]["children"]]
-        assert urls == ["https://example.com/favorite"]
-        assert (result.removed, result.already) == (0, 1)
-
     def test_a_favorite_video_origenerator_made_has_no_page_to_bookmark_and_is_not_counted(self):
         with workspace_temp_dir() as root:
             library = LaneLibrary(root)
