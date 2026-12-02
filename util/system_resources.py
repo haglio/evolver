@@ -1,50 +1,16 @@
 from __future__ import annotations
 
-import ctypes
 import shutil
 import time
 from pathlib import Path
 
-
-class _FileTime(ctypes.Structure):
-    _fields_ = [
-        ("dwLowDateTime", ctypes.c_ulong),
-        ("dwHighDateTime", ctypes.c_ulong),
-    ]
+from app_support.computer_load import memory_status, read_computer_seconds
 
 
-def _get_system_times() -> tuple[int, int, int]:
-    idle = _FileTime()
-    kernel = _FileTime()
-    user = _FileTime()
-    if not ctypes.windll.kernel32.GetSystemTimes(
-        ctypes.byref(idle),
-        ctypes.byref(kernel),
-        ctypes.byref(user),
-    ):
-        raise OSError("GetSystemTimes failed")
-    return _to_int(idle), _to_int(kernel), _to_int(user)
-
-
-def _to_int(value: _FileTime) -> int:
-    return (value.dwHighDateTime << 32) | value.dwLowDateTime
-
-
-def measure_cpu_busy_percent(sample_seconds: float, *, read_times=None) -> float:
-    read_times = read_times or _get_system_times
-    start_idle, start_kernel, start_user = read_times()
+def measure_cpu_busy_percent(sample_seconds: float, *, read=read_computer_seconds) -> float:
+    start = read()
     time.sleep(max(sample_seconds, 0.05))
-    end_idle, end_kernel, end_user = read_times()
-
-    idle_delta = end_idle - start_idle
-    kernel_delta = end_kernel - start_kernel
-    user_delta = end_user - start_user
-    total_delta = kernel_delta + user_delta
-    if total_delta <= 0:
-        return 0.0
-
-    busy_fraction = 1.0 - (idle_delta / total_delta)
-    return max(0.0, min(100.0, busy_fraction * 100.0))
+    return max(0.0, min(100.0, read().busy_share_since(start) * 100.0))
 
 
 def free_bytes(path: Path) -> int:
@@ -55,24 +21,6 @@ def free_gb(path: Path) -> float:
     return free_bytes(path) / (1024 ** 3)
 
 
-class _MemoryStatusEx(ctypes.Structure):
-    _fields_ = [
-        ("dwLength", ctypes.c_ulong),
-        ("dwMemoryLoad", ctypes.c_ulong),
-        ("ullTotalPhys", ctypes.c_ulonglong),
-        ("ullAvailPhys", ctypes.c_ulonglong),
-        ("ullTotalPageFile", ctypes.c_ulonglong),
-        ("ullAvailPageFile", ctypes.c_ulonglong),
-        ("ullTotalVirtual", ctypes.c_ulonglong),
-        ("ullAvailVirtual", ctypes.c_ulonglong),
-        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
-    ]
-
-
-def available_ram_gb() -> float:
-    status = _MemoryStatusEx()
-    status.dwLength = ctypes.sizeof(_MemoryStatusEx)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-        raise OSError("GlobalMemoryStatusEx failed")
-    return status.ullAvailPhys / (1024 ** 3)
+def available_ram_gb(*, read=memory_status) -> float:
+    return read().physical_free / (1024 ** 3)
 

@@ -3,17 +3,9 @@ from __future__ import annotations
 import inspect
 import unittest
 
-import pytest
+from app_support.computer_load import ComputerSeconds, MemoryStatus
 
 from util import system_resources
-
-
-def _fills(**fields):
-    def fake(ref):
-        for name, value in fields.items():
-            setattr(ref._obj, name, value)
-        return 1
-    return fake
 
 
 class TestCpuBusyPercentSurface:
@@ -31,27 +23,15 @@ class TestCpuBusyPercentSurface:
 
 class TestAvailableRamConversion:
 
-    def test_avail_phys_bytes_come_back_as_gb(self, monkeypatch):
-        monkeypatch.setattr(
-            system_resources.ctypes.windll.kernel32, "GlobalMemoryStatusEx",
-            _fills(ullAvailPhys=6 * 1024**3),
-        )
-        assert system_resources.available_ram_gb() == 6.0
+    def test_free_physical_bytes_come_back_as_gb(self):
+        free = MemoryStatus(physical_free=6 * 1024**3, commit_free=0, commit_limit=0)
 
-    def test_the_conversion_is_exactly_binary_gb_for_the_encode_start_decision(self, monkeypatch):
-        monkeypatch.setattr(
-            system_resources.ctypes.windll.kernel32, "GlobalMemoryStatusEx",
-            _fills(ullAvailPhys=3 * 1024**3 + 512 * 1024**2),
-        )
-        assert system_resources.available_ram_gb() == 3.5
+        assert system_resources.available_ram_gb(read=lambda: free) == 6.0
 
-    def test_a_failing_call_raises_instead_of_reporting_zero_ram(self, monkeypatch):
-        monkeypatch.setattr(
-            system_resources.ctypes.windll.kernel32, "GlobalMemoryStatusEx",
-            lambda ref: 0,
-        )
-        with pytest.raises(OSError, match="GlobalMemoryStatusEx failed"):
-            system_resources.available_ram_gb()
+    def test_the_conversion_is_exactly_binary_gb_for_the_encode_start_decision(self):
+        free = MemoryStatus(physical_free=3 * 1024**3 + 512 * 1024**2, commit_free=0, commit_limit=0)
+
+        assert system_resources.available_ram_gb(read=lambda: free) == 3.5
 
 
 class TestAvailableRam(unittest.TestCase):
@@ -63,4 +43,5 @@ class TestAvailableRam(unittest.TestCase):
 
 class TestMeasuringTheCpu:
     def test_a_clock_that_did_not_move_reads_as_idle(self):
-        assert system_resources.measure_cpu_busy_percent(0.0, read_times=lambda: (10, 20, 30)) == 0.0
+        assert system_resources.measure_cpu_busy_percent(
+            0.0, read=lambda: ComputerSeconds(busy=20.0, all=30.0)) == 0.0

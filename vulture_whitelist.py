@@ -27,9 +27,6 @@ _.handle_endtag
 _.handle_startendtag
 _.handle_data
 
-# -- Win32 ctypes struct fields (consumed by C API, not Python) --
-_.dwLength
-
 # -- Dataclass fields consumed via dataclasses.asdict() --
 _.stopped_at_budget
 
