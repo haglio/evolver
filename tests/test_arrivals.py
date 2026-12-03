@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from tasks import arrivals
 
 FILED = "videos/2D/{}/non_AI/full/other"
+LAST_WRITTEN = 1_000_000
 
 
 def _waiting(library: Path, name: str = "video one.mp4") -> Path:
     video = library / "items/inbox" / FILED.format("unspecified_geometry") / name
     video.parent.mkdir(parents=True, exist_ok=True)
     video.write_bytes(b"a video")
+    os.utime(video, (LAST_WRITTEN, LAST_WRITTEN))
     return video
 
 
@@ -37,7 +40,8 @@ def test_its_record_and_funscript_are_filed_with_it(tmp_path):
 
     arrivals.run(tmp_path / "items", orientation_of=lambda video: "portrait")
 
-    assert _beside(tmp_path, "metadata/originals", "portrait", "video one.json").read_text(encoding="utf-8") ==         "video one.json"
+    assert _beside(tmp_path, "metadata/originals", "portrait", "video one.json").read_text(
+        encoding="utf-8") == "video one.json"
     assert _beside(tmp_path, "funscripts/non_trash", "portrait", "video one.funscript").read_text(
         encoding="utf-8") == "video one.funscript"
 
@@ -61,3 +65,23 @@ def test_a_copy_origenerator_sent_of_an_item_it_already_filed_is_left_for_enhanc
 
     assert sent.is_file()
     assert result.moved == 0
+
+
+def test_an_arrival_written_to_in_the_last_minutes_is_left_as_still_downloading(tmp_path):
+    waiting = _waiting(tmp_path)
+
+    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape",
+                          now=lambda: LAST_WRITTEN + arrivals.QUIET_SECONDS - 1)
+
+    assert waiting.is_file()
+    assert result.moved == 0
+
+
+def test_an_arrival_is_held_open_for_as_long_as_any_program_has_it_open(tmp_path):
+    waiting = _waiting(tmp_path)
+
+    with waiting.open("rb"):
+        while_open = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape")
+    once_closed = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape")
+
+    assert (while_open.moved, once_closed.moved) == (0, 1)
