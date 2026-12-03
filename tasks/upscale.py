@@ -238,8 +238,8 @@ def _take_the_sent_copy_out_of_the_inbox(original: Path) -> None:
     sent = library_layout.sent_copy_of(original)
     if sent is None:
         return
-    for left in (sent, library_layout.kept_for(sent)[0]):
-        left.unlink(missing_ok=True)
+    sent.unlink(missing_ok=True)
+    lanes.delete_the_record_of(sent)
 
 
 def _why_stop_before_another(already_worked: bool, budget: _Budget, low_disk: LowDiskWarning,
