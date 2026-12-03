@@ -378,6 +378,13 @@ class TestEachStagesWork:
 
         done.assert_called_once_with(library / "items")
 
+    def test_genau_delivery_has_nothing_to_finish_in_a_reorganized_library(self):
+        with override_config(FILING=Filing(Path("C:/a library"), reorganized=True)),                 patch("evolver.genau_deliver.run") as todays:
+            did = _stage("genau_deliver").run(evolver.ThisRun())
+
+        todays.assert_not_called()
+        assert did == GenauDeliverResult()
+
 
 def _after(**outcomes) -> evolver.ThisRun:
     return evolver.ThisRun(outcomes=dict(outcomes))

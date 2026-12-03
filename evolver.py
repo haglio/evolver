@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from types import MappingProxyType
 
-from app_support import live_session
+from app_support import library_layout, live_session
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 import check_correspondence
@@ -41,6 +41,7 @@ from tasks import (
     video_kinds,
     watch_weights,
 )
+from tasks.genau_deliver import GenauDeliverResult
 from tasks.origenerator_commands import DowntimeResult
 from tasks.sort import SortResult
 from tasks.upscale import UpscaleResult
@@ -184,9 +185,16 @@ def _verify(this_run: ThisRun) -> StageResult | Skipped:
     return check_correspondence.run(show_popup=True)
 
 
+def _filing() -> library_layout.Filing:
+    return config.FILING
+
+
 def _sort_inbox() -> SortResult:
-    filing = config.FILING
-    return arrivals.run(filing.items) if filing.reorganized else sort.run()
+    return arrivals.run(_filing().items) if _filing().reorganized else sort.run()
+
+
+def _deliver_to_genau() -> GenauDeliverResult:
+    return GenauDeliverResult() if _filing().reorganized else genau_deliver.run()
 
 
 SECTIONS: tuple[Section, ...] = (
@@ -234,7 +242,7 @@ SECTIONS: tuple[Section, ...] = (
               (0xED, 0xC9, 0x48), run=_upscale),
         Stage("genau_deliver", "Genau delivery",
               f"Finish each Genau-lane {_FLICK} that enhancing put in the folder Genau plays from: save its audio and retire the `1_sorted` copy it was made from",
-              (0x7B, 0x41, 0x73), run=lambda _: genau_deliver.run()),
+              (0x7B, 0x41, 0x73), run=lambda _: _deliver_to_genau()),
         Stage("verify", "Correspondence check",
               f"Verify every `1_sorted` video and {_FLICK} has its enhanced copy in its Kino or Genau folder, and no enhanced copy is missing from either",
               (0xFF, 0x9D, 0x83), run=_verify),
