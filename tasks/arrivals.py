@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from pathlib import Path
+
+from app_support import library_layout
+
+from tasks.sort import SortResult
+from util import ffprobe, orientation
+from util.media_files import library_videos, retry_while_in_use
+
+log = logging.getLogger(__name__)
+
+
+def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientation_of) -> SortResult:
+    result = SortResult()
+    for waiting in library_videos(Path(items) / library_layout.INBOX):
+        if _is_a_sent_copy(waiting):
+            continue
+        measured = orientation_of(waiting)
+        if measured not in orientation.SORTED:
+            result.skipped_unknown += 1
+            continue
+        filed = library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=measured)
+        for kept, home in ((waiting, filed), *zip(library_layout.kept_for(waiting), library_layout.kept_for(filed), strict=True)):
+            if kept.exists():
+                _move(kept, home)
+        result.moved += 1
+    log.info("Arrivals filed among the originals: %d, left unmeasured in the inbox: %d",
+             result.moved, result.skipped_unknown)
+    return result
+
+
+def _move(kept: Path, home: Path) -> None:
+    home.parent.mkdir(parents=True, exist_ok=True)
+    retry_while_in_use(lambda: kept.replace(home))
+
+
+def _is_a_sent_copy(waiting: Path) -> bool:
+    return any(library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=measured).is_file()
+               for measured in orientation.SORTED)
