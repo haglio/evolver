@@ -15,7 +15,7 @@ from tasks.script_versions import (
     copy_missing_version_scripts,
     version_key,
 )
-from util import ffprobe, lanes, renamed_videos
+from util import ffprobe, lanes, renamed_videos, trash_folders
 from util.alert import show_error
 from util.library_moves import move_its_records
 from util.media_files import (
@@ -200,11 +200,15 @@ def _report(result: ScriptsSyncResult, trees: Trees, show_popup: bool):
 def _align_scripts(trees: Trees, video_index: dict[str, list[Path]],
                    vr_out_of_reach: bool) -> _Aligned:
     aligned = _Aligned()
+    stems_in_trash = trash_folders.stems_in_trash()
     for script_path in _iter_funscripts(trees.scripts, trees.unmatched):
         if vr_out_of_reach and _may_match_a_vr_video(script_path, trees):
             aligned.not_checked += 1
             continue
         matches = _matching_videos_for_script(script_path, video_index, trees)
+        if not matches and _kept_for_its_upscale_in_trash(script_path, stems_in_trash, trees):
+            aligned.already_aligned += 1
+            continue
         if not matches:
             aligned.orphans.append(script_path)
             continue
@@ -408,6 +412,11 @@ def _matching_videos_for_script(script_path: Path, video_index: dict[str, list[P
     same_source = [video_path for video_path in matches
                    if ai_filing(filed[video_path]).source == source]
     return same_source if source and same_source else matches
+
+
+def _kept_for_its_upscale_in_trash(script_path: Path, stems_in_trash: set[str], trees: Trees) -> bool:
+    return (script_path.stem in stems_in_trash and not _waiting(script_path, trees)
+            and lanes.filed_in_kino(script_path.relative_to(trees.scripts)) is not None)
 
 
 def _may_match_a_vr_video(script_path: Path, trees: Trees) -> bool:

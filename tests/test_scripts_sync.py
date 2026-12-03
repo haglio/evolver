@@ -15,6 +15,7 @@ from util.library_records import ID_KEY, VIDEO_BLOCK, VIDEO_DURATION_FIELD
 def _places_pointed_away(video_root, script_root) -> dict:
     return {"VIDEO_LIBRARY_DIR": video_root, "SCRIPT_LIBRARY_DIR": script_root,
             "KINO_DIR": video_root / "kino",
+            "GENAU_DIR": video_root / "genau", "GENAU_TRASH_DIR": video_root / "genau" / "trash",
             "NONAI_RETIRED_ROOT": None, "VR_VIDEO_DIR": None,
             "UNMATCHED_SCRIPTS_DIR": script_root.parent / "unmatched_scripts",
             "GENERATED_SCRIPTS_DIR": script_root.parent / "generated"}
@@ -749,6 +750,21 @@ class TestOneVideoSentDownTwoLanes(unittest.TestCase):
                 result = scripts_sync.run()
 
             assert result.ambiguous == 0
+            assert result.already_aligned == 1
+            assert given.is_file()
+
+    def test_the_script_of_an_upscale_sent_to_kinos_trash_stays_where_the_upscale_comes_back_to(self):
+        with workspace_temp_dir() as root:
+            video_root, script_root = root / "videos", root / "scripts"
+            given = script_root / "kino" / self.AI / "portrait" / "lane_a" / "clip_topaz.funscript"
+            _write(video_root / self.AI / "1_sorted" / "lane_a" / "portrait" / "clip.mp4",
+                   video_root / "kino" / "trash" / "clip_topaz__dup1.mp4",
+                   given)
+
+            with library_overrides(video_root, script_root):
+                result = scripts_sync.run()
+
+            assert result.unmatched_paths == []
             assert result.already_aligned == 1
             assert given.is_file()
 
