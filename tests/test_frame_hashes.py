@@ -6,15 +6,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+from app_support.black_margins import Picture
 
 from tests.product_sources import PROJECT_ROOT
 from util import frame_hashes as fh
 from util.frame_hashes import (
-    REAL_LETTERBOX_MIN_CONTENT,
     SAMPLE_HEIGHT,
     SAMPLE_WIDTH,
     align,
-    content_crop_in,
     frame_hashes,
     locate,
 )
@@ -45,136 +44,6 @@ class TestFrameHashes:
         assert len(set(frame_hashes(frames).tolist())) == 20
 
 
-class TestContentCropIn:
-
-    def _report(self, width: int, height: int, x: int = 0, y: int = 0) -> tuple[int, int, int, int]:
-        return x, y, x + width, y + height
-
-    def test_finds_the_content_inside_a_pillarboxed_frame(self):
-        report = self._report(1440, 1080, x=240)
-
-        assert content_crop_in([report], 1920, 1080) == (1440, 1080, 240, 0)
-
-    def test_a_frame_with_no_bars_is_left_alone(self):
-        report = self._report(1920, 1080)
-
-        assert content_crop_in([report], 1920, 1080) is None
-
-    def test_the_widest_window_wins(self):
-        dark = self._report(600, 400, x=660, y=340)
-        lit = self._report(1440, 1080, x=240)
-
-        assert content_crop_in([dark, lit, dark], 1920, 1080) == (1440, 1080, 240, 0), (
-            "a dark moment can only make bars appear that are not there")
-
-    def test_a_video_that_reads_as_nearly_all_black_is_left_alone(self):
-        sliver = int(1080 * REAL_LETTERBOX_MIN_CONTENT) - 20
-        report = self._report(1920, sliver, y=(1080 - sliver) // 2)
-
-        assert content_crop_in([report], 1920, 1080) is None
-
-    def test_nothing_measured_means_nothing_cropped(self):
-        assert content_crop_in([None, None], 1920, 1080) is None
-
-    def test_the_rectangle_is_even_on_every_side(self):
-        crop = content_crop_in([self._report(1437, 1077, x=241, y=1)], 1920, 1080)
-
-        assert crop is not None
-        assert not any(value % 2 for value in crop)
-
-    def test_an_odd_rectangle_is_rounded_outward(self):
-        crop_width, crop_height, left, upper = content_crop_in(
-            [self._report(1436, 1076, x=241, y=1)], 1920, 1080)
-
-        outward = "rounding inward would make it the tightest reading, not the widest"
-        assert left <= 241, outward
-        assert upper <= 1, outward
-        assert left + crop_width >= 241 + 1436, outward
-        assert upper + crop_height >= 1 + 1076, outward
-
-
-def _pillarboxed(width: int = 64, height: int = 36, bar: int = 8, black: int = 16) -> np.ndarray:
-    frame = np.full((height, width), 120, dtype=np.uint8)
-    frame[:, :bar] = black
-    frame[:, width - bar:] = black
-    return frame
-
-
-def _pgm(*frames: np.ndarray) -> bytes:
-    return b"".join(
-        b"P5\n%d %d\n255\n" % (frame.shape[1], frame.shape[0]) + frame.tobytes() for frame in frames)
-
-
-class TestContentCorners:
-    def test_the_black_bars_either_side_are_left_outside(self):
-        assert fh.content_corners([_pillarboxed()]) == (8, 0, 56, 36)
-
-    def test_a_line_as_dark_as_ffmpegs_old_limit_counts_as_black(self):
-        assert fh.content_corners([_pillarboxed(black=24)]) == (8, 0, 56, 36)
-
-    def test_a_line_lit_in_any_frame_is_content(self):
-        dark = np.full((36, 64), 16, dtype=np.uint8)
-
-        assert fh.content_corners([dark, _pillarboxed(), dark]) == (8, 0, 56, 36)
-
-    def test_frames_that_are_black_throughout_measure_nothing(self):
-        assert fh.content_corners([np.full((36, 64), 16, dtype=np.uint8)]) is None
-
-    def test_no_frames_measure_nothing(self):
-        assert fh.content_corners([]) is None
-
-
-class TestMeasuringTheBars:
-    def _measured(self, stdout: bytes):
-        seen: dict[str, list[str]] = {}
-
-        class _Finished:
-            def __init__(self):
-                self.stdout = stdout
-
-        with patch.object(fh.subprocess, "run",
-                          lambda command, **kwargs: seen.update(command=command) or _Finished()):
-            return fh._measure_content(Path("scene.mp4"), 12.0), seen["command"]
-
-    def test_the_frames_ffmpeg_hands_back_are_measured_in_full(self):
-        corners, _command = self._measured(_pgm(_pillarboxed(), _pillarboxed()))
-
-        assert corners == (8, 0, 56, 36)
-
-    def test_it_reads_a_few_frames_a_second_of_the_window_after_the_moment(self):
-        _corners, command = self._measured(b"")
-
-        assert command[command.index("-ss") + 1] == "12.000"
-        assert command[command.index("-t") + 1] == str(fh.PROBE_SECONDS)
-        assert command[command.index("-vf") + 1] == f"fps={fh.FRAMES_MEASURED_PER_SECOND}"
-
-    def test_its_ffmpeg_decodes_below_normal_priority(self):
-        seen = {}
-
-        class _Finished:
-            stdout = b""
-
-        with patch.object(fh.subprocess, "run", lambda command, **kwargs: seen.update(kwargs) or _Finished()):
-            fh._measure_content(Path("scene.mp4"), 12.0)
-
-        assert seen["creationflags"] & subprocess.BELOW_NORMAL_PRIORITY_CLASS, "whatever he is doing comes first"
-
-    def test_a_video_ffmpeg_cannot_open_measures_nothing(self):
-        with patch.object(fh.subprocess, "run", side_effect=OSError("no ffmpeg")):
-            assert fh._measure_content(Path("scene.mp4"), 12.0) is None
-
-
-class TestContentCrop:
-    def test_a_video_ffprobe_cannot_measure_is_not_cropped(self):
-        with patch.object(fh.ffprobe, "video_dimensions", return_value=None):
-            assert fh.content_crop(Path("gone.mp4")) is None
-
-    def test_a_video_with_no_duration_is_not_cropped(self):
-        with patch.object(fh.ffprobe, "video_dimensions", return_value=(1920, 1080)), \
-             patch.object(fh.ffprobe, "duration_seconds", return_value=None):
-            assert fh.content_crop(Path("gone.mp4")) is None
-
-
 class TestSampleFrames:
     def _filters(self, crop) -> str:
         seen: dict[str, list[str]] = {}
@@ -183,7 +52,7 @@ class TestSampleFrames:
             stdout = b""
             stderr = b""
 
-        with patch.object(fh, "content_crop", lambda video: crop), \
+        with patch.object(fh, "picture_of", lambda video: crop), \
              patch.object(fh.subprocess, "run",
                           lambda command, **kwargs: seen.update(command=command) or _Finished()):
             fh.sample_frames(Path("scene.mp4"), 8.0)
@@ -191,7 +60,7 @@ class TestSampleFrames:
         return command[command.index("-vf") + 1]
 
     def test_the_bars_come_off_before_the_frame_is_scaled_down(self):
-        assert self._filters((1440, 1080, 240, 0)) == (
+        assert self._filters(Picture(1440, 1080, 240, 0)) == (
             f"fps=8.0,crop=1440:1080:240:0,scale={SAMPLE_WIDTH}:{SAMPLE_HEIGHT}:flags=area"
         )
 
@@ -201,7 +70,7 @@ class TestSampleFrames:
         )
 
     def _decoded(self, run):
-        with patch.object(fh, "content_crop", lambda video: None), \
+        with patch.object(fh, "picture_of", lambda video: None), \
              patch.object(fh.subprocess, "run", run), \
              patch.object(fh.log, "warning") as warning:
             frames = fh.sample_frames(Path("scene.mp4"), 8.0)
@@ -258,7 +127,7 @@ class TestFramesAt:
         class _Finished:
             stdout = bytes(SAMPLE_HEIGHT * SAMPLE_WIDTH)
 
-        with patch.object(fh, "content_crop", lambda video: (1440, 1080, 240, 0)), \
+        with patch.object(fh, "picture_of", lambda video: Picture(1440, 1080, 240, 0)), \
              patch.object(fh.subprocess, "run",
                           lambda command, **kwargs: commands.append(command) or _Finished()):
             frames = fh.frames_at(Path("scene.mp4"), seconds)
@@ -284,7 +153,7 @@ class TestFramesAt:
         class _Nothing:
             stdout = b""
 
-        with patch.object(fh, "content_crop", lambda video: None), \
+        with patch.object(fh, "picture_of", lambda video: None), \
              patch.object(fh.subprocess, "run", lambda command, **kwargs: _Nothing()):
             assert len(fh.frames_at(Path("scene.mp4"), [1.0, 2.0])) == 0
 

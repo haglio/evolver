@@ -1,16 +1,14 @@
 from __future__ import annotations
 
 import logging
-import re
 import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from app_support.black_margins import Picture, picture_of
 from app_support.subprocess_utils import hidden_subprocess_kwargs
-
-from util import ffprobe
 
 log = logging.getLogger(__name__)
 
@@ -28,104 +26,13 @@ MIN_SHARE_OF_THE_CLIP_AT_ONE_OFFSET = 0.25
 
 _POPCOUNT = np.array([i.bit_count() for i in range(256)], dtype=np.uint8)
 
-PROBE_POINTS = (0.2, 0.5, 0.8)
-PROBE_SECONDS = 4.0
-
-BLACK_AT_MOST = 24
-FRAMES_MEASURED_PER_SECOND = 2
-
-REAL_LETTERBOX_MIN_CONTENT = 0.5
-
-_PGM_HEADER = re.compile(rb"P5\s+(\d+)\s+(\d+)\s+(\d+)\s")
-
-Corners = tuple[int, int, int, int]
-
-
-def content_crop_in(
-    measured: Iterable[Corners | None], width: int, height: int,
-) -> tuple[int, int, int, int] | None:
-    corners = [corner for corner in measured if corner is not None]
-    if not corners:
-        return None
-    left = min(corner[0] for corner in corners)
-    upper = min(corner[1] for corner in corners)
-    right = max(corner[2] for corner in corners)
-    lower = max(corner[3] for corner in corners)
-
-    # ffmpeg's crop refuses an odd rectangle (subsampled chroma).
-    left, upper = max(0, left - left % 2), max(0, upper - upper % 2)
-    crop_width = min(width - left, right - left + right % 2)
-    crop_height = min(height - upper, lower - upper + lower % 2)
-    crop_width, crop_height = crop_width - crop_width % 2, crop_height - crop_height % 2
-
-    if crop_width >= width and crop_height >= height:
-        return None
-    if crop_width < width * REAL_LETTERBOX_MIN_CONTENT or crop_height < height * REAL_LETTERBOX_MIN_CONTENT:
-        return None
-    return crop_width, crop_height, left, upper
-
-
-def content_corners(frames: Iterable[np.ndarray]) -> Corners | None:
-    brightest_rows = brightest_columns = None
-    for frame in frames:
-        rows, columns = frame.mean(axis=1), frame.mean(axis=0)
-        brightest_rows = rows if brightest_rows is None else np.maximum(brightest_rows, rows)
-        brightest_columns = columns if brightest_columns is None else np.maximum(brightest_columns, columns)
-    if brightest_rows is None:
-        return None
-    lit_rows = np.flatnonzero(brightest_rows > BLACK_AT_MOST)
-    lit_columns = np.flatnonzero(brightest_columns > BLACK_AT_MOST)
-    if not len(lit_rows) or not len(lit_columns):
-        return None
-    return int(lit_columns[0]), int(lit_rows[0]), int(lit_columns[-1]) + 1, int(lit_rows[-1]) + 1
-
-
-def _pgm_frames(stream: bytes) -> Iterable[np.ndarray]:
-    at = 0
-    while header := _PGM_HEADER.match(stream, at):
-        width, height = int(header[1]), int(header[2])
-        at = header.end() + width * height
-        pixels = stream[header.end():at]
-        if len(pixels) < width * height:
-            return
-        yield np.frombuffer(pixels, dtype=np.uint8).reshape(height, width)
-
-
-def _measure_content(video: Path, at: float) -> Corners | None:
-    command = [
-        "ffmpeg", "-nostats", "-v", "error", "-ss", f"{at:.3f}", "-t", str(PROBE_SECONDS),
-        "-i", str(video), "-an", "-vf", f"fps={FRAMES_MEASURED_PER_SECOND}",
-        "-pix_fmt", "gray", "-f", "image2pipe", "-c:v", "pgm", "-",
-    ]
-    try:
-        stream = subprocess.run(
-            command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False,
-            **hidden_subprocess_kwargs(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS),
-        ).stdout
-    except OSError as exc:
-        log.warning("could not measure %s: %s", video.name, exc)
-        return None
-    return content_corners(_pgm_frames(stream))
-
-
-def content_crop(video: Path) -> tuple[int, int, int, int] | None:
-    dimensions = ffprobe.video_dimensions(video)
-    duration = ffprobe.duration_seconds(video)
-    if dimensions is None or duration is None:
-        return None
-    width, height = dimensions
-    return content_crop_in(
-        [_measure_content(video, duration * point) for point in PROBE_POINTS], width, height,
-    )
-
-
 def sample_frames(video: Path, fps: float) -> np.ndarray:
-    filters = ",".join([f"fps={fps}", *_content_filters(content_crop(video))])
+    filters = ",".join([f"fps={fps}", *_content_filters(picture_of(video))])
     return _thumbnails(_decode(video, ["-i", str(video), "-an", "-vf", filters]))
 
 
 def frames_at(video: Path, seconds: Iterable[float]) -> np.ndarray:
-    filters = ",".join(_content_filters(content_crop(video)))
+    filters = ",".join(_content_filters(picture_of(video)))
     moments = [
         _thumbnails(_decode(video, ["-ss", f"{at:.3f}", "-i", str(video), "-an",
                                     "-frames:v", "1", "-vf", filters]))
@@ -134,8 +41,8 @@ def frames_at(video: Path, seconds: Iterable[float]) -> np.ndarray:
     return np.concatenate([_thumbnails(b""), *moments])
 
 
-def _content_filters(crop: tuple[int, int, int, int] | None) -> list[str]:
-    bars = [] if crop is None else ["crop={}:{}:{}:{}".format(*crop)]
+def _content_filters(picture: Picture | None) -> list[str]:
+    bars = [] if picture is None else [picture.as_ffmpeg_crop]
     # ffmpeg's area scaler averages whole source blocks: a 4K upscale shrinks like its 540p original.
     return [*bars, f"scale={SAMPLE_WIDTH}:{SAMPLE_HEIGHT}:flags=area"]
 
