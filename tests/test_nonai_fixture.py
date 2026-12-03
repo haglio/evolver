@@ -42,6 +42,8 @@ PLACES_ON_DISK = {
 LEFT_AMBIENT = {
     "FFMPEG": "the Topaz install; named into a command line the tests mock away, "
               "and compared by file name against a pid's image -- never opened",
+    "FILING": "only asked whether the library is reorganized, which no case's tree is",
+    "script_of": "config's own reading of VIDEO_LIBRARY_DIR and SCRIPT_LIBRARY_DIR, both redirected above",
     "NONAI_FALLBACK_DONE_DIR_NAME": "a folder name, resolved under NON_AI_DIR",
     "NONAI_OUTPUT_SUFFIX": "not a place",
     "NONAI_PROCESSED_DIR_NAME": "a folder name, resolved under NON_AI_DIR",

@@ -12,7 +12,6 @@ from app_support.funscript import (
     METADATA,
     actions_of,
     generated_mark_of,
-    script_of,
 )
 from app_support.funscript import read as read_script
 
@@ -22,8 +21,8 @@ from util.media_files import kept_by_another_app, remove_empty_dirs
 
 
 def script_path_for_video(video: Path) -> Path:
-    script = None if kept_by_another_app(video) else script_of(
-        video, library=config.VIDEO_LIBRARY_DIR, scripts_tree=config.SCRIPT_LIBRARY_DIR)
+    kept_elsewhere = not config.FILING.reorganized and kept_by_another_app(video)
+    script = None if kept_elsewhere else config.script_of(video)
     if script is None:
         raise ValueError(f"{video} is not in the video library")
     return script

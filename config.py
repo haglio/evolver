@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app_support import funscript, haglio_settings, kino_folder, siblings
+from app_support import funscript, haglio_settings, kino_folder, library_layout, siblings
 from app_support.flick_folder import trash_folder_in
 from app_support.overlay import overlay_value
 
@@ -54,9 +54,10 @@ FUN_TIME_WATCH_STATS_FILE = FUN_TIME_PROJECT_DIR / "state" / "watch_stats.json"
 ORIGENERATOR_PROJECT_DIR = project_dir("origenerator")
 ORIGENERATOR_DB_PATH = ORIGENERATOR_PROJECT_DIR / "state" / "origenerator.db"
 BROKER_TRAY_LAUNCHER = project_dir("broker") / "launch_broker_tray.vbs"
-VIDEO_LIBRARY_DIR = LIBRARY_ROOT / "videos" / "videos"
+FILING = library_layout.Filing(LIBRARY_ROOT, reorganized=haglio_settings.library_is_reorganized())
+VIDEO_LIBRARY_DIR = FILING.items
 VIDEO_SEARCH_ROOT = VIDEO_LIBRARY_DIR.parent
-METADATA_DIR = LIBRARY_ROOT / "videos" / "metadata"
+METADATA_DIR = FILING.records
 
 
 ORIGENERATOR_VIDEOS_DIR = Path(haglio_settings.value("origenerator_videos_dir"))
@@ -78,6 +79,12 @@ WARM_GUN_JOURNAL_DIRS = warm_gun_journal_dirs(_CONTENT, Path(haglio_settings.val
 SCRIPT_LIBRARY_DIR = funscript.scripts_tree_in(LIBRARY_ROOT / "videos")
 UNMATCHED_SCRIPTS_DIR = LIBRARY_ROOT / "videos" / "scripts" / "unmatched_scripts"
 GENERATED_SCRIPTS_DIR = funscript.generated_marks_tree_in(LIBRARY_ROOT / "videos")
+
+
+def script_of(video: Path) -> Path | None:
+    if FILING.reorganized:
+        return FILING.script_of(video)
+    return funscript.script_of(video, library=VIDEO_LIBRARY_DIR, scripts_tree=SCRIPT_LIBRARY_DIR)
 
 
 def vr_video_dir(content: dict[str, Any]) -> Path | None:
