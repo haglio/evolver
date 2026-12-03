@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -122,3 +123,51 @@ def test_a_video_that_arrives_is_never_asked_for_its_sound(tmp_path):
 
     with patch("util.genau_flicks.has_sound", side_effect=AssertionError("a video keeps no sound of its own")):
         assert arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape").moved == 1
+
+
+CUT = "flicks/2D/{}/non_AI/genaumacher/other"
+RIGHT_AFTER_IT_WAS_WRITTEN = LAST_WRITTEN + 1
+
+
+def _cut_genaumacher_recorded(library: Path) -> Path:
+    waiting = _waiting(library, "flick one.mp4", CUT)
+    record = library / "metadata/inbox" / CUT.format("unspecified_geometry") / "flick one.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"provenance": {"cut": {"app": "genaumacher"}}}), encoding="utf-8")
+    return waiting
+
+
+def _its_sound(library: Path, geometry: str = "unspecified_geometry") -> Path:
+    return library / "audio/non_trash" / CUT.format(geometry) / "flick one.mp3"
+
+
+def test_a_cut_genaumacher_recorded_and_saved_the_sound_of_is_filed_without_the_wait_a_download_gets(tmp_path):
+    _cut_genaumacher_recorded(tmp_path)
+    _its_sound(tmp_path).parent.mkdir(parents=True)
+    _its_sound(tmp_path).write_bytes(b"its sound")
+
+    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape",
+                          now=lambda: RIGHT_AFTER_IT_WAS_WRITTEN)
+
+    assert result.moved == 1
+    assert _its_sound(tmp_path, "landscape").read_bytes() == b"its sound"
+
+
+def test_a_cut_whose_sound_genaumacher_has_yet_to_save_waits_as_a_download_does(tmp_path):
+    waiting = _cut_genaumacher_recorded(tmp_path)
+
+    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape",
+                          now=lambda: RIGHT_AFTER_IT_WAS_WRITTEN)
+
+    assert (result.moved, waiting.is_file()) == (0, True)
+
+
+def test_a_cut_no_record_says_genaumacher_made_waits_as_a_download_does(tmp_path):
+    waiting = _waiting(tmp_path, "flick one.mp4", CUT)
+    _its_sound(tmp_path).parent.mkdir(parents=True)
+    _its_sound(tmp_path).write_bytes(b"its sound")
+
+    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape",
+                          now=lambda: RIGHT_AFTER_IT_WAS_WRITTEN)
+
+    assert (result.moved, waiting.is_file()) == (0, True)
