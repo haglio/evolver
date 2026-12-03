@@ -511,7 +511,7 @@ class _Due(Enum):
 
 
 def _enhanced_version_of(in_file: Path, source: str, orient: str) -> Path | None:
-    return originals_to_enhance.enhanced_of(in_file) or lanes.upscale_of(source, orient, in_file.stem)
+    return lanes.enhanced_of(in_file) or lanes.upscale_of(source, orient, in_file.stem)
 
 
 def _due(in_file: Path, source: str, orient: str, made_by: _MadeBy, listed: ListedSizes) -> _Due:
@@ -526,7 +526,7 @@ def _due(in_file: Path, source: str, orient: str, made_by: _MadeBy, listed: List
 
 
 def _among_the_enhanced_or_the_trash(original: Path, listed: ListedSizes) -> bool:
-    enhanced = originals_to_enhance.enhanced_of(original)
+    enhanced = lanes.enhanced_of(original)
     return enhanced is not None and any(listed.size(spot) for spot in (
         enhanced, library_layout.filed_again(enhanced, stage=library_layout.TRASH)))
 

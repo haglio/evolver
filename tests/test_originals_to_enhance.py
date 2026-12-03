@@ -58,9 +58,9 @@ def test_what_this_stage_never_enhances_is_not_queued(tmp_path):
 def test_the_enhanced_version_is_filed_at_the_same_place_among_the_enhanced(tmp_path):
     filed = "videos/2D/portrait/AI/external_site/a_site"
 
-    assert originals_to_enhance.enhanced_of(tmp_path / "items/originals" / filed / "video one.mp4") == (
+    assert lanes.enhanced_of(tmp_path / "items/originals" / filed / "video one.mp4") == (
         tmp_path / "items/enhanced" / filed / "video one_topaz.mp4")
-    assert originals_to_enhance.enhanced_of(tmp_path / "elsewhere/video one.mp4") is None
+    assert lanes.enhanced_of(tmp_path / "elsewhere/video one.mp4") is None
 
 
 def test_the_copy_that_was_sent_waits_in_the_inbox_with_no_shape(tmp_path):

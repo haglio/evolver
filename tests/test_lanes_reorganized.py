@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from app_support import library_layout
+
+from tests.temp_helpers import make_video, override_config
+from util import lanes
+
+FROM_A_SITE = "videos/2D/portrait/AI/external_site/a_site"
+A_WORKFLOWS = "videos/2D/landscape/AI/origenerator/a_workflow"
+FULL = "videos/2D/landscape/non_AI/full/other"
+CUT = "flicks/2D/landscape/non_AI/genaumacher/other"
+IN_VR = "videos/VR/equirect_360/non_AI/full/other"
+
+
+@pytest.fixture
+def library(tmp_path):
+    with override_config(FILING=library_layout.Filing(tmp_path, reorganized=True), GENAU_SOURCE="example-loop-clips"):
+        yield tmp_path
+
+
+def _kept(library: Path, stage: str, place: str, name: str) -> Path:
+    return make_video(library / "items" / stage / place / name)
+
+
+def test_the_ai_videos_are_the_originals_from_sites_and_the_ones_origenerator_sent_each_with_its_enhanced_version(
+        library):
+    from_a_site = _kept(library, "originals", FROM_A_SITE, "video one.mp4")
+    enhanced = _kept(library, "originals", A_WORKFLOWS, "video two.mp4")
+    _kept(library, "enhanced", A_WORKFLOWS, "video two_topaz.mp4")
+    _kept(library, "originals", A_WORKFLOWS, "never sent.mp4")
+    _kept(library, "originals", FULL, "video three.mp4")
+
+    assert list(lanes.ai_videos()) == [
+        lanes.AiVideo(enhanced, "origenerator", "landscape",
+                      library / "items/enhanced" / A_WORKFLOWS / "video two_topaz.mp4"),
+        lanes.AiVideo(from_a_site, "a_site", "portrait",
+                      library / "items/enhanced" / FROM_A_SITE / "video one_topaz.mp4"),
+    ]
+
+
+def test_the_non_ai_videos_the_flicks_and_the_vr_videos_are_listed_from_the_originals_and_the_enhanced(library):
+    videos = [_kept(library, "originals", FULL, "video one.mp4"),
+              _kept(library, "enhanced", FULL, "video two_apo8_iris2.mp4")]
+    flicks = [_kept(library, "originals", CUT, "flick one.mp4"), _kept(library, "enhanced", CUT, "flick one_topaz.mp4")]
+    in_vr = _kept(library, "originals", IN_VR, "video four.mp4")
+    _kept(library, "trash", FULL, "video five.mp4")
+    _kept(library, "inbox", "videos/2D/unspecified_geometry/non_AI/full/other", "video six.mp4")
+
+    assert sorted(lanes.non_ai_videos()) == sorted(videos)
+    assert sorted(lanes.genau_flicks()) == sorted(flicks)
+    assert list(lanes.vr_videos()) == [lanes.VrVideo(in_vr, in_vr)]
+    assert lanes.upscale_folders() == (library / "items/enhanced",)

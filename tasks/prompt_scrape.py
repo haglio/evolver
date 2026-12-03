@@ -132,8 +132,8 @@ def _from_sites_today(sorted_dir: Path) -> Iterator[tuple[str, Path, Path | None
 
 def _from_sites_in_a_reorganized_library(items: Path) -> Iterator[tuple[str, Path, Path | None]]:
     for original, source, _geometry in originals_to_enhance.queued(items, genau_source=""):
-        if library_layout.place_filed_at(original).category == originals_to_enhance.FROM_A_SITE:
-            yield source, original, originals_to_enhance.enhanced_of(original)
+        if library_layout.place_filed_at(original).category == lanes.FROM_A_SITE:
+            yield source, original, lanes.enhanced_of(original)
 
 
 def hand_over_the_record_of(upscale: Path, *, scraped: ScrapedRecords,
