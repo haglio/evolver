@@ -529,7 +529,7 @@ class TestWhatMadeTheUpscale(unittest.TestCase):
 
             stamp = json.loads(
                 overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))["provenance"]
-            assert (stamp["app"], stamp[provenance.METHOD], stamp[provenance.METHOD_VERSION]) == ("evolver", "non_ai_upscale", "v001")
+            assert (stamp["app"], stamp[provenance.METHOD], stamp[provenance.METHOD_VERSION]) == ("evolver", "non_ai_upscale", topaz.NON_AI_UPSCALE.version)
 
     def test_a_promoted_upscale_files_the_stamp_its_encode_started_under(self):
         with workspace_temp_dir() as root:

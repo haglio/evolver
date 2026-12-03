@@ -33,6 +33,13 @@ class TestCommand(unittest.TestCase):
         assert "-an" in cmd
         assert cmd[-1] == "tmp.mp4"
 
+    def test_saves_the_video_at_the_settings_quality(self):
+        cmd = topaz.command(Path("in.mp4"), Path("tmp.mp4"), replace(_EXAMPLE, quality=29))
+        assert cmd[cmd.index("-qp") + 1] == "29"
+
+    def test_non_ai_videos_are_saved_small_enough_to_play_from_pcloud(self):
+        assert topaz.NON_AI_UPSCALE.quality == 31
+
     def test_keep_audio_reencodes_instead_of_stripping(self):
         cmd = topaz.command(Path("in.mp4"), Path("tmp.mp4"), replace(_EXAMPLE, keep_audio=True))
         assert "-an" not in cmd
@@ -117,6 +124,7 @@ SHIPPED = {
     ("ai_upscale_t2v", "v002"): "aebaf14fdcf41a06",
     ("ai_upscale_origenerator", "v001"): "f1d39dc7491ac14e",
     ("genau_flick_upscale", "v001"): "ff8c789ffcecd93f",
+    ("non_ai_upscale", "v002"): "0996e319311592b1",
 }
 
 
@@ -141,6 +149,10 @@ class TestRetunedSettingsOweANewVersion(unittest.TestCase):
         assert running == SHIPPED, "a set of settings changed under a version outputs already record: bump its version in util/topaz.py, then add the new version's fingerprint to SHIPPED, and never edit a line already there, since files on disk name that version"
 
 
+_RETIRED_WITH_A_NOTE_OF_THEIR_OWN = [retired for retired in topaz.RETIRED_SETTINGS
+                                     if retired.videoai_tag not in {settings.videoai_tag for settings in topaz.ALL_SETTINGS}]
+
+
 class TestWhatAFilesNoteSaysMadeIt(unittest.TestCase):
     def test_a_note_in_the_settings_own_words_names_those_settings(self):
         for settings in topaz.ALL_SETTINGS:
@@ -148,11 +160,17 @@ class TestWhatAFilesNoteSaysMadeIt(unittest.TestCase):
                 assert topaz.settings_noted(settings.videoai_tag) is settings
 
     def test_a_note_written_before_the_ai_settings_kept_sound_names_the_version_that_wrote_it(self):
-        for retired in topaz.RETIRED_SETTINGS:
+        for retired in _RETIRED_WITH_A_NOTE_OF_THEIR_OWN:
             with self.subTest(settings=retired.name):
                 noted = topaz.settings_noted(retired.videoai_tag)
 
                 assert (noted.name, noted.version, noted.keep_audio) == (retired.name, "v001", False)
+
+    def test_a_note_a_retired_version_shares_with_todays_settings_names_todays(self):
+        shared = [retired for retired in topaz.RETIRED_SETTINGS if retired not in _RETIRED_WITH_A_NOTE_OF_THEIR_OWN]
+
+        assert [retired.name for retired in shared] == ["non_ai_upscale"]
+        assert topaz.settings_noted(shared[0].videoai_tag) is topaz.NON_AI_UPSCALE
 
     def test_an_older_wording_in_parentheses_still_names_its_settings(self):
         note = topaz.AI_UPSCALE_T2V.videoai_tag
