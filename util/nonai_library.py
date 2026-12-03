@@ -149,11 +149,15 @@ class _Reorganized:
                 if not library_layout.place_filed_at(video).made_by_a_model]
 
     def videos_by_bucket(self) -> dict[Path, list[Path]]:
-        return {self.root: self._flat_videos(library_layout.ORIGINALS) + self._flat_videos(library_layout.ENHANCED)}
+        found: dict[Path, list[Path]] = {}
+        for video in self._flat_videos(library_layout.ORIGINALS) + self._flat_videos(library_layout.ENHANCED):
+            filed = library_layout.place_filed_at(video)
+            found.setdefault(self.root / filed.category / filed.subcategory, []).append(video)
+        return found
 
     def waiting(self, bucket: Path, videos: list[Path]) -> Iterator[tuple[int, Path]]:
-        originals = bucket / library_layout.ORIGINALS
-        return ((0, video) for video in sorted(videos) if video.is_relative_to(originals))
+        return ((0, video) for video in sorted(videos)
+                if library_layout.place_filed_at(video).stage == library_layout.ORIGINALS)
 
     def enhanced_then_trashed(self) -> set[str]:
         return {strip_processing_suffixes(video.stem) for video in self._flat_videos(library_layout.TRASH)}
