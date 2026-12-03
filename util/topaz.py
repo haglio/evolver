@@ -87,7 +87,7 @@ AI_UPSCALE_ORIGENERATOR = Settings(
 
 GENAU_FLICK_UPSCALE = Settings(
     name="genau_flick_upscale",
-    version="v001",
+    version="v002",
     filter_complex=(
         "tvai_up=model=iris-2:scale=0:w={width}:h={height}:preblur=0:noise=0:details=0:"
         "halo=0:blur=0:compression=0:estimate=20:blend=1:download=0:device=0:vram=1:instances=1,"
@@ -97,6 +97,7 @@ GENAU_FLICK_UPSCALE = Settings(
                  "for upscale toward a 2560 long edge, keeping every frame"),
     keep_audio=True,
     long_edge=2560,
+    quality=NON_AI_UPSCALE.quality,
 )
 
 ALL_SETTINGS = (AI_UPSCALE, AI_UPSCALE_T2V, NON_AI_UPSCALE, AI_UPSCALE_ORIGENERATOR, GENAU_FLICK_UPSCALE)
@@ -108,6 +109,7 @@ RETIRED_SETTINGS = (
             videoai_tag=("Processed using apo-8 for 60 fps interpolation and prob-4 for 4x "
                          "upscale (t2v provider)")),
     replace(NON_AI_UPSCALE, version="v001", quality=17),
+    replace(GENAU_FLICK_UPSCALE, version="v001", quality=17),
 )
 
 _REWORDED_CLOSING_PARENTHETICAL = re.compile(r"\s*\([^()]*\)\s*$")

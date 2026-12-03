@@ -40,6 +40,9 @@ class TestCommand(unittest.TestCase):
     def test_non_ai_videos_are_saved_small_enough_to_play_from_pcloud(self):
         assert topaz.NON_AI_UPSCALE.quality == 31
 
+    def test_genau_flicks_are_saved_at_the_non_ai_videos_quality(self):
+        assert topaz.GENAU_FLICK_UPSCALE.quality == topaz.NON_AI_UPSCALE.quality
+
     def test_keep_audio_reencodes_instead_of_stripping(self):
         cmd = topaz.command(Path("in.mp4"), Path("tmp.mp4"), replace(_EXAMPLE, keep_audio=True))
         assert "-an" not in cmd
@@ -125,6 +128,7 @@ SHIPPED = {
     ("ai_upscale_origenerator", "v001"): "f1d39dc7491ac14e",
     ("genau_flick_upscale", "v001"): "ff8c789ffcecd93f",
     ("non_ai_upscale", "v002"): "0996e319311592b1",
+    ("genau_flick_upscale", "v002"): "83e0faa82400af17",
 }
 
 
@@ -169,8 +173,7 @@ class TestWhatAFilesNoteSaysMadeIt(unittest.TestCase):
     def test_a_note_a_retired_version_shares_with_todays_settings_names_todays(self):
         shared = [retired for retired in topaz.RETIRED_SETTINGS if retired not in _RETIRED_WITH_A_NOTE_OF_THEIR_OWN]
 
-        assert [retired.name for retired in shared] == ["non_ai_upscale"]
-        assert topaz.settings_noted(shared[0].videoai_tag) is topaz.NON_AI_UPSCALE
+        assert [topaz.settings_noted(retired.videoai_tag) for retired in shared] == [topaz.NON_AI_UPSCALE, topaz.GENAU_FLICK_UPSCALE]
 
     def test_an_older_wording_in_parentheses_still_names_its_settings(self):
         note = topaz.AI_UPSCALE_T2V.videoai_tag
