@@ -119,14 +119,10 @@ def in_trash(upscale: Path) -> Path:
 
 
 def _reorganized_items() -> Path | None:
-    filing = config.FILING
-    return filing.items if filing.reorganized else None
+    return config.FILING.reorganized_items
 
 
 _KEPT_TO_PLAY = (library_layout.ORIGINALS, library_layout.ENHANCED)
-_ORIGENERATOR_CATEGORY = ORIGENERATOR_SOURCE
-FROM_A_SITE = "external_site"
-_GENAUMACHER_CATEGORY = "genaumacher"
 
 
 def _kept_to_play(items: Path, *, flat: bool = True) -> Iterator[tuple[Path, library_layout.Place]]:
@@ -139,11 +135,11 @@ def _kept_to_play(items: Path, *, flat: bool = True) -> Iterator[tuple[Path, lib
 
 def source_of(filed: library_layout.Place, genau_source: str) -> str | None:
     is_a_video = filed.item_type == library_layout.VIDEOS
-    if filed.made_by_a_model and filed.category == FROM_A_SITE:
+    if filed.made_by_a_model and filed.category == library_layout.EXTERNAL_SITE:
         return filed.subcategory
-    if filed.made_by_a_model and filed.category == _ORIGENERATOR_CATEGORY:
+    if filed.made_by_a_model and filed.category == library_layout.ORIGENERATOR:
         return ORIGENERATOR_SOURCE if is_a_video else genau_source
-    if filed.category == _GENAUMACHER_CATEGORY:
+    if filed.category == library_layout.GENAUMACHER:
         return GENAUMACHER_SOURCE
     return None
 
@@ -153,18 +149,13 @@ def enhanced_of(original: Path) -> Path | None:
     return None if filed is None else filed.with_name(f"{upscaled_stem(Path(original).stem)}.mp4")
 
 
-def sent_copy_of(original: Path) -> Path | None:
-    return library_layout.filed_again(original, stage=library_layout.INBOX,
-                                      geometry=library_layout.UNSPECIFIED_GEOMETRY)
-
-
 def _ai_videos_of_a_reorganized_library(items: Path) -> Iterator[AiVideo]:
     for video, filed in sorted(_kept_to_play(items)):
         source = source_of(filed, genau_source())
         if filed.stage != library_layout.ORIGINALS or not filed.made_by_a_model or source is None:
             continue
         enhanced = enhanced_of(video)
-        if filed.category == FROM_A_SITE or enhanced.is_file():
+        if filed.category == library_layout.EXTERNAL_SITE or enhanced.is_file():
             yield AiVideo(video, source, filed.geometry, enhanced)
 
 
@@ -277,11 +268,16 @@ def genau_flicks() -> Iterator[Path]:
     yield from run_reads.videos_in(flicks, library_videos)
 
 
+def flat_videos_no_model_made(items: Path, stage: str) -> list[Path]:
+    flat = items / stage / library_layout.VIDEOS / library_layout.FLAT
+    return [video for video in run_reads.videos_in(flat, library_videos)
+            if not library_layout.place_filed_at(video).made_by_a_model]
+
+
 def non_ai_videos() -> list[Path]:
     items = _reorganized_items()
     if items is not None:
-        return [video for video, filed in _kept_to_play(items)
-                if filed.item_type == library_layout.VIDEOS and not filed.made_by_a_model]
+        return [video for stage in _KEPT_TO_PLAY for video in flat_videos_no_model_made(items, stage)]
     non_ai = config.NON_AI_DIR
     if not non_ai.is_dir():
         return []

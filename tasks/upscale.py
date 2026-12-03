@@ -77,11 +77,10 @@ class UpscaleFolders:
 
     @classmethod
     def configured(cls, **given: Path | None) -> UpscaleFolders:
-        filing = config.FILING
         defaults = {
             "sorted": config.SORTED_DIR,
             "origenerator": config.ORIGENERATOR_PROJECT_DIR,
-            "reorganized_items": filing.items if filing.reorganized else None,
+            "reorganized_items": config.FILING.reorganized_items,
         }
         return cls(**_given_or_configured(given, defaults))
 
@@ -236,7 +235,7 @@ _LOW_DISK = "low_disk"
 
 
 def _take_the_sent_copy_out_of_the_inbox(original: Path) -> None:
-    sent = lanes.sent_copy_of(original)
+    sent = library_layout.sent_copy_of(original)
     if sent is None:
         return
     for left in (sent, library_layout.kept_for(sent)[0]):

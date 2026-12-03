@@ -36,8 +36,8 @@ def _trash_folders() -> tuple[Path, ...]:
 
 
 def _trash_of_a_reorganized_library() -> Path | None:
-    filing = config.FILING
-    return filing.items / library_layout.TRASH if filing.reorganized else None
+    items = config.FILING.reorganized_items
+    return None if items is None else items / library_layout.TRASH
 
 
 def _videos_in(folder: Path) -> list[Path]:

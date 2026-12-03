@@ -8,7 +8,7 @@ from app_support import library_layout
 from app_support.video_names import strip_processing_suffixes
 
 import config
-from util import run_reads, script_library
+from util import lanes, run_reads, script_library
 from util.media_files import library_videos
 
 log = logging.getLogger(__name__)
@@ -144,9 +144,7 @@ class _Reorganized:
         self.root = items
 
     def _flat_videos(self, stage: str) -> list[Path]:
-        flat = self.root / stage / library_layout.VIDEOS / library_layout.FLAT
-        return [video for video in run_reads.videos_in(flat, library_videos)
-                if not library_layout.place_filed_at(video).made_by_a_model]
+        return lanes.flat_videos_no_model_made(self.root, stage)
 
     def videos_by_bucket(self) -> dict[Path, list[Path]]:
         found: dict[Path, list[Path]] = {}

@@ -97,7 +97,7 @@ def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
     for original, filed in originals:
         flick = lanes.is_a_flick_of_the_reorganized_library(original)
         found[flick].sorted_count += 1
-        still_owed = filed.category != lanes.ORIGENERATOR_SOURCE or lanes.sent_copy_of(original).is_file()
+        still_owed = filed.category != library_layout.ORIGENERATOR or library_layout.sent_copy_of(original).is_file()
         if still_owed and lanes.enhanced_of(original).name not in made[flick]:
             found[flick].orphan_sorted.append(_shown(original))
     videos, flicks = found[False], found[True]
