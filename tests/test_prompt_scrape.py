@@ -791,3 +791,23 @@ class TestTheRecordAPageEmbeds:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_in_a_reorganized_library_a_sites_original_is_scraped_and_its_record_waits_under_its_enhanced_version(tmp_path):
+    from_a_site = "videos/2D/portrait/AI/external_site/a_site"
+    original = touch_video(tmp_path / "items/originals" / from_a_site / "video one.mp4")
+    touch_video(tmp_path / "items/originals/videos/2D/portrait/AI/origenerator/a_workflow/video two.mp4")
+    touch_video(tmp_path / "items/originals/videos/2D/portrait/non_AI/full/other/video three.mp4")
+    staged = ScrapedRecords(tmp_path / "state" / "scraped.json")
+    asked = []
+
+    def scrape(video):
+        asked.append(video)
+        return {"video": {"model": "Video v3"}}
+
+    with override_config(ORIGENERATOR_DB_PATH=tmp_path / "gallery.db"),             patch("tasks.prompt_scrape.find_browser_executable", return_value=Path("chrome.exe")),             patch("tasks.prompt_scrape._build_strategies", return_value={"a_site": scrape}):
+        result = prompt_scrape.run(reorganized_items=tmp_path / "items", scraped=staged, gallery=FakeGallery())
+
+    assert asked == [original]
+    assert (result.newly_scraped, result.no_scrape_strat) == (1, 0)
+    assert staged.staged(tmp_path / "items/enhanced" / from_a_site / "video one_topaz.mp4") == {"video": {"model": "Video v3"}}

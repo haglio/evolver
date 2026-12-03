@@ -5,15 +5,17 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from email.utils import parsedate
 from pathlib import Path
 from urllib.parse import urlparse
 
+from app_support import library_layout
 from app_support.gallery_rows import VideoRows
 
 import config
+from tasks import originals_to_enhance
 from tasks.origenerator_commands import GalleryRecords, write_gallery_entries
 from util import lanes, orientation, origenerator_gallery, relative_dates
 from util.headless_browser import fetch_dom, find_browser_executable
@@ -52,7 +54,7 @@ class PromptScrapeResult(StageResult):
         return self.errors == 0
 
 
-def run(*, sorted_dir: Path | None = None,
+def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None,
         browser_profile_dir: Path | None = None,
         scraped: ScrapedRecords | None = None,
         gallery: GalleryRecords | None = None) -> PromptScrapeResult:
@@ -75,42 +77,33 @@ def run(*, sorted_dir: Path | None = None,
         log.warning("No supported browser found; Provider scraping is unavailable this run.")
     strategies = _build_strategies(browser, browser_profile_dir)
 
-    for source_dir in child_dirs(sorted_dir):
-        source = source_dir.name
-        if lanes.sent_by_origenerator(source):
-            continue
+    waiting = (_from_sites_today(sorted_dir) if reorganized_items is None
+               else _from_sites_in_a_reorganized_library(reorganized_items))
+    for source, video, upscale in waiting:
         strategy = strategies.get(source)
+        if strategy is None:
+            result.no_scrape_strat += 1
+            continue
+        if upscale is None:
+            continue
+        if scraped.staged(upscale) is not None or in_the_gallery(upscale):
+            result.already_scraped += 1
+            continue
+        if scraped.failed(upscale):
+            result.skipped_failed += 1
+            continue
 
-        for video in sorted(library_videos(source_dir)):
-            if strategy is None:
-                result.no_scrape_strat += 1
-                continue
+        try:
+            payload = strategy(video)
+        except Exception as exc:
+            result.errors += 1
+            scraped.mark_failed(upscale, video, exc)
+            log.exception("Metadata build failed for: %s", video)
+            continue
 
-            orient = video.relative_to(source_dir).parts[0]
-            if orient not in orientation.SORTED:
-                continue
-
-            upscale = lanes.upscale_of(source, orient, video.stem)
-            if upscale is None:
-                continue
-            if scraped.staged(upscale) is not None or in_the_gallery(upscale):
-                result.already_scraped += 1
-                continue
-            if scraped.failed(upscale):
-                result.skipped_failed += 1
-                continue
-
-            try:
-                payload = strategy(video)
-            except Exception as exc:
-                result.errors += 1
-                scraped.mark_failed(upscale, video, exc)
-                log.exception("Metadata build failed for: %s", video)
-                continue
-
-            scraped.stage(upscale, payload)
-            result.newly_scraped += 1
-            log.info("Scraped the record of %s", video)
+        scraped.stage(upscale, payload)
+        result.newly_scraped += 1
+        log.info("Scraped the record of %s", video)
 
     result.handed_over = sum(hand_over_the_record_of(upscale, scraped=scraped, gallery=gallery)
                              for upscale, _record in scraped.waiting() if upscale.is_file())
@@ -125,6 +118,22 @@ def run(*, sorted_dir: Path | None = None,
         result.handed_over,
     )
     return result
+
+
+def _from_sites_today(sorted_dir: Path) -> Iterator[tuple[str, Path, Path | None]]:
+    for source_dir in child_dirs(sorted_dir):
+        source = source_dir.name
+        if lanes.sent_by_origenerator(source):
+            continue
+        for video in sorted(library_videos(source_dir)):
+            orient = video.relative_to(source_dir).parts[0]
+            yield source, video, lanes.upscale_of(source, orient, video.stem) if orient in orientation.SORTED else None
+
+
+def _from_sites_in_a_reorganized_library(items: Path) -> Iterator[tuple[str, Path, Path | None]]:
+    for original, source, _geometry in originals_to_enhance.queued(items, genau_source=""):
+        if library_layout.place_filed_at(original).category == originals_to_enhance.FROM_A_SITE:
+            yield source, original, originals_to_enhance.enhanced_of(original)
 
 
 def hand_over_the_record_of(upscale: Path, *, scraped: ScrapedRecords,

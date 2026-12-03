@@ -232,7 +232,7 @@ SECTIONS: tuple[Section, ...] = (
     Section("AI videos", (
         Stage("metadata", "Transfer prompts",
               "Read the prompt each AI video in `1_sorted` was made from and hand it to Origenerator's gallery once its enhanced video is in its folder",
-              (0x14, 0x7D, 0x3C), run=lambda _: prompt_scrape.run()),
+              (0x14, 0x7D, 0x3C), run=lambda _: prompt_scrape.run(reorganized_items=_reorganized_items())),
         Stage("sort", "Sort inbox",
               "Move AI videos from `0_inbox` into `1_sorted`, filed by where they came from and by portrait or landscape",
               (0x38, 0x6A, 0x9C), run=lambda _: _sort_inbox()),
