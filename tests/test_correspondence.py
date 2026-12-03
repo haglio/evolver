@@ -9,7 +9,14 @@ import pytest
 
 import check_correspondence
 from tests.gallery_fakes import a_gallery_of
-from tests.temp_helpers import LaneLibrary, touch_video, workspace_temp_dir, write_sidecar
+from tests.temp_helpers import (
+    LaneLibrary,
+    make_video,
+    override_config,
+    touch_video,
+    workspace_temp_dir,
+    write_sidecar,
+)
 from util import lanes, sidecar, trash_folders
 
 GENAU_SOURCE = "example-loop-clips"
@@ -352,3 +359,32 @@ class TestTheExitCodeAShellOrScheduledTaskReads:
             "`1_sorted` loopies without their enhanced loopy: 1",
             "Enhanced loopy names in more than one place: 1",
         ]
+
+
+def test_in_a_reorganized_library_an_enhanced_version_without_its_original_and_an_original_still_waiting_are_named(
+        tmp_path):
+    from_a_site = "videos/2D/portrait/AI/external_site/a_site"
+    cut = "flicks/2D/landscape/non_AI/genaumacher/other"
+    items = tmp_path / "items"
+    make_video(items / "originals" / from_a_site / "video one.mp4")
+    make_video(items / "enhanced" / from_a_site / "video one_topaz.mp4")
+    make_video(items / "trash" / from_a_site / "video one_topaz.mp4")
+    make_video(items / "enhanced" / from_a_site / "video two_topaz.mp4")
+    make_video(items / "originals" / from_a_site / "video three.mp4")
+    make_video(items / "originals" / cut / "flick one.mov")
+    make_video(items / "enhanced" / cut / "flick one_topaz.mp4")
+    make_video(items / "originals" / cut / "flick two.mp4")
+    make_video(items / "enhanced/videos/2D/landscape/non_AI/full/other/video four_apo8_iris2.mp4")
+
+    with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
+        result = check_correspondence.run(reorganized_items=items)
+
+    def in_the(stage: str, place: str, name: str) -> str:
+        return str(Path("items", stage, place, name))
+
+    assert result.orphan_upscales == [in_the("enhanced", from_a_site, "video two_topaz.mp4")]
+    assert result.orphan_sorted == [in_the("originals", from_a_site, "video three.mp4")]
+    assert result.orphan_sorted_flicks == [in_the("originals", cut, "flick two.mp4")]
+    assert result.duplicates == {"video one_topaz.mp4": [in_the("enhanced", from_a_site, "video one_topaz.mp4"),
+                                                         in_the("trash", from_a_site, "video one_topaz.mp4")]}
+    assert (result.sorted_count, result.upscale_count, result.sorted_flicks, result.upscale_flicks) == (2, 3, 2, 1)

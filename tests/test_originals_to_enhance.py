@@ -64,6 +64,6 @@ def test_the_enhanced_version_is_filed_at_the_same_place_among_the_enhanced(tmp_
 
 
 def test_the_copy_that_was_sent_waits_in_the_inbox_with_no_shape(tmp_path):
-    assert originals_to_enhance.sent_copy_of(
+    assert lanes.sent_copy_of(
         tmp_path / "items/originals/videos/2D/portrait/AI/origenerator/a_workflow/video one.mp4") == (
         tmp_path / "items/inbox/videos/2D/unspecified_geometry/AI/origenerator/a_workflow/video one.mp4")

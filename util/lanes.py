@@ -153,6 +153,11 @@ def enhanced_of(original: Path) -> Path | None:
     return None if filed is None else filed.with_name(f"{upscaled_stem(Path(original).stem)}.mp4")
 
 
+def sent_copy_of(original: Path) -> Path | None:
+    return library_layout.filed_again(original, stage=library_layout.INBOX,
+                                      geometry=library_layout.UNSPECIFIED_GEOMETRY)
+
+
 def _ai_videos_of_a_reorganized_library(items: Path) -> Iterator[AiVideo]:
     for video, filed in sorted(_kept_to_play(items)):
         source = source_of(filed, genau_source())

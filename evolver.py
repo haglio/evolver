@@ -184,7 +184,7 @@ def _verify(this_run: ThisRun) -> StageResult | Skipped:
         logging.getLogger(__name__).info(
             "Skipping correspondence check: enhancing has unprocessed files that would cause a false mismatch.")
         return Skipped("upscale_pending")
-    return check_correspondence.run(show_popup=True)
+    return check_correspondence.run(show_popup=True, reorganized_items=_reorganized_items())
 
 
 def _filing() -> library_layout.Filing:

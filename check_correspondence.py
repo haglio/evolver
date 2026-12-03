@@ -5,6 +5,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app_support import library_layout
 from app_support.gallery_rows import is_video_name, output_names
 from app_support.trash_names import name_before_trash
 from app_support.video_names import generation_stem
@@ -14,7 +15,7 @@ from util import lanes, origenerator_gallery, trash_folders
 from util.alert import show_error
 from util.media_files import library_videos
 from util.stage_result import StageResult
-from util.versions import upscaled_stem
+from util.versions import is_processed_stem, upscaled_stem
 
 log = logging.getLogger(__name__)
 
@@ -76,7 +77,57 @@ def _shown(path: Path) -> str:
         return str(path)
 
 
-def run(show_popup: bool = False) -> CorrespondenceResult:
+def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
+    originals = [(video, filed) for video in sorted(library_videos(items / library_layout.ORIGINALS))
+                 if _is_enhanced_when_kept(filed := library_layout.place_filed_at(video))]
+    kept = {(video.parent, video.stem) for video, _filed in originals}
+    found = {False: _Found(), True: _Found()}
+    orphan_upscales: list[str] = []
+    made: dict[bool, dict[str, list[str]]] = {False: {}, True: {}}
+    for stage in (library_layout.ENHANCED, library_layout.TRASH):
+        for enhanced in sorted(library_videos(items / stage)):
+            if not (is_processed_stem(enhanced.stem) and _is_enhanced_when_kept(library_layout.place_filed_at(enhanced))):
+                continue
+            flick = lanes.is_a_flick_of_the_reorganized_library(enhanced)
+            made[flick].setdefault(enhanced.name, []).append(_shown(enhanced))
+            found[flick].upscale_count += 1
+            original = library_layout.original_of(enhanced)
+            if (original.parent, original.stem) not in kept:
+                orphan_upscales.append(_shown(enhanced))
+    for original, filed in originals:
+        flick = lanes.is_a_flick_of_the_reorganized_library(original)
+        found[flick].sorted_count += 1
+        still_owed = filed.category != lanes.ORIGENERATOR_SOURCE or lanes.sent_copy_of(original).is_file()
+        if still_owed and lanes.enhanced_of(original).name not in made[flick]:
+            found[flick].orphan_sorted.append(_shown(original))
+    videos, flicks = found[False], found[True]
+    return CorrespondenceResult(
+        sorted_count=videos.sorted_count, upscale_count=videos.upscale_count,
+        sorted_flicks=flicks.sorted_count, upscale_flicks=flicks.upscale_count,
+        orphan_upscales=sorted(orphan_upscales), orphan_sorted=videos.orphan_sorted,
+        orphan_sorted_flicks=flicks.orphan_sorted,
+        duplicates={name: places for name, places in made[False].items() if len(places) > 1},
+        duplicate_flicks={name: places for name, places in made[True].items() if len(places) > 1})
+
+
+def _is_enhanced_when_kept(filed: library_layout.Place) -> bool:
+    return filed.enhanced() is not None and lanes.source_of(filed, lanes.genau_source()) is not None
+
+
+def run(show_popup: bool = False, *, reorganized_items: Path | None = None) -> CorrespondenceResult:
+    result = (_in_todays_library() if reorganized_items is None
+              else _in_a_reorganized_library(reorganized_items))
+    _log_result(result)
+
+    if show_popup and not result.ok:
+        log.info("Showing error popup for correspondence failure")
+        show_error("Evolver - Correspondence Error", _popup_message(result))
+        log.info("Error popup closed")
+
+    return result
+
+
+def _in_todays_library() -> CorrespondenceResult:
     sorted_root = config.SORTED_DIR
     sorted_by_source = {copy: copy.relative_to(sorted_root).parts[0]
                         for copy in sorted(library_videos(sorted_root))}
@@ -103,7 +154,7 @@ def run(show_popup: bool = False) -> CorrespondenceResult:
         in_lane.duplicates |= {name: sorted(paths) for name, paths in by_name.items() if len(paths) > 1}
 
     videos, flicks = found[False], found[True]
-    result = CorrespondenceResult(
+    return CorrespondenceResult(
         sorted_count=videos.sorted_count,
         upscale_count=videos.upscale_count,
         sorted_flicks=flicks.sorted_count,
@@ -115,14 +166,6 @@ def run(show_popup: bool = False) -> CorrespondenceResult:
         duplicate_flicks=flicks.duplicates,
         missing_flicks=_flicks_sent_and_gone(_sent_to_genau(), genau_names, awaited),
     )
-    _log_result(result)
-
-    if show_popup and not result.ok:
-        log.info("Showing error popup for correspondence failure")
-        show_error("Evolver - Correspondence Error", _popup_message(result))
-        log.info("Error popup closed")
-
-    return result
 
 
 @dataclass(frozen=True)

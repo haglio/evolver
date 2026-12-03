@@ -16,11 +16,6 @@ def queued(items: Path, *, genau_source: str) -> Iterator[tuple[Path, str, str]]
         if filed.enhanced() is None or filed.item_type == library_layout.IMAGES:
             continue
         source = lanes.source_of(filed, genau_source)
-        if source is None or (filed.category == lanes.ORIGENERATOR_SOURCE and sent_copy_of(original) not in sent):
+        if source is None or (filed.category == lanes.ORIGENERATOR_SOURCE and lanes.sent_copy_of(original) not in sent):
             continue
         yield original, source, filed.geometry
-
-
-def sent_copy_of(original: Path) -> Path | None:
-    return library_layout.filed_again(original, stage=library_layout.INBOX,
-                                      geometry=library_layout.UNSPECIFIED_GEOMETRY)
