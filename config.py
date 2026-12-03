@@ -119,8 +119,8 @@ GENAU_AUDIO_DIR = Path(haglio_settings.value("genau_audio_dir"))
 GENAU_TRASH_DIR = trash_folder_in(GENAU_DIR)
 
 
-def kept_by_other_apps() -> tuple[Path, Path]:
-    return GENAU_DIR, ORIGENERATOR_VIDEOS_DIR
+def kept_by_other_apps() -> tuple[Path, ...]:
+    return () if FILING.reorganized else (GENAU_DIR, ORIGENERATOR_VIDEOS_DIR)
 
 
 _SCRAPE_PROVIDER = overlay_value(_CONTENT, "scrape_provider", path=LOCAL_CONTENT)

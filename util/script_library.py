@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
+from app_support import library_layout
 from app_support.funscript import (
     ACTIONS,
     AT,
@@ -14,6 +16,7 @@ from app_support.funscript import (
     generated_mark_of,
 )
 from app_support.funscript import read as read_script
+from app_support.json_store import locked_update, read_json_or_empty
 
 import config
 from util import provenance
@@ -21,7 +24,7 @@ from util.media_files import kept_by_another_app, remove_empty_dirs
 
 
 def script_path_for_video(video: Path) -> Path:
-    kept_elsewhere = not config.FILING.reorganized and kept_by_another_app(video)
+    kept_elsewhere = kept_by_another_app(video)
     script = None if kept_elsewhere else config.script_of(video)
     if script is None:
         raise ValueError(f"{video} is not in the video library")
@@ -44,7 +47,22 @@ def generated_mark(script: Path) -> Path | None:
     return generated_mark_of(script, scripts_tree=config.SCRIPT_LIBRARY_DIR, marks_tree=config.GENERATED_SCRIPTS_DIR)
 
 
+GENERATED = "funscript_generated"
+
+
+def _record_marked_in_a_reorganized_library(script: Path) -> Path | None:
+    filed = library_layout.place_filed_at(script)
+    if filed is None:
+        return None
+    of_the_original = replace(filed, stage=library_layout.ORIGINALS)
+    return of_the_original.folder_in(config.FILING.library, library_layout.METADATA) / f"{Path(script).stem}.json"
+
+
 def mark_generated(script: Path) -> None:
+    record = _record_marked_in_a_reorganized_library(script)
+    if record is not None:
+        locked_update(record, lambda remembered: {**remembered, GENERATED: True})
+        return
     mark = generated_mark(script)
     if mark is not None:
         mark.parent.mkdir(parents=True, exist_ok=True)
@@ -52,6 +70,9 @@ def mark_generated(script: Path) -> None:
 
 
 def is_marked_generated(script: Path) -> bool:
+    record = _record_marked_in_a_reorganized_library(script)
+    if record is not None:
+        return read_json_or_empty(record).get(GENERATED) is True
     mark = generated_mark(script)
     return mark is not None and mark.exists()
 
@@ -86,7 +107,16 @@ def carry_mark(script: Path, moved_to: Path) -> None:
     drop_mark(script)
 
 
+def _all_but_the_mark(remembered: dict) -> dict | None:
+    return {key: value for key, value in remembered.items() if key != GENERATED} if GENERATED in remembered else None
+
+
 def drop_mark(script: Path) -> None:
+    record = _record_marked_in_a_reorganized_library(script)
+    if record is not None:
+        if record.is_file():
+            locked_update(record, _all_but_the_mark)
+        return
     mark = generated_mark(script)
     if mark is not None:
         mark.unlink(missing_ok=True)
