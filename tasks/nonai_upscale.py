@@ -18,7 +18,7 @@ from util import (
     sidecar,
 )
 from util.media_files import reachable, remove_partial_files
-from util.nonai_library import buckets, stage_dirs, videos_by_bucket
+from util.nonai_library import filed, videos_by_bucket
 from util.nonai_retire import carry_funscript, carry_metadata, retire_original
 from util.stage_result import StageResult
 
@@ -268,11 +268,10 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
 
 
 def _sweep_orphaned_partials(keep: Path | None) -> None:
-    for bucket in buckets():
-        for _, done_dir in stage_dirs(bucket, digits=(3,)):
-            removed = remove_partial_files(done_dir, log, keep=keep)
-            if removed:
-                log.info("Removed %d stale partial output file(s) from %s", removed, done_dir)
+    for done_dir in filed().folders_of_enhanced_versions():
+        removed = remove_partial_files(done_dir, log, keep=keep)
+        if removed:
+            log.info("Removed %d stale partial output file(s) from %s", removed, done_dir)
 
 
 def _start_next_queued_video(files: StageFiles, settings: EncodeSettings,

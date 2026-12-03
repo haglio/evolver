@@ -6,10 +6,8 @@ from pathlib import Path
 
 from app_support import video_ids
 
-import config
-from util import script_library, sidecar, video_kind
-from util.library_moves import MIRRORS, move_its_records
-from util.nonai_library import bucket_of, stage_dirs
+from util import nonai_library, script_library, sidecar, video_kind
+from util.library_moves import move_its_records
 
 log = logging.getLogger(__name__)
 
@@ -59,12 +57,9 @@ def retire_original(source: Path, *, archive_root: Path | None) -> None:
     if archive_root is not None:
         _archive_off_the_synced_drive_the_encodes_fill(source, archive_root)
         return
-    bucket = bucket_of(source)
-    retire_dirs = stage_dirs(bucket, digits=(2,)) if bucket else []
-    if not retire_dirs:
-        log.warning("No '2*' folder in %s; leaving the original at %s.", bucket, source)
+    dest = nonai_library.filed().retired_beside_the_enhanced(source)
+    if dest is None:
         return
-    dest = retire_dirs[0][1] / source.name
     if dest.exists():
         log.warning("Original collides with %s; leaving it at %s.", dest, source)
         return
@@ -74,12 +69,14 @@ def retire_original(source: Path, *, archive_root: Path | None) -> None:
 
 
 def _archive_off_the_synced_drive_the_encodes_fill(source: Path, archive_root: Path) -> None:
-    dest = archive_root / source.relative_to(config.NON_AI_DIR)
+    library = nonai_library.filed()
+    dest = archive_root / source.relative_to(library.root)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    for mirror in MIRRORS:
-        src = mirror(source)
-        if src.exists():
-            shutil.move(str(src), str(dest.with_suffix(src.suffix)))
-    script_library.drop_mark(script_library.script_path_for_video(source))
+    script = library.funscript_archived_with(source)
+    for kept in (sidecar.sidecar_path(source), script):
+        if kept is not None and kept.exists():
+            shutil.move(str(kept), str(dest.with_suffix(kept.suffix)))
+    if script is not None:
+        script_library.drop_mark(script)
     shutil.move(str(source), str(dest))
     log.info("Archived original: %s -> %s", source, dest)

@@ -8,16 +8,11 @@ from app_support.file_channel import write_whole
 from app_support.json_store import read_json_or_empty
 from app_support.video_names import strip_processing_suffixes
 
-import config
-from util import script_library
+from util import nonai_library, script_library
 from util.media_files import ListedSizes
-from util.nonai_library import stage_dirs, videos_by_bucket
 from util.versions import is_processed_stem
 
 log = logging.getLogger(__name__)
-
-_SUBSTAGES_ALREADY_TRIMMED = (2, 3)
-
 
 @dataclass(frozen=True)
 class QueuedVideo:
@@ -35,25 +30,22 @@ def collect_queued_videos(*, skip_list: Path, pin_list: Path, watch_stats_file: 
     pinned = listed_videos(pin_list)
     watch_scores = _watch_scores(watch_stats_file)
     scripts = ListedSizes()
-    for bucket, videos in (videos_by_bucket() if by_bucket is None else by_bucket).items():
-        processed_stems = processed_originals(videos)
-        in_folder: dict[Path, list[Path]] = {}
-        for video in videos:
-            in_folder.setdefault(video.parent, []).append(video)
-        for triage_digit, triage_dir in stage_dirs(bucket, digits=(0, 1)):
-            for scan_dir in _upscale_ready_dirs(triage_dir):
-                for video in sorted(in_folder.get(scan_dir, ())):
-                    rel = queue_key(video)
-                    if is_processed_stem(video.stem):
-                        continue
-                    if video.stem in processed_stems and rel not in pinned:
-                        continue
-                    if rel in skipped:
-                        continue
-                    queued_videos.append(QueuedVideo(
-                        video, bucket, triage_digit, _has_funscript(video, scripts),
-                        watch_scores.get(str(video).strip().lower(), 0.0),
-                    ))
+    library = nonai_library.filed()
+    trashed = library.enhanced_then_trashed()
+    for bucket, videos in (library.videos_by_bucket() if by_bucket is None else by_bucket).items():
+        processed_stems = processed_originals(videos) | trashed
+        for triage_digit, video in library.waiting(bucket, videos):
+            rel = queue_key(video)
+            if is_processed_stem(video.stem):
+                continue
+            if video.stem in processed_stems and rel not in pinned:
+                continue
+            if rel in skipped:
+                continue
+            queued_videos.append(QueuedVideo(
+                video, bucket, triage_digit, _has_funscript(video, scripts),
+                watch_scores.get(str(video).strip().lower(), 0.0),
+            ))
     queued_videos.sort(key=lambda c: (
         _pin_rank(pinned, c.path),
         c.triage_digit != 1, -c.watch_score, not c.has_funscript, str(c.path).lower(),
@@ -62,7 +54,7 @@ def collect_queued_videos(*, skip_list: Path, pin_list: Path, watch_stats_file: 
 
 
 def queue_key(video: Path) -> str:
-    return video.relative_to(config.NON_AI_DIR).as_posix()
+    return video.relative_to(nonai_library.filed().root).as_posix()
 
 
 def add_to_skip_list(skip_list: Path, source: Path, reason: str) -> None:
@@ -76,7 +68,7 @@ def pin_ahead(pin_list: Path, videos: list[str]) -> None:
     line_of = dict(reversed(lines))
     ahead = [line_of.get(video, video) for video in videos]
     rest = [line for video, line in lines
-            if video not in videos and (config.NON_AI_DIR / video).is_file()]
+            if video not in videos and (nonai_library.filed().root / video).is_file()]
     write_whole(pin_list, "".join(f"{line}\n" for line in ahead + rest))
 
 
@@ -90,10 +82,6 @@ def _list_lines(path: Path) -> list[tuple[str, str]]:
     except OSError:
         return []
     return [(line.split("\t", 1)[0].strip(), line) for line in lines if line.strip()]
-
-
-def _upscale_ready_dirs(triage_dir: Path) -> list[Path]:
-    return [triage_dir] + [d for _, d in stage_dirs(triage_dir, digits=_SUBSTAGES_ALREADY_TRIMMED)]
 
 
 def processed_originals(videos: list[Path]) -> set[str]:
