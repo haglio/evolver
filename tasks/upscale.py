@@ -5,17 +5,17 @@ import logging
 import sqlite3
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from enum import Enum, auto
 from functools import partial
 from pathlib import Path
 
-from app_support import live_session
+from app_support import library_layout, live_session
 from app_support.gallery_rows import VideoRows
 
 import config
-from tasks import prompt_scrape
+from tasks import originals_to_enhance, prompt_scrape
 from tasks.origenerator_commands import GalleryRecords
 from util import (
     ffprobe,
@@ -73,14 +73,27 @@ class UpscaleResult(StageResult):
 class UpscaleFolders:
     sorted: Path
     origenerator: Path
+    reorganized_items: Path | None = None
 
     @classmethod
     def configured(cls, **given: Path | None) -> UpscaleFolders:
+        filing = config.FILING
         defaults = {
             "sorted": config.SORTED_DIR,
             "origenerator": config.ORIGENERATOR_PROJECT_DIR,
+            "reorganized_items": filing.items if filing.reorganized else None,
         }
         return cls(**_given_or_configured(given, defaults))
+
+    @property
+    def enhanced(self) -> tuple[Path, ...]:
+        if self.reorganized_items is None:
+            return lanes.upscale_folders()
+        return (self.reorganized_items / library_layout.ENHANCED,)
+
+    @property
+    def disk_filled(self) -> Path:
+        return lanes.kino_upscales_dir() if self.reorganized_items is None else self.reorganized_items
 
 
 @dataclass(frozen=True)
@@ -158,10 +171,9 @@ def run(
     folders = UpscaleFolders.configured() if folders is None else folders
     low_disk = LowDiskWarning.configured() if low_disk is None else low_disk
     result = UpscaleResult()
-    max_items = config.UPSCALE_BATCH_LIMIT if max_items is None else max_items
     budget = _Budget.starting_now()
 
-    _prepare_the_lane_folders(low_disk)
+    _prepare_the_lane_folders(folders, low_disk)
 
     env = topaz.environment()
     candidates = collect_queued_videos(folders, priority_files=priority_files)
@@ -178,7 +190,7 @@ def run(
 
     for candidate in candidates:
         stopping = _why_stop_before_another(bool(result.processed or result.failed), budget, low_disk,
-                                            session_is_live)
+                                            session_is_live, folders.disk_filled)
         if stopping == _LOW_DISK:
             result.deferred_low_disk = True
             result.pending_after_run = total_pending - result.processed - result.failed
@@ -192,6 +204,7 @@ def run(
                 _record_the_upscale(out, settings, gallery)
             if in_file.parent == out.parent:
                 genau_flicks.take_the_place_of(in_file, out)
+            _take_the_sent_copy_out_of_the_inbox(in_file)
 
         outcome = _upscale_one(candidate, env, folders, budget, filed, session_is_live)
         if outcome is _Outcome.SESSION_BEGAN:
@@ -221,8 +234,16 @@ def run(
 _LOW_DISK = "low_disk"
 
 
+def _take_the_sent_copy_out_of_the_inbox(original: Path) -> None:
+    sent = originals_to_enhance.sent_copy_of(original)
+    if sent is None:
+        return
+    for left in (sent, library_layout.kept_for(sent)[0]):
+        left.unlink(missing_ok=True)
+
+
 def _why_stop_before_another(already_worked: bool, budget: _Budget, low_disk: LowDiskWarning,
-                             session_is_live: Callable[[], bool]) -> str:
+                             session_is_live: Callable[[], bool], disk_filled: Path) -> str:
     if session_is_live():
         log.info("Stopping enhancing before starting another video: a Funestra is playing.")
         return "session_live"
@@ -234,25 +255,25 @@ def _why_stop_before_another(already_worked: bool, budget: _Budget, low_disk: Lo
             max(budget.remaining(), 0) / 60,
         )
         return "budget"
-    if system_resources.free_gb(lanes.kino_upscales_dir()) < low_disk.floor_gb:
-        _show_low_disk_warning(lanes.kino_upscales_dir(), low_disk.floor_gb, low_disk.dismissed_file)
+    if system_resources.free_gb(disk_filled) < low_disk.floor_gb:
+        _show_low_disk_warning(disk_filled, low_disk.floor_gb, low_disk.dismissed_file)
         log.warning("Stopping enhancing early due to low free disk space.")
         return _LOW_DISK
     return ""
 
 
-def _prepare_the_lane_folders(low_disk: LowDiskWarning):
-    kino = lanes.kino_upscales_dir()
-    for orient in orientation.SORTED:
-        (kino / orient).mkdir(parents=True, exist_ok=True)
-    lanes.kino_lane().trash.mkdir(parents=True, exist_ok=True)
-    removed_partial_outputs = sum(remove_partial_files(folder, logger=log)
-                                  for folder in lanes.upscale_folders())
-    if system_resources.free_gb(kino) >= low_disk.floor_gb:
+def _prepare_the_lane_folders(folders: UpscaleFolders, low_disk: LowDiskWarning):
+    if folders.reorganized_items is None:
+        kino = lanes.kino_upscales_dir()
+        for orient in orientation.SORTED:
+            (kino / orient).mkdir(parents=True, exist_ok=True)
+        lanes.kino_lane().trash.mkdir(parents=True, exist_ok=True)
+    removed_partial_outputs = sum(remove_partial_files(folder, logger=log) for folder in folders.enhanced)
+    if system_resources.free_gb(folders.disk_filled) >= low_disk.floor_gb:
         _bring_back_the_low_disk_warning(low_disk.dismissed_file)
 
-    log.info("=== Stage: enhance from 1_sorted ===")
-    log.info("OUT: %s", ", ".join(str(folder) for folder in lanes.upscale_folders()))
+    log.info("=== Stage: enhance ===")
+    log.info("OUT: %s", ", ".join(str(folder) for folder in folders.enhanced))
     if removed_partial_outputs:
         log.info("Removed %d stale partial output file(s)", removed_partial_outputs)
 
@@ -261,7 +282,7 @@ def _upscale_one(candidate: tuple[Path, str, str], env: dict, folders: UpscaleFo
                  budget: _Budget, filed: Callable[[Path, topaz.Settings], None],
                  session_is_live: Callable[[], bool] = live_session.is_live) -> _Outcome:
     in_file, source, orient = candidate
-    out = lanes.upscale_of(source, orient, in_file.stem)
+    out = _enhanced_version_of(in_file, source, orient)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = partial_path(out, in_file.stem)
 
@@ -325,26 +346,35 @@ def collect_queued_videos(
     priority_files: list[Path] | None = None,
     limit: int | None = None,
 ) -> list[tuple[Path, str, str]]:
-    sorted_dir = folders.sorted
-
     candidates: list[tuple[Path, str, str]] = []
     remakes: list[tuple[Path, str, str]] = []
     seen: set[Path] = set()
     made_by = _WhatMadeTheUpscales()
     listed = ListedSizes()
 
-    def add_candidate(in_file: Path, source: str, orient: str, *, listed_there: bool = False) -> bool:
+    waiting = (_waiting_in_todays_library(folders.sorted, priority_files or [])
+               if folders.reorganized_items is None else
+               ((*original, True) for original in originals_to_enhance.queued(
+                   folders.reorganized_items, genau_source=lanes.genau_source())))
+    for in_file, source, orient, listed_there in waiting:
         if in_file in seen or not (listed_there or in_file.exists()):
-            return False
+            continue
         seen.add(in_file)
-        due = _due(source, orient, in_file.stem, made_by, listed)
+        due = _due(in_file, source, orient, made_by, listed)
         if due is _Due.REMADE:
             remakes.append((in_file, source, orient))
         elif due is _Due.MADE:
             candidates.append((in_file, source, orient))
-        return due is _Due.MADE
+            if limit is not None and len(candidates) >= limit:
+                return candidates
 
-    for in_file in priority_files or []:
+    pending = candidates + remakes
+    return pending if limit is None else pending[:limit]
+
+
+def _waiting_in_todays_library(sorted_dir: Path,
+                               priority_files: list[Path]) -> Iterator[tuple[Path, str, str, bool]]:
+    for in_file in priority_files:
         try:
             rel = in_file.relative_to(sorted_dir)
         except ValueError:
@@ -352,33 +382,19 @@ def collect_queued_videos(
         if len(rel.parts) < _SORTED_DEPTH:
             continue
         source, orient = rel.parts[0], rel.parts[1]
-        if orient not in orientation.SORTED:
-            continue
-        if (is_finalized_video_file(in_file)
-                and add_candidate(in_file, source, orient)
-                and limit is not None
-                and len(candidates) >= limit):
-            return candidates
+        if orient in orientation.SORTED and is_finalized_video_file(in_file):
+            yield in_file, source, orient, False
 
     for source_dir in child_dirs(sorted_dir):
         source = source_dir.name
         for orient in orientation.SORTED:
             in_root = sorted_dir / source / orient
-            if not in_root.is_dir():
-                continue
-            for in_file in library_videos(in_root):
-                if (add_candidate(in_file, source, orient, listed_there=True)
-                        and limit is not None and len(candidates) >= limit):
-                    return candidates
+            if in_root.is_dir():
+                for in_file in library_videos(in_root):
+                    yield in_file, source, orient, True
 
     for flick in lanes.flicks_never_upscaled():
-        if (add_candidate(flick.video, flick.source, ffprobe.orientation_of(flick.video),
-                          listed_there=True)
-                and limit is not None and len(candidates) >= limit):
-            return candidates
-
-    pending = candidates + remakes
-    return pending if limit is None else pending[:limit]
+        yield flick.video, flick.source, ffprobe.orientation_of(flick.video), True
 
 
 def _run_ffmpeg(in_file: Path, tmp: Path, env: dict, settings: topaz.Settings,
@@ -464,7 +480,7 @@ def _settings_for(in_file: Path, source: str, orient: str,
         return topaz.framed(topaz.AI_UPSCALE_ORIGENERATOR, orient,
                             video_fps=ffprobe.frame_rate(in_file),
                             generated_fps=origenerator_gallery.generated_fps(origenerator_dir, in_file))
-    if _is_t2v_provider(source, orient, in_file.stem):
+    if _is_t2v_provider(source, orient, in_file.stem, _enhanced_version_of(in_file, source, orient)):
         return topaz.AI_UPSCALE_T2V
     return topaz.AI_UPSCALE
 
@@ -476,10 +492,10 @@ def _record_the_upscale(out: Path, settings: topaz.Settings, gallery: GalleryRec
         log.warning("Origenerator's gallery did not record what made %s", out)
 
 
-def _is_t2v_provider(source: str, orient: str, stem: str) -> bool:
+def _is_t2v_provider(source: str, orient: str, stem: str, upscaled: Path | None = None) -> bool:
     if source != config.PROVIDER_SOURCE:
         return False
-    upscaled = lanes.upscale_of(source, orient, stem)
+    upscaled = lanes.upscale_of(source, orient, stem) if upscaled is None else upscaled
     for told in (prompt_scrape.made_from_words_alone, origenerator_gallery.made_from_words_alone):
         said = told(upscaled)
         if said is not None:
@@ -493,15 +509,25 @@ class _Due(Enum):
     REMADE = auto()
 
 
-def _due(source: str, orient: str, sorted_stem: str, made_by: _MadeBy, listed: ListedSizes) -> _Due:
-    out = lanes.upscale_of(source, orient, sorted_stem)
+def _enhanced_version_of(in_file: Path, source: str, orient: str) -> Path | None:
+    return originals_to_enhance.enhanced_of(in_file) or lanes.upscale_of(source, orient, in_file.stem)
+
+
+def _due(in_file: Path, source: str, orient: str, made_by: _MadeBy, listed: ListedSizes) -> _Due:
+    out = _enhanced_version_of(in_file, source, orient)
     if out is None:
         return _Due.NOTHING
-    if not _already_made(source, sorted_stem, listed):
+    if not (_already_made(source, in_file.stem, listed) or _among_the_enhanced_or_the_trash(in_file, listed)):
         return _Due.MADE
     if listed.size(out) is not None and _made_by_superseded_settings(source, out, made_by):
         return _Due.REMADE
     return _Due.NOTHING
+
+
+def _among_the_enhanced_or_the_trash(original: Path, listed: ListedSizes) -> bool:
+    enhanced = originals_to_enhance.enhanced_of(original)
+    return enhanced is not None and any(listed.size(spot) for spot in (
+        enhanced, library_layout.filed_again(enhanced, stage=library_layout.TRASH)))
 
 
 class UpscalesLookedAt:
@@ -510,7 +536,7 @@ class UpscalesLookedAt:
         self._listed = ListedSizes()
 
     def awaits_its_upscale(self, sorted_copy: Path, source: str, orient: str) -> bool:
-        return _due(source, orient, sorted_copy.stem, self._made_by, self._listed) is not _Due.NOTHING
+        return _due(sorted_copy, source, orient, self._made_by, self._listed) is not _Due.NOTHING
 
 
 def awaits_its_upscale(sorted_copy: Path, source: str, orient: str) -> bool:
