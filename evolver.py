@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from pathlib import Path
 from types import MappingProxyType
 
 from app_support import library_layout, live_session
@@ -189,8 +190,12 @@ def _filing() -> library_layout.Filing:
     return config.FILING
 
 
+def _reorganized_items() -> Path | None:
+    return _filing().items if _filing().reorganized else None
+
+
 def _sort_inbox() -> SortResult:
-    return arrivals.run(_filing().items) if _filing().reorganized else sort.run()
+    return sort.run() if _reorganized_items() is None else arrivals.run(_reorganized_items())
 
 
 def _deliver_to_genau() -> GenauDeliverResult:
@@ -209,7 +214,7 @@ SECTIONS: tuple[Section, ...] = (
               f"{_FLICK}, with their funscripts. It also deletes a copy of a video saved without its audio "
               "once the same video with its audio has reached Kino or Genau, so the video plays only with "
               "its audio",
-              (0x00, 0x00, 0x6C), run=lambda _: unsent_videos.run()),
+              (0x00, 0x00, 0x6C), run=lambda _: unsent_videos.run(reorganized_items=_reorganized_items())),
         Stage("pcloud_stuck", "Clear stuck pCloud changes",
               "Finish or clear each change pCloud gave up syncing after six tries -- a deletion it never made "
               "in the cloud, an upload it never finished -- so no new file saved under that name becomes a "
