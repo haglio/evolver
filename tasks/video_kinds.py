@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support import library_layout
 from app_support.kino_folder import is_ai_video
 from app_support.video_kind import classify, free_kind
 
@@ -129,9 +130,18 @@ def _genau_flicks_genaumacher_cut():
             yield _Listed(video, path, sidecar.read(path), genau=True)
 
 
+_FILED_AS_CLIPS = "clips"
+
+
 def _non_ai_videos():
     videos = lanes.non_ai_videos()
     payloads = {video: sidecar.read(sidecar.sidecar_path(video)) for video in videos}
+    filed = {video: library_layout.place_filed_at(video) for video in videos}
+    if all(filed.values()):
+        for video, place in filed.items():
+            yield _Listed(video, sidecar.sidecar_path(video), payloads[video],
+                          clip=place.category == _FILED_AS_CLIPS, orientation=place.geometry)
+        return
     carved = {video for video, payload in payloads.items() if _was_carved(video, payload)}
     cuts = _cut_folders(
         [_below_the_library(video) for video in videos if video in carved],
