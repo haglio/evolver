@@ -7,6 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support import library_layout, library_trash
 from app_support.kino_folder import is_ai_video
 from app_support.trash_names import name_before_trash
 from app_support.video_names import strip_uniquifier
@@ -26,7 +27,17 @@ def trash_dirs() -> tuple[Path, Path]:
 
 
 def videos_in_trash() -> list[Path]:
-    return [video for folder in trash_dirs() for video in _videos_in(folder)]
+    return [video for folder in _trash_folders() for video in _videos_in(folder)]
+
+
+def _trash_folders() -> tuple[Path, ...]:
+    reorganized = _trash_of_a_reorganized_library()
+    return trash_dirs() if reorganized is None else (reorganized,)
+
+
+def _trash_of_a_reorganized_library() -> Path | None:
+    filing = config.FILING
+    return filing.items / library_layout.TRASH if filing.reorganized else None
 
 
 def _videos_in(folder: Path) -> list[Path]:
@@ -45,6 +56,10 @@ class InTrash:
 
 
 def non_ai_videos_in_trash() -> list[Path]:
+    reorganized = _trash_of_a_reorganized_library()
+    if reorganized is not None:
+        return [video for video in _videos_in(reorganized)
+                if not library_layout.place_filed_at(video).made_by_a_model]
     with run_reads.one_look():
         ai = lanes.in_trash(delivered) if (delivered := lanes.genau_delivery_dir()) else None
         return [video for video in _videos_in(lanes.genau_trash_dir())
@@ -63,6 +78,8 @@ def marked_as(videos) -> list[InTrash]:
 
 
 def _marked(videos: list[Path]) -> list[InTrash]:
+    if _trash_of_a_reorganized_library() is not None:
+        return [InTrash(video, library_trash.where_it_was(video)) for video in videos]
     genau_trash, flicks = lanes.genau_trash_dir(), lanes.genau_flicks_dir()
     sorted_copies = _sorted_copies_by_stem() if videos else {}
     return [_out_of_genau(video, genau_trash, flicks, sorted_copies) if video.is_relative_to(genau_trash)
@@ -70,9 +87,13 @@ def _marked(videos: list[Path]) -> list[InTrash]:
             for video in videos]
 
 
+def _sorted_folder() -> Path:
+    return config.SORTED_DIR
+
+
 def _sorted_copies_by_stem() -> dict[str, list[Path]]:
     by_stem = defaultdict(list)
-    for copy in library_videos(config.SORTED_DIR):
+    for copy in library_videos(_sorted_folder()):
         by_stem[copy.stem].append(copy)
     return by_stem
 
@@ -87,7 +108,7 @@ def _out_of_the_outbox(video: Path, sorted_copies: dict[str, list[Path]]) -> InT
 
 def _out_of_genau(video: Path, folder: Path, flicks: Path | None,
                   sorted_copies: dict[str, list[Path]]) -> InTrash:
-    lane = config.SORTED_DIR / lanes.genau_source()
+    lane = _sorted_folder() / lanes.genau_source()
     left_in_the_lane = [copy
                         for copy in sorted_copies.get(sorted_stem_of(strip_uniquifier(video.stem)), [])
                         if copy.is_relative_to(lane)]
@@ -117,6 +138,10 @@ def _where_the_gallery_keeps(name: str, kino: Path) -> list[Path]:
 def restore(marked: InTrash) -> None:
     if marked.restores_to is None:
         raise ValueError(f"Nothing says where {marked.video.name} was sent to Trash from")
+    if library_layout.place_filed_at(marked.video) is not None:
+        library_trash.restore(marked.video)
+        log.info("Restored %s  ->  %s", marked.video, marked.restores_to)
+        return
     if marked.restores_to.exists():
         raise FileExistsError(f"Something else is at {marked.restores_to} now")
     marked.restores_to.parent.mkdir(parents=True, exist_ok=True)
@@ -131,6 +156,12 @@ def restore(marked: InTrash) -> None:
 
 
 def delete_permanently(marked: InTrash) -> None:
+    if library_layout.place_filed_at(marked.video) is not None:
+        for gone in (marked.video, *library_layout.kept_for(marked.video)):
+            if gone.exists():
+                retry_while_in_use(gone.unlink)
+                log.info("Deleted permanently: %s", gone)
+        return
     for gone in (marked.upscaled_from, marked.video, _own_record(marked), _sound_only_it_plays(marked)):
         if gone is not None and gone.exists():
             retry_while_in_use(gone.unlink)
