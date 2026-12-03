@@ -31,6 +31,7 @@ CONFIG_REFERENCE_CEILINGS = {
     "review_trash/window.py": 1,
     "tasks/bookmarks_sync.py": 4,
     "tasks/clip_scripts.py": 1,
+    "tasks/fit_videos.py": 2,
     "tasks/genau_deliver.py": 4,
     "tasks/nonai_encode.py": 5,
     "tasks/nonai_files.py": 7,

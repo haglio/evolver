@@ -14,6 +14,7 @@ from evolver import ALL_STAGES, SECTIONS, STAGE_LABELS, STAGES, TAKEN_OUT_STAGE_
 from gui import stage_details
 from gui.stats_window import STAGE_COLORS
 from tasks.clip_scripts import ClipScriptsResult
+from tasks.fit_videos import FitVideosResult
 from tasks.nonai_group import NonAiGroupResult
 from tasks.nonai_titles import NonAiTitleResult
 from tasks.nonai_upscale import NonAiUpscaleResult
@@ -53,6 +54,7 @@ WHY_IT_CANNOT_FAIL = {
     ProvenanceResult: "only fills in a record where none is; a gallery it cannot read leaves its "
                       "videos for a later run",
     VideoKindsResult: "a video it cannot measure is left for the next run",
+    FitVideosResult: "a video it cannot measure is recorded as having no margins, so it plays as before",
     PcloudStuckResult: "a change it cannot judge is counted for a look and left for pCloud",
 
 }
@@ -122,6 +124,9 @@ class TestStageRegistry(unittest.TestCase):
         assert _place("video_types") > _place("group_non_ai"), (
             "the grouping makes a new non-AI video's sidecar, and the kind joins that one "
             "rather than making a second")
+
+    def test_fitting_the_videos_to_the_funestras_comes_straight_after_the_kinds(self):
+        assert _place("fit_videos") == _place("video_types") + 1, "his choice of where it is listed"
 
     def test_provenance_comes_after_every_stage_making_or_moving_a_video(self):
         assert _place("provenance") > max(map(_place, _STAGES_THAT_MAKE_OR_MOVE_A_VIDEO)), (

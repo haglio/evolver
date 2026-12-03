@@ -360,6 +360,7 @@ class TestEachStagesWork:
         pytest.param("group_non_ai", "evolver.nonai_group.run", {}, id="group_non_ai"),
         pytest.param("title_non_ai", "evolver.nonai_titles.run", {}, id="title_non_ai"),
         pytest.param("video_types", "evolver.video_kinds.run", {}, id="video_types"),
+        pytest.param("fit_videos", "evolver.fit_videos.run", {}, id="fit_videos"),
         pytest.param("provenance", "evolver.provenance_sweep.run", {}, id="provenance"),
         pytest.param("dupes", "evolver.check_duplicate_sizes.run", {"show_popup": True},
                      id="dupes shows its popup"),

@@ -423,6 +423,20 @@
       "ruled": "2026-11-07, his words; the code keeps the stage's key, which the run history stores"
     },
     {
+      "id": "fit_videos_stage",
+      "thing": "the stage that measures the black margins drawn into each video the Funestras play flat",
+      "screen": [
+        "Fit videos to Funestras"
+      ],
+      "his_word": "Fit videos to Funestras (2026-12-03)",
+      "code_today": [
+        "fit videos"
+      ],
+      "code_word": "fit videos",
+      "status": "ruled",
+      "ruled": "2026-12-03, his words"
+    },
+    {
       "id": "sources_stage",
       "thing": "the stage that records on each non-AI video's sidecar what made it",
       "screen": [

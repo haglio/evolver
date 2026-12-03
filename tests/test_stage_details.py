@@ -16,6 +16,7 @@ from gui.stage_details import NOTHING_TO_DO, SENTENCES, SKIP_REASONS, Sentence, 
 from tasks import funscript_drafts
 from tasks.bookmarks_sync import BookmarksSyncResult
 from tasks.clip_scripts import ClipScriptsResult
+from tasks.fit_videos import FitVideosResult
 from tasks.funscript_drafts import FunscriptDraftsResult
 from tasks.genau_deliver import GenauDeliverResult
 from tasks.nonai_group import NonAiGroupResult
@@ -41,7 +42,7 @@ RESULT_OF_STAGE = {
     "watch_weights": WatchWeightsResult, "bookmarks": BookmarksSyncResult,
     "clip_scripts": ClipScriptsResult, "scene_scripts": SceneScriptsResult,
     "group_non_ai": NonAiGroupResult, "title_non_ai": NonAiTitleResult,
-    "video_types": VideoKindsResult, "provenance": ProvenanceResult,
+    "video_types": VideoKindsResult, "fit_videos": FitVideosResult, "provenance": ProvenanceResult,
     "dupes": DuplicateSizesResult, "pcloud_stuck": PcloudStuckResult,
 }
 COUNTS_OF_A_STAGE_TAKEN_OUT = {"labels": {"copied": "int", "already": "int"}}
