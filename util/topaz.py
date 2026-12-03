@@ -26,6 +26,7 @@ class Settings:
     keep_audio: bool = False
     frame: tuple[int, int] | None = None
     long_edge: int | None = None
+    quality: int = 17
 
 
 AI_UPSCALE = Settings(
@@ -56,7 +57,7 @@ AI_UPSCALE_T2V = Settings(
 # vram=0.5 and instances=0: slower, and far harder to push the computer out of memory.
 NON_AI_UPSCALE = Settings(
     name="non_ai_upscale",
-    version="v001",
+    version="v002",
     filter_complex=(
         "tvai_fi=model=apo-8:slowmo=1:fps=60:rdt=0.01:device=0:vram=0.5:instances=0,"
         "tvai_up=model=iris-2:scale=0:w={width}:h={height}:preblur=0:noise=0:details=0:"
@@ -66,6 +67,7 @@ NON_AI_UPSCALE = Settings(
                  "with recover original detail at 100 for upscale toward 4K"),
     keep_audio=True,
     frame=(3840, 2160),
+    quality=31,
 )
 
 # download=0: otherwise Topaz stops to fetch model files it does not need, which on a slow connection has outlasted the stage's run budget.
@@ -105,6 +107,7 @@ RETIRED_SETTINGS = (
     replace(AI_UPSCALE_T2V, version="v001", keep_audio=False,
             videoai_tag=("Processed using apo-8 for 60 fps interpolation and prob-4 for 4x "
                          "upscale (t2v provider)")),
+    replace(NON_AI_UPSCALE, version="v001", quality=17),
 )
 
 _REWORDED_CLOSING_PARENTHETICAL = re.compile(r"\s*\([^()]*\)\s*$")
@@ -193,7 +196,7 @@ def command(in_file: Path, out_file: Path, settings: Settings) -> list[str]:
         "-preset", "p7",
         "-tune", "hq",
         "-rc", "constqp",
-        "-qp", "17",
+        "-qp", str(settings.quality),
         "-rc-lookahead", "20",
         "-spatial_aq", "1",
         "-aq-strength", "15",
