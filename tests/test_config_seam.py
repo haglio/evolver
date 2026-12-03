@@ -14,7 +14,7 @@ pytestmark = pytest.mark.repo_check
 
 CONFIG_REFERENCE_CEILINGS = {
     "check_correspondence.py": 4,
-    "check_duplicate_sizes.py": 4,
+    "check_duplicate_sizes.py": 2,
     "evolver.py": 18,
     "gui/app.py": 4,
     "gui/branch_session.py": 6,
