@@ -175,7 +175,7 @@ class TestRunHistoryMarks:
 
     def test_the_label_itself_is_just_the_time_and_duration(self):
         with override_config(DISPLAY_TIMEZONE=_A_ZONE_PINNED_AGAINST_THE_COMPUTERS_OWN):
-            assert self._item("success").text() == "2026/07/25 08:20 (12s)"
+            assert self._item("success").text() == "Sat 2026/07/25 08:20 (12s)"
 
     def test_refreshing_selects_the_newest_run_and_shows_its_detail(self):
         self.window = EvolverMainWindow()

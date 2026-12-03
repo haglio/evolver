@@ -5,9 +5,11 @@ import json
 import logging
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any
+
+from app_support.local_time import when_words
 
 import config
 from util import run_log
@@ -64,12 +66,16 @@ def utc_time(stamp: str) -> datetime:
     return datetime.fromisoformat(stamp).replace(tzinfo=UTC)
 
 
+def display_zone() -> tzinfo | None:
+    return config.DISPLAY_TIMEZONE
+
+
 def in_display_zone(moment: datetime) -> datetime:
-    return moment.astimezone(config.DISPLAY_TIMEZONE)
+    return moment.astimezone(display_zone())
 
 
 def format_run_start(started_at: str) -> str:
-    return in_display_zone(utc_time(started_at)).strftime('%Y/%m/%d %H:%M')
+    return when_words(utc_time(started_at), zone=display_zone())
 
 
 def format_run_label(started_at: str, duration_seconds: float) -> str:
