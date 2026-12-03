@@ -268,6 +268,11 @@ def genau_flicks() -> Iterator[Path]:
     yield from run_reads.videos_in(flicks, library_videos)
 
 
+def delete_the_record_of(copy: Path) -> None:
+    record, _funscript_every_version_shares, _sound_every_version_shares = library_layout.kept_for(copy)
+    record.unlink(missing_ok=True)
+
+
 def flat_videos_no_model_made(items: Path, stage: str) -> list[Path]:
     flat = items / stage / library_layout.VIDEOS / library_layout.FLAT
     return [video for video in run_reads.videos_in(flat, library_videos)

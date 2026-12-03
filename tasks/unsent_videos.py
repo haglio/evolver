@@ -147,8 +147,7 @@ def _videos_under(roots) -> list[Path]:
 
 
 def _delete_its_record(copy: Path) -> UnsentVideosResult:
-    record, _funscript_every_version_shares, _sound_every_version_shares = library_layout.kept_for(copy)
-    record.unlink(missing_ok=True)
+    lanes.delete_the_record_of(copy)
     return UnsentVideosResult()
 
 
