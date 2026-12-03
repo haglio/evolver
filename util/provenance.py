@@ -9,6 +9,7 @@ UPSCALE = "upscale"
 UPSCALE_NON_AI = "upscale_non_ai"
 CLIP_SCRIPTS = "clip_scripts"
 SCENE_SCRIPTS = "scene_scripts"
+CUT_BY_GENAUMACHER = "cut"
 
 
 def _pin_every_stamp_to_the_commit_loaded_now() -> None:
