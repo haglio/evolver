@@ -97,8 +97,7 @@ def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
     for original, filed in originals:
         flick = lanes.is_a_flick_of_the_reorganized_library(original)
         found[flick].sorted_count += 1
-        still_owed = filed.category != library_layout.ORIGENERATOR or library_layout.sent_copy_of(original).is_file()
-        if still_owed and lanes.enhanced_of(original).name not in made[flick]:
+        if lanes.is_still_owed(filed, original) and lanes.enhanced_of(original).name not in made[flick]:
             found[flick].orphan_sorted.append(_shown(original))
     videos, flicks = found[False], found[True]
     return CorrespondenceResult(
@@ -111,7 +110,7 @@ def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
 
 
 def _is_enhanced_when_kept(filed: library_layout.Place) -> bool:
-    return filed.enhanced() is not None and lanes.source_of(filed, lanes.genau_source()) is not None
+    return lanes.source_enhanced_when_kept(filed, lanes.genau_source()) is not None
 
 
 def run(show_popup: bool = False, *, reorganized_items: Path | None = None) -> CorrespondenceResult:
