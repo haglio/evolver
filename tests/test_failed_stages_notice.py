@@ -5,7 +5,7 @@ import unittest
 from shared_ui.testing import alert_shown
 
 from gui.failed_stages_notice import FailedStagesNotice
-from gui.run_record import RunRecord
+from gui.run_record import RunRecord, format_run_start
 
 
 def a_run(*stages, started_at="2026-01-01T18:20:00"):
@@ -27,6 +27,13 @@ class TestFailedStagesNotice(unittest.TestCase):
         assert [title for title, _message in shown] == ["Evolver - Stage error"]
         assert "Update weights" in shown[0][1]
         assert "Sort inbox" not in shown[0][1]
+
+    def test_the_window_says_the_run_started_on_its_day_and_time_with_no_at_before_them(self):
+        shown = []
+        FailedStagesNotice(show=lambda title, message, **_: shown.append(message)).after_run(
+            a_run(a_stage("watch_weights", "error")))
+
+        assert f"in the run that started {format_run_start('2026-01-01T18:20:00')}." in shown[0]
 
     def test_a_run_whose_stages_only_warned_opens_no_window(self):
         shown = []
