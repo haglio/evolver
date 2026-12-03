@@ -115,7 +115,55 @@ def in_trash(upscale: Path) -> Path:
     return kino_lane().trash / upscale.name
 
 
+def _reorganized_items() -> Path | None:
+    filing = config.FILING
+    return filing.items if filing.reorganized else None
+
+
+_KEPT_TO_PLAY = (library_layout.ORIGINALS, library_layout.ENHANCED)
+_ORIGENERATOR_CATEGORY = ORIGENERATOR_SOURCE
+FROM_A_SITE = "external_site"
+_GENAUMACHER_CATEGORY = "genaumacher"
+
+
+def _kept_to_play(items: Path, *, flat: bool = True) -> Iterator[tuple[Path, library_layout.Place]]:
+    for stage in _KEPT_TO_PLAY:
+        for video in run_reads.videos_in(items / stage, library_videos):
+            filed = library_layout.place_filed_at(video)
+            if (filed.presentation == library_layout.FLAT) == flat:
+                yield video, filed
+
+
+def source_of(filed: library_layout.Place, genau_source: str) -> str | None:
+    is_a_video = filed.item_type == library_layout.VIDEOS
+    if filed.made_by_a_model and filed.category == FROM_A_SITE:
+        return filed.subcategory
+    if filed.made_by_a_model and filed.category == _ORIGENERATOR_CATEGORY:
+        return ORIGENERATOR_SOURCE if is_a_video else genau_source
+    if filed.category == _GENAUMACHER_CATEGORY:
+        return GENAUMACHER_SOURCE
+    return None
+
+
+def enhanced_of(original: Path) -> Path | None:
+    filed = library_layout.filed_again(original, stage=library_layout.ENHANCED)
+    return None if filed is None else filed.with_name(f"{upscaled_stem(Path(original).stem)}.mp4")
+
+
+def _ai_videos_of_a_reorganized_library(items: Path) -> Iterator[AiVideo]:
+    for video, filed in sorted(_kept_to_play(items)):
+        source = source_of(filed, genau_source())
+        if filed.stage != library_layout.ORIGINALS or not filed.made_by_a_model or source is None:
+            continue
+        enhanced = enhanced_of(video)
+        if filed.category == FROM_A_SITE or enhanced.is_file():
+            yield AiVideo(video, source, filed.geometry, enhanced)
+
+
 def upscale_folders() -> tuple[Path, ...]:
+    items = _reorganized_items()
+    if items is not None:
+        return (items / library_layout.ENHANCED,)
     return tuple(lane.upscales for lane in upscale_lanes() if lane.upscales is not None)
 
 
@@ -156,9 +204,14 @@ class AiVideo:
 
 
 def ai_videos() -> Iterator[AiVideo]:
-    if not config.SORTED_DIR.is_dir():
+    items = _reorganized_items()
+    if items is not None:
+        yield from _ai_videos_of_a_reorganized_library(items)
         return
-    for source_dir in sorted(p for p in config.SORTED_DIR.iterdir() if p.is_dir()):
+    sorted_dir = config.SORTED_DIR
+    if not sorted_dir.is_dir():
+        return
+    for source_dir in sorted(p for p in sorted_dir.iterdir() if p.is_dir()):
         for orient_dir in sorted(p for p in source_dir.iterdir() if p.is_dir()):
             for video in sorted(library_videos(orient_dir)):
                 upscale = upscale_of(source_dir.name, orient_dir.name, video.stem)
@@ -206,6 +259,10 @@ def flicks_never_upscaled() -> Iterator[UnupscaledFlick]:
 
 
 def genau_flicks() -> Iterator[Path]:
+    items = _reorganized_items()
+    if items is not None:
+        yield from (video for video, _filed in _kept_to_play(items) if is_a_flick_of_the_reorganized_library(video))
+        return
     flicks = genau_flicks_dir()
     if flicks is None:
         return
@@ -213,9 +270,14 @@ def genau_flicks() -> Iterator[Path]:
 
 
 def non_ai_videos() -> list[Path]:
-    if not config.NON_AI_DIR.is_dir():
+    items = _reorganized_items()
+    if items is not None:
+        return [video for video, filed in _kept_to_play(items)
+                if filed.item_type == library_layout.VIDEOS and not filed.made_by_a_model]
+    non_ai = config.NON_AI_DIR
+    if not non_ai.is_dir():
         return []
-    return run_reads.videos_in(config.NON_AI_DIR, library_videos)
+    return run_reads.videos_in(non_ai, library_videos)
 
 
 @dataclass(frozen=True)
@@ -225,6 +287,9 @@ class VrVideo:
 
 
 def vr_videos() -> Iterator[VrVideo]:
+    items = _reorganized_items()
+    if items is not None:
+        return (VrVideo(video, video) for video, _filed in _kept_to_play(items, flat=False))
     return vr_videos_kept_in(config.VR_VIDEO_DIR, config.VIDEO_LIBRARY_DIR)
 
 
