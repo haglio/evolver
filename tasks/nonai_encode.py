@@ -14,9 +14,8 @@ from app_support.win32 import seconds_since_input
 import config
 from tasks.nonai_files import StageFiles
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, queue_key
-from util import ffprobe, nonai_job, orientation, provenance, system_resources, topaz
+from util import ffprobe, nonai_job, nonai_library, orientation, provenance, system_resources, topaz
 from util.media_files import is_partial_path, partial_path, partial_stem
-from util.nonai_library import stage_dirs
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +65,7 @@ def adopt_orphan(job_file: Path) -> nonai_job.Job | None:
     if source is None or tmp is None or not is_partial_path(tmp):
         return None
     try:
-        tmp.relative_to(config.NON_AI_DIR)
+        tmp.relative_to(nonai_library.filed().root)
     except ValueError:
         return None
     adopted_at = time.time()
@@ -186,13 +185,8 @@ def start(queued_video: QueuedVideo, files: StageFiles, *, on_request: bool = Fa
 
 
 def _output_path(queued_video: QueuedVideo) -> Path:
-    done_dirs = stage_dirs(queued_video.bucket, digits=(3,))
-    done_dir = (
-        done_dirs[0][1] if done_dirs
-        else queued_video.bucket / config.NONAI_FALLBACK_DONE_DIR_NAME
-    )
-    stem = queued_video.path.stem
-    return done_dir / config.NONAI_PROCESSED_DIR_NAME / f"{stem}{config.NONAI_OUTPUT_SUFFIX}.mp4"
+    folder = nonai_library.filed().folder_for_the_enhanced_version_of(queued_video.path, queued_video.bucket)
+    return folder / f"{queued_video.path.stem}{config.NONAI_OUTPUT_SUFFIX}.mp4"
 
 
 def stop_in_flight(job: nonai_job.Job, reason: str, files: StageFiles) -> str:
@@ -206,7 +200,7 @@ def stop_in_flight(job: nonai_job.Job, reason: str, files: StageFiles) -> str:
 
 
 def is_low_disk(settings: EncodeSettings) -> bool:
-    return system_resources.free_gb(config.NON_AI_DIR) < settings.min_free_disk_gb
+    return system_resources.free_gb(nonai_library.filed().root) < settings.min_free_disk_gb
 
 
 def computer_busy_reason(cooldown_file: Path, settings: EncodeSettings, *,
