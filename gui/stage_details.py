@@ -245,6 +245,13 @@ SENTENCES: dict[str, Sentence] = {
         Count("skipped", "could not be measured", kind=WRONG),
         Count("deferred", "left for the next run"),
     )),
+    "fit_videos": Sentence((
+        Count("measured", "measured", kind=DONE),
+        Count("with_margins", "of them with black margins"),
+        Count("already", "already measured"),
+        Count("vr", "VR videos left alone", "VR video left alone"),
+        Count("deferred", "left for the next run"),
+    )),
     "provenance": Sentence((
         Count("from_notes", "read from Topaz's note", kind=DONE),
         Count("unknown", "marked unknown", kind=DONE),

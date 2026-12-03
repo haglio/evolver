@@ -21,6 +21,7 @@ from tasks import (
     arrivals,
     bookmarks_sync,
     clip_scripts,
+    fit_videos,
     funscript_drafts,
     genau_deliver,
     nonai_group,
@@ -279,6 +280,11 @@ SECTIONS: tuple[Section, ...] = (
               "-- a clip being one cut from a scene, one in a folder of clips, or one of ten seconds or less -- "
               "with how long it runs and whether it is portrait or landscape",
               (0x2B, 0x2B, 0xE8), run=lambda _: video_kinds.run(),
+              moves_no_videos=True),
+        Stage("fit_videos", "Fit videos to Funestras",
+              f"Measure any black margins drawn into each non-AI video and Genau {_FLICK}, so Fun Time "
+              "can zoom past them the first time the video plays; VR videos are left alone",
+              (0x00, 0xC8, 0xC8), run=lambda _: fit_videos.run(),
               moves_no_videos=True),
         Stage("provenance", "Set video sources",
               "Record on each non-AI video's sidecar what made it -- which app, which version of its code, which Topaz settings -- reading the note Topaz wrote into each enhanced video, and marking unknown whatever it cannot say",
