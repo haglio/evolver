@@ -268,9 +268,9 @@ class TestTellingTheTwoApart:
 
 
 class TestWhenAPreviewHandsTheWorkBack:
-    def test_the_hour_is_read_on_a_twelve_hour_clock_without_a_leading_zero(self):
-        assert branch_session.until(datetime(2026, 1, 1, 8, 30, tzinfo=UTC)) == "9:30 AM"
-        assert branch_session.until(datetime(2026, 1, 1, 12, 15, tzinfo=UTC)) == "1:15 PM"
+    def test_the_hour_is_read_on_the_24_hour_clock(self):
+        assert branch_session.until(datetime(2026, 1, 1, 8, 30, tzinfo=UTC)) == "09:30"
+        assert branch_session.until(datetime(2026, 1, 1, 12, 15, tzinfo=UTC)) == "13:15"
 
 
 class TestRelaunching:

@@ -29,7 +29,7 @@ def app_name() -> str:
 
 def until(now: datetime) -> str:
     handed_back = now + timedelta(minutes=HAND_BACK_AFTER_MINUTES)
-    return handed_back.strftime("%I:%M %p").lstrip("0")
+    return f"{handed_back:%H:%M}"
 
 
 def model_id(live: str) -> str:

@@ -64,7 +64,7 @@ class TestTheRunsTitleLinksToItsLog(unittest.TestCase):
                                                     trigger="manual", status="success"))
 
         assert " ".join(self._words().split()) == (
-            "2026/07/25 08:20 | Trigger: manual | Duration: 12.3s | Status: | (logs)")
+            "Sat 2026/07/25 08:20 | Trigger: manual | Duration: 12.3s | Status: | (logs)")
 
     def test_logs_is_the_only_link(self):
         self.widget.show_record(make_run_record())

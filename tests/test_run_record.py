@@ -341,20 +341,20 @@ class TestFormatRunLabel:
 
     def test_formats_utc_to_the_configured_zone_in_winter(self):
         with self._in_pacific():
-            assert format_run_label("2026-01-15T06:05:00", 5.0) == "2026/01/14 22:05 (5s)"
+            assert format_run_label("2026-01-15T06:05:00", 5.0) == "Wed 2026/01/14 22:05 (5s)"
 
     def test_formats_utc_to_the_configured_zone_in_summer(self):
         with self._in_pacific():
-            assert format_run_label("2026-07-15T03:20:00", 12.0) == "2026/07/14 20:20 (12s)"
+            assert format_run_label("2026-07-15T03:20:00", 12.0) == "Tue 2026/07/14 20:20 (12s)"
 
     def test_rounds_duration_to_integer(self):
         with self._in_pacific():
-            assert format_run_label("2026-03-30T05:20:00", 83.7) == "2026/03/29 22:20 (84s)"
+            assert format_run_label("2026-03-30T05:20:00", 83.7) == "Sun 2026/03/29 22:20 (84s)"
 
     def test_an_unset_zone_reads_the_computer_s_own(self):
         stamp = "2026-03-30T05:20:00"
         expected = (datetime.fromisoformat(stamp).replace(tzinfo=UTC)
-                    .astimezone().strftime("%Y/%m/%d %H:%M"))
+                    .astimezone().strftime("%a %Y/%m/%d %H:%M"))
 
         with override_config(DISPLAY_TIMEZONE=None):
             assert format_run_label(stamp, 1.0) == f"{expected} (1s)"
