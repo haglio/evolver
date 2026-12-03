@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from app_support import file_held_alone, library_layout, vr_projection
+from app_support.json_store import read_json_or_empty
 
 from tasks.sort import SortResult
 from util import ffprobe, genau_flicks, orientation
@@ -24,14 +25,28 @@ def _held_by_another(waiting: Path) -> bool:
     return False
 
 
+def _is_still_arriving(waiting: Path, now: Callable[[], float]) -> bool:
+    if _held_by_another(waiting):
+        return True
+    return not _is_a_cut_genaumacher_finished(waiting) and now() - waiting.stat().st_mtime < QUIET_SECONDS
+
+
+def _is_a_cut_genaumacher_finished(waiting: Path) -> bool:
+    if library_layout.place_filed_at(waiting).category != library_layout.GENAUMACHER:
+        return False
+    record, _funscript, sound = library_layout.kept_for(waiting)
+    return ("cut" in read_json_or_empty(record).get("provenance", {})
+            and sound.is_file() and not _held_by_another(sound))
+
+
 def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientation_of,
         now: Callable[[], float] = time.time) -> SortResult:
     result = SortResult()
     for waiting in library_videos(Path(items) / library_layout.INBOX):
         if _is_a_sent_copy(waiting):
             continue
-        if now() - waiting.stat().st_mtime < QUIET_SECONDS or _held_by_another(waiting):
-            log.info("Still downloading (leaving in the inbox): %s", waiting.name)
+        if _is_still_arriving(waiting, now):
+            log.info("Still arriving (leaving in the inbox): %s", waiting.name)
             continue
         geometry = _geometry_of(waiting, orientation_of)
         if geometry is None:
