@@ -125,8 +125,9 @@ class TestStageRegistry(unittest.TestCase):
             "the grouping makes a new non-AI video's sidecar, and the kind joins that one "
             "rather than making a second")
 
-    def test_fitting_the_videos_to_the_funestras_comes_straight_after_the_kinds(self):
-        assert _place("fit_videos") == _place("video_types") + 1, "his choice of where it is listed"
+    def test_fitting_the_videos_to_the_funestras_comes_after_the_kinds_and_the_sources_never_between_them(self):
+        assert _place("video_types") + 1 == _place("provenance") == _place("fit_videos") - 1, (
+            "his choice of where it is listed")
 
     def test_provenance_comes_after_every_stage_making_or_moving_a_video(self):
         assert _place("provenance") > max(map(_place, _STAGES_THAT_MAKE_OR_MOVE_A_VIDEO)), (
