@@ -132,7 +132,7 @@ def _from_sites_today(sorted_dir: Path) -> Iterator[tuple[str, Path, Path | None
 
 def _from_sites_in_a_reorganized_library(items: Path) -> Iterator[tuple[str, Path, Path | None]]:
     for original, source, _geometry in originals_to_enhance.queued(items, genau_source=""):
-        if library_layout.place_filed_at(original).category == lanes.FROM_A_SITE:
+        if library_layout.place_filed_at(original).category == library_layout.EXTERNAL_SITE:
             yield source, original, lanes.enhanced_of(original)
 
 

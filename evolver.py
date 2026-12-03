@@ -192,7 +192,7 @@ def _filing() -> library_layout.Filing:
 
 
 def _reorganized_items() -> Path | None:
-    return _filing().items if _filing().reorganized else None
+    return _filing().reorganized_items
 
 
 def _sort_inbox() -> SortResult:

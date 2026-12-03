@@ -130,9 +130,6 @@ def _genau_flicks_genaumacher_cut():
             yield _Listed(video, path, sidecar.read(path), genau=True)
 
 
-_FILED_AS_CLIPS = "clips"
-
-
 def _non_ai_videos():
     videos = lanes.non_ai_videos()
     payloads = {video: sidecar.read(sidecar.sidecar_path(video)) for video in videos}
@@ -140,7 +137,7 @@ def _non_ai_videos():
     if all(filed.values()):
         for video, place in filed.items():
             yield _Listed(video, sidecar.sidecar_path(video), payloads[video],
-                          clip=place.category == _FILED_AS_CLIPS, orientation=place.geometry)
+                          clip=place.category == library_layout.CLIPS, orientation=place.geometry)
         return
     carved = {video for video, payload in payloads.items() if _was_carved(video, payload)}
     cuts = _cut_folders(
