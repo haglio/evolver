@@ -115,6 +115,29 @@ class TestFoldersTheSharedSettingsPlace(unittest.TestCase):
         assert json.loads(read.stdout) == {key: str(Path(place)) for key, place in places.items()}
 
 
+class TestTheTreesOfAReorganizedLibrary(unittest.TestCase):
+    def test_once_the_shared_settings_say_the_library_is_reorganized_the_videos_are_its_items_and_the_records_its_metadata(self):
+        reading = (
+            "import json, config; print(json.dumps({"
+            "'videos': str(config.VIDEO_LIBRARY_DIR), "
+            "'search': str(config.VIDEO_SEARCH_ROOT), "
+            "'records': str(config.METADATA_DIR)}))"
+        )
+        with workspace_temp_dir() as root:
+            settings = root / "settings.json"
+            shared = haglio_settings.example_inside(root)
+            settings.write_text(json.dumps({**shared, "library_reorganized": True}), encoding="utf-8")
+            read = subprocess.run(
+                [sys.executable, "-c", reading], cwd=config.PROJECT_DIR, check=True,
+                capture_output=True, text=True,
+                env={**os.environ, haglio_settings.SETTINGS_ENV: str(settings)},
+            )
+            library = Path(shared["library_root"])
+
+        assert json.loads(read.stdout) == {
+            "videos": str(library / "items"), "search": str(library), "records": str(library / "metadata")}
+
+
 class TestTopazPaths(unittest.TestCase):
 
     def test_an_overlay_that_says_nothing_gets_the_installer_s_own_paths(self):

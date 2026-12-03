@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import pytest
+from app_support.library_layout import Filing
 
 from tests.temp_helpers import override_config, workspace_temp_dir
 from util import script_library
@@ -173,3 +174,11 @@ class TestStampingAScript:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_in_a_reorganized_library_a_video_and_its_enhanced_version_share_the_funscript_kept_outside_the_stages():
+    library = Path("L:/library")
+    filed = Path("videos/2D/portrait/non_AI/full/other")
+    with override_config(FILING=Filing(library, reorganized=True)):
+        assert [script_library.script_path_for_video(library / "items" / stage / filed / name)
+                for stage, name in (("originals", "scene one.mp4"), ("enhanced", "scene one_apo8_iris2.mp4"))] ==             [library / "funscripts" / "non_trash" / filed / "scene one.funscript"] * 2
