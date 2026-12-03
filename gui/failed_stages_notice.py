@@ -29,6 +29,6 @@ class FailedStagesNotice:
 def _message(failed: list[str], record: RunRecord) -> str:
     named = ", ".join(failed)
     stages = "stage" if len(failed) == 1 else "stages"
-    return (f"The {named} {stages} failed in the run that started at "
+    return (f"The {named} {stages} failed in the run that started "
             f"{format_run_start(record.started_at)}.\n\n"
             "Click that run's title in Run history to read its log.")
