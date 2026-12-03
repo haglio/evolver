@@ -14,6 +14,7 @@ from tests.temp_helpers import (
     probes,
     write_sidecar,
 )
+from util import nonai_library
 
 FULL = "videos/2D/landscape/non_AI/full/other"
 
@@ -88,3 +89,11 @@ def test_the_original_and_its_record_go_to_the_archive_and_its_funscript_stays_f
     assert (library / "archive/originals" / FULL / "video one.json").is_file()
     assert funscript.is_file()
     assert (library / "metadata/enhanced" / FULL / "video one_apo8_iris2.json").is_file()
+
+
+def test_the_versions_of_a_video_are_looked_for_among_the_videos_filed_under_its_own_kind_and_collection(library):
+    original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    enhanced = make_video(library / "items/enhanced" / FULL / "video one_apo8_iris2.mp4")
+    elsewhere = make_video(library / "items/originals/videos/2D/portrait/non_AI/clips/a_collection/video one.mp4")
+
+    assert sorted(map(sorted, nonai_library.videos_by_bucket().values())) == [[enhanced, original], [elsewhere]]
