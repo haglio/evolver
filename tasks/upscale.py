@@ -236,7 +236,7 @@ _LOW_DISK = "low_disk"
 
 
 def _take_the_sent_copy_out_of_the_inbox(original: Path) -> None:
-    sent = originals_to_enhance.sent_copy_of(original)
+    sent = lanes.sent_copy_of(original)
     if sent is None:
         return
     for left in (sent, library_layout.kept_for(sent)[0]):

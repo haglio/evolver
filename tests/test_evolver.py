@@ -639,7 +639,7 @@ class TestTheCorrespondenceCheck:
             outcome = _stage("verify").run(_after(upscale=upscaled))
 
         assert outcome is checked
-        check.assert_called_once_with(show_popup=True)
+        check.assert_called_once_with(show_popup=True, reorganized_items=None)
 
     @pytest.mark.parametrize("upscaled", [
         pytest.param(UpscaleResult(processed=1, pending_after_run=1), id="videos still pending"),
