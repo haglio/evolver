@@ -26,12 +26,12 @@ class Settings:
     keep_audio: bool = False
     frame: tuple[int, int] | None = None
     long_edge: int | None = None
-    quality: int = 17
+    quality: int = 31
 
 
 AI_UPSCALE = Settings(
     name="ai_upscale",
-    version="v002",
+    version="v003",
     filter_complex=(
         "tvai_fi=model=apo-8:slowmo=1:fps=60:rdt=0.01:device=0:vram=1:instances=1,"
         "tvai_up=model=gcg-5:scale=4:device=0:vram=1:instances=1"
@@ -42,7 +42,7 @@ AI_UPSCALE = Settings(
 )
 AI_UPSCALE_T2V = Settings(
     name="ai_upscale_t2v",
-    version="v002",
+    version="v003",
     filter_complex=(
         "tvai_fi=model=apo-8:slowmo=1:fps=60:rdt=0.01:device=0:vram=1:instances=1,"
         "tvai_up=model=prob-4:scale=4:preblur=0:noise=0.33:details=0.33:"
@@ -67,13 +67,12 @@ NON_AI_UPSCALE = Settings(
                  "with recover original detail at 100 for upscale toward 4K"),
     keep_audio=True,
     frame=(3840, 2160),
-    quality=31,
 )
 
 # download=0: otherwise Topaz stops to fetch model files it does not need, which on a slow connection has outlasted the stage's run budget.
 AI_UPSCALE_ORIGENERATOR = Settings(
     name="ai_upscale_origenerator",
-    version="v001",
+    version="v002",
     filter_complex=(
         "select='not(mod(n,{every}))',fps={kept_fps},"
         "tvai_up=model=rxl-1:scale=4:estimate=20:preblur=-0.4:noise=0:details=0.7:halo=0:"
@@ -97,19 +96,21 @@ GENAU_FLICK_UPSCALE = Settings(
                  "for upscale toward a 2560 long edge, keeping every frame"),
     keep_audio=True,
     long_edge=2560,
-    quality=NON_AI_UPSCALE.quality,
 )
 
 ALL_SETTINGS = (AI_UPSCALE, AI_UPSCALE_T2V, NON_AI_UPSCALE, AI_UPSCALE_ORIGENERATOR, GENAU_FLICK_UPSCALE)
 
 RETIRED_SETTINGS = (
-    replace(AI_UPSCALE, version="v001", keep_audio=False,
+    replace(AI_UPSCALE, version="v001", keep_audio=False, quality=17,
             videoai_tag="Processed using apo-8 for 60 fps interpolation and gcg-5 for 4x upscale"),
-    replace(AI_UPSCALE_T2V, version="v001", keep_audio=False,
+    replace(AI_UPSCALE_T2V, version="v001", keep_audio=False, quality=17,
             videoai_tag=("Processed using apo-8 for 60 fps interpolation and prob-4 for 4x "
                          "upscale (t2v provider)")),
     replace(NON_AI_UPSCALE, version="v001", quality=17),
     replace(GENAU_FLICK_UPSCALE, version="v001", quality=17),
+    replace(AI_UPSCALE, version="v002", quality=17),
+    replace(AI_UPSCALE_T2V, version="v002", quality=17),
+    replace(AI_UPSCALE_ORIGENERATOR, version="v001", quality=17),
 )
 
 _REWORDED_CLOSING_PARENTHETICAL = re.compile(r"\s*\([^()]*\)\s*$")
