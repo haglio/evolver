@@ -37,11 +37,8 @@ class TestCommand(unittest.TestCase):
         cmd = topaz.command(Path("in.mp4"), Path("tmp.mp4"), replace(_EXAMPLE, quality=29))
         assert cmd[cmd.index("-qp") + 1] == "29"
 
-    def test_non_ai_videos_are_saved_small_enough_to_play_from_pcloud(self):
-        assert topaz.NON_AI_UPSCALE.quality == 31
-
-    def test_genau_flicks_are_saved_at_the_non_ai_videos_quality(self):
-        assert topaz.GENAU_FLICK_UPSCALE.quality == topaz.NON_AI_UPSCALE.quality
+    def test_every_enhanced_video_is_saved_small_enough_to_play_from_pcloud(self):
+        assert {settings.quality for settings in topaz.ALL_SETTINGS} == {31}
 
     def test_keep_audio_reencodes_instead_of_stripping(self):
         cmd = topaz.command(Path("in.mp4"), Path("tmp.mp4"), replace(_EXAMPLE, keep_audio=True))
@@ -129,6 +126,9 @@ SHIPPED = {
     ("genau_flick_upscale", "v001"): "ff8c789ffcecd93f",
     ("non_ai_upscale", "v002"): "0996e319311592b1",
     ("genau_flick_upscale", "v002"): "83e0faa82400af17",
+    ("ai_upscale", "v003"): "2ba00ce39103c758",
+    ("ai_upscale_t2v", "v003"): "31d03d930f896150",
+    ("ai_upscale_origenerator", "v002"): "2aed72a1361f826c",
 }
 
 
@@ -173,7 +173,7 @@ class TestWhatAFilesNoteSaysMadeIt(unittest.TestCase):
     def test_a_note_a_retired_version_shares_with_todays_settings_names_todays(self):
         shared = [retired for retired in topaz.RETIRED_SETTINGS if retired not in _RETIRED_WITH_A_NOTE_OF_THEIR_OWN]
 
-        assert [topaz.settings_noted(retired.videoai_tag) for retired in shared] == [topaz.NON_AI_UPSCALE, topaz.GENAU_FLICK_UPSCALE]
+        assert [topaz.settings_noted(retired.videoai_tag) for retired in shared] == [topaz.NON_AI_UPSCALE, topaz.GENAU_FLICK_UPSCALE, topaz.AI_UPSCALE, topaz.AI_UPSCALE_T2V, topaz.AI_UPSCALE_ORIGENERATOR]
 
     def test_an_older_wording_in_parentheses_still_names_its_settings(self):
         note = topaz.AI_UPSCALE_T2V.videoai_tag
