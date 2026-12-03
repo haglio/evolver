@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 from app_support import testing
+from shared_ui.preview import Preview
 
 import config
 import gui.app
+import util.preview
 from tasks import origenerator_commands
 from tests import gui_support  # noqa: F401  -- builds the shared QApplication
 from util import alert, origenerator_gallery
@@ -16,6 +18,12 @@ from util import alert, origenerator_gallery
 def _no_session_of_his_is_live_unless_a_test_says_so():
     with testing.no_session_live():
         yield
+
+
+@pytest.fixture(autouse=True)
+def _a_preview_names_itself_without_reading_his_claude_sessions(monkeypatch):
+    monkeypatch.setattr(util.preview, "preview_of",
+                        lambda checkout: Preview(feature=None) if (checkout / ".git").is_file() else None)
 
 
 @pytest.fixture(autouse=True)
