@@ -52,3 +52,18 @@ def test_a_withdrawn_flick_is_counted_apart_and_a_trashed_original_is_left_in_th
     assert not enhanced.exists()
     assert trashed_original.exists()
     assert (result.deleted, result.deleted_flicks) == (0, 1)
+
+
+def test_the_record_of_each_copy_deleted_goes_with_it_and_the_originals_record_stays(library):
+    original = _filed(library, "originals", "videos", "portrait", "made_00001.mp4")
+    copies = [_filed(library, "inbox", "videos", "unspecified_geometry", "made_00001.mp4"),
+              _filed(library, "enhanced", "videos", "portrait", "made_00001_topaz.mp4")]
+    records = [library / "metadata" / copy.relative_to(library / "items").with_suffix(".json")
+               for copy in (original, *copies)]
+    for record in records:
+        record.parent.mkdir(parents=True)
+        record.write_text("{}", encoding="utf-8")
+
+    unsent_videos.run(reorganized_items=library / "items")
+
+    assert [record.exists() for record in records] == [True, False, False]
