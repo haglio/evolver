@@ -4,6 +4,8 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app_support import library_layout
+
 import config
 from util import lanes, script_library
 from util.media_files import is_partial_path, library_files
@@ -60,7 +62,8 @@ def run() -> StrayFilesResult:
 
 
 def _handle(path: Path) -> _Handled:
-    if _is_video(path) or is_partial_path(path) or path.name.lower() in _OS_WRITTEN_FILES:
+    if (_is_video(path) or is_partial_path(path) or path.name.lower() in _OS_WRITTEN_FILES
+            or _is_filed_among_the_images_of_a_reorganized_library(path)):
         return _Handled()
 
     repaired, renamed = _repair_extension(path)
@@ -103,12 +106,17 @@ def _repaired_name(name: str) -> str | None:
     return None
 
 
+def _is_filed_among_the_images_of_a_reorganized_library(path: Path) -> bool:
+    filed = library_layout.place_filed_at(path)
+    return filed is not None and filed.item_type == library_layout.IMAGES
+
+
 def _known_extensions() -> set[str]:
     return config.VIDEO_EXTENSIONS | {config.FUNSCRIPT_EXTENSION}
 
 
 def _rehome_script(path: Path) -> str:
-    dest = config.SCRIPT_LIBRARY_DIR / path.relative_to(config.VIDEO_LIBRARY_DIR)
+    dest = config.script_of(path)
     if dest.exists():
         log.warning("STRAY SCRIPT (mirror path is taken, leaving it): %s -> %s", path, dest)
         return _reportable(path)
