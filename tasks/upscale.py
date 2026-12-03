@@ -205,6 +205,7 @@ def run(
             if in_file.parent == out.parent:
                 genau_flicks.take_the_place_of(in_file, out)
             _take_the_sent_copy_out_of_the_inbox(in_file)
+            genau_flicks.save_the_sound_it_lacks(out)
 
         outcome = _upscale_one(candidate, env, folders, budget, filed, session_is_live)
         if outcome is _Outcome.SESSION_BEGAN:

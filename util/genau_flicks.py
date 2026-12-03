@@ -24,6 +24,11 @@ def save_its_sound(flick: Path) -> None:
         log.warning("Could not save the audio of %s", flick.name, exc_info=True)
 
 
+def save_the_sound_it_lacks(flick: Path) -> None:
+    if lanes.is_a_flick_of_the_reorganized_library(flick) and not lanes.genau_sound_of(flick).is_file():
+        save_its_sound(flick)
+
+
 def take_the_place_of(original: Path, upscale: Path) -> bool:
     try:
         dated = original.stat().st_mtime
