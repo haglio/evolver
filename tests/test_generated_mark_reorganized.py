@@ -52,3 +52,12 @@ def test_dropping_the_mark_leaves_the_rest_of_the_record(library):
 
     assert json.loads(record.read_text(encoding="utf-8")) == {"provider": "example"}
     assert not script_library.is_marked_generated(_script(library))
+
+
+def test_the_mark_of_a_funscript_in_the_trash_is_in_the_record_trashed_with_its_video(library):
+    trashed = library / "funscripts/trash" / PLACE / "video one.funscript"
+    record = library / "metadata/trash" / PLACE / "video one.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"funscript_generated": True, "trashed_from": "originals"}), encoding="utf-8")
+
+    assert script_library.is_marked_generated(trashed)

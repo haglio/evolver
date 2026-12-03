@@ -54,8 +54,10 @@ def _record_marked_in_a_reorganized_library(script: Path) -> Path | None:
     filed = library_layout.place_filed_at(script)
     if filed is None:
         return None
-    of_the_original = replace(filed, stage=library_layout.ORIGINALS)
-    return of_the_original.folder_in(config.FILING.library, library_layout.METADATA) / f"{Path(script).stem}.json"
+    filing = config.FILING
+    kept_with = library_layout.TRASH if filed.stage == library_layout.TRASH else library_layout.ORIGINALS
+    its_video = replace(filed, stage=kept_with).folder_in(filing.library, library_layout.ITEMS)
+    return filing.record_of(its_video / f"{Path(script).stem}.mp4")
 
 
 def mark_generated(script: Path) -> None:
