@@ -90,6 +90,9 @@ def upscale_lanes() -> tuple[UpscaleLane, UpscaleLane]:
 
 
 def kino_upscales_dir() -> Path:
+    items = _reorganized_items()
+    if items is not None:
+        return items / library_layout.ENHANCED / library_layout.VIDEOS
     return kino_lane().upscales
 
 
