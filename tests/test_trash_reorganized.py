@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from app_support import library_layout
+
+from tests.temp_helpers import make_video, override_config
+from util import trash_folders
+
+FULL = "videos/2D/landscape/non_AI/full/other"
+CUT = "flicks/2D/landscape/non_AI/genaumacher/other"
+MADE = "videos/2D/portrait/AI/origenerator/a_workflow"
+
+
+@pytest.fixture
+def library(tmp_path):
+    with override_config(FILING=library_layout.Filing(tmp_path, reorganized=True)):
+        yield tmp_path
+
+
+def _kept(library: Path, tree_and_stage: str, place: str, name: str) -> Path:
+    return make_video(library / tree_and_stage / place / name)
+
+
+def test_the_non_ai_trash_lists_videos_as_well_as_flicks_and_where_each_was(library):
+    video = _kept(library, "items/trash", FULL, "video one_apo8_iris2.mp4")
+    flick = _kept(library, "items/trash", CUT, "flick one.mp4")
+    made_by_a_model = _kept(library, "items/trash", MADE, "made_00001_topaz.mp4")
+    _kept(library, "items/trash", "images/2D/portrait/non_AI/poses/unsorted", "image one.png")
+
+    assert trash_folders.non_ai_in_trash() == [
+        trash_folders.InTrash(flick, library / "items/originals" / CUT / "flick one.mp4"),
+        trash_folders.InTrash(video, library / "items/enhanced" / FULL / "video one_apo8_iris2.mp4"),
+    ]
+    assert trash_folders.videos_in_trash() == [flick, made_by_a_model, video]
+    assert trash_folders.stems_in_trash() == {"flick one", "made_00001_topaz", "video one_apo8_iris2"}
+
+
+def test_restoring_puts_a_video_back_where_it_was(library):
+    video = _kept(library, "items/trash", FULL, "video one.mp4")
+    marked, = trash_folders.non_ai_in_trash()
+
+    trash_folders.restore(marked)
+
+    assert ((library / "items/originals" / FULL / "video one.mp4").is_file(), video.exists()) == (True, False)
+
+
+def test_deleting_permanently_takes_what_followed_it_into_the_trash_and_nothing_outside_it(library):
+    flick = _kept(library, "items/trash", CUT, "flick one_topaz.mp4")
+    followed = [_kept(library, "metadata/trash", CUT, "flick one_topaz.json"),
+                _kept(library, "audio/trash", CUT, "flick one.mp3")]
+    original = _kept(library, "items/originals", CUT, "flick one.mp4")
+    still_played = _kept(library, "audio/non_trash", CUT, "flick one.mp3")
+    marked, = trash_folders.non_ai_in_trash()
+
+    trash_folders.delete_permanently(marked)
+
+    assert [gone.exists() for gone in (flick, *followed)] == [False, False, False]
+    assert (original.is_file(), still_played.is_file()) == (True, True)
