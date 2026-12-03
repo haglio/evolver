@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -135,8 +136,9 @@ class _FiledForALane:
     def emptied_of(self, stems: set[str]) -> UnsentVideosResult:
         if not stems:
             return UnsentVideosResult()
-        return (_delete_all(self.reachable, stems, with_its_funscript=False)
-                + _delete_all(self._sent_from_origenerator(library_layout.INBOX), stems, with_its_funscript=False))
+        return (_delete_all(self.reachable, stems, and_with_it=_delete_its_record)
+                + _delete_all(self._sent_from_origenerator(library_layout.INBOX), stems,
+                              and_with_it=_delete_its_record))
 
 
 def _videos_under(roots) -> list[Path]:
@@ -144,7 +146,14 @@ def _videos_under(roots) -> list[Path]:
             for video in sorted(library_videos(Path(root)))]
 
 
-def _delete_all(videos: list[Path], stems: set[str], *, with_its_funscript: bool = True) -> UnsentVideosResult:
+def _delete_its_record(copy: Path) -> UnsentVideosResult:
+    record, _funscript_every_version_shares, _sound_every_version_shares = library_layout.kept_for(copy)
+    record.unlink(missing_ok=True)
+    return UnsentVideosResult()
+
+
+def _delete_all(videos: list[Path], stems: set[str], *,
+                and_with_it: Callable[[Path], UnsentVideosResult] | None = None) -> UnsentVideosResult:
     result = UnsentVideosResult()
     for video in [video for video in videos if origin_stem(video.stem) in stems]:
         try:
@@ -157,8 +166,7 @@ def _delete_all(videos: list[Path], stems: set[str], *, with_its_funscript: bool
         videos.remove(video)
         log.info("WITHDRAWN %s", video)
         result.deleted += 1
-        if with_its_funscript:
-            result = result + _delete_scripts(video)
+        result = result + (and_with_it or _delete_scripts)(video)
     return result
 
 
