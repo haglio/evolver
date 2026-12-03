@@ -6,7 +6,7 @@ from itertools import islice
 from pathlib import Path
 
 import config
-from util import run_reads
+from util import lanes, nonai_library, run_reads
 from util.alert import show_error
 from util.media_files import ListedSizes, library_videos
 from util.stage_result import StageResult
@@ -27,9 +27,9 @@ class DuplicateSizesResult(StageResult):
 
 
 def run(show_popup: bool = False, *, non_ai_dir: Path | None = None) -> DuplicateSizesResult:
-    non_ai_root = config.NON_AI_DIR if non_ai_dir is None else non_ai_dir
+    non_ai_root = nonai_library.filed().root if non_ai_dir is None else non_ai_dir
 
-    files = run_reads.videos_in(non_ai_root, library_videos)
+    files = lanes.non_ai_videos() if non_ai_dir is None else run_reads.videos_in(non_ai_root, library_videos)
     listed = ListedSizes()
     size_to_paths: dict[int, list[str]] = {}
 
@@ -94,8 +94,8 @@ def _popup_message(result: DuplicateSizesResult) -> str:
 
 
 def main() -> int:
-    non_ai_root = config.NON_AI_DIR
-    result = run(show_popup=False, non_ai_dir=non_ai_root)
+    non_ai_root = nonai_library.filed().root
+    result = run(show_popup=False)
 
     print(f"non_AI : {result.scanned_count} video file(s)  in  {non_ai_root}")
     print()

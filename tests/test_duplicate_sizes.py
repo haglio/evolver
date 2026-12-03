@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+from app_support import library_layout
+
 import check_duplicate_sizes
 from tests.temp_helpers import override_config, workspace_temp_dir
 
@@ -139,3 +141,19 @@ def test_many_videos_are_sized_from_their_folders_listing_not_one_by_one(tmp_pat
     assert result.scanned_count == 5
     assert list(result.duplicate_groups.values()) == [
         sorted(str(Path("bucket") / f"scene {number}.mp4") for number in range(5))]
+
+
+def test_a_reorganized_librarys_non_ai_videos_are_the_ones_checked_and_named_from_its_items(tmp_path):
+    full = "videos/2D/landscape/non_AI/full/other"
+    for stage, place, name, size in (("originals", full, "video one.mp4", 5), ("enhanced", full, "video two.mp4", 5),
+                                     ("originals", "videos/2D/landscape/AI/external_site/a_site", "video three.mp4", 5)):
+        video = tmp_path / "items" / stage / place / name
+        video.parent.mkdir(parents=True, exist_ok=True)
+        video.write_bytes(b"x" * size)
+
+    with override_config(FILING=library_layout.Filing(tmp_path, reorganized=True)):
+        result = check_duplicate_sizes.run(show_popup=False)
+
+    assert result.scanned_count == 2
+    assert result.duplicate_groups == {5: [str(Path("enhanced", full, "video two.mp4")),
+                                           str(Path("originals", full, "video one.mp4"))]}
