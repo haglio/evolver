@@ -85,3 +85,16 @@ def test_a_half_written_enhanced_version_an_earlier_run_left_is_cleared_away(lib
     _run(library)
 
     assert not left.exists()
+
+
+def test_a_flick_origenerator_made_has_its_sound_saved_from_its_enhanced_version(library):
+    workflow = "flicks/2D/{}/AI/origenerator/a_workflow"
+    _filed(library, "items/originals", workflow.format("portrait"), "flick one.mp4")
+    _filed(library, "items/inbox", workflow.format("unspecified_geometry"), "flick one.mp4")
+    saved = []
+
+    with patch("util.genau_flicks.has_sound", return_value=True),             patch("util.genau_flicks.save_as_mp3", side_effect=lambda flick, mp3: saved.append((flick, mp3))):
+        _run(library)
+
+    assert saved == [(library / "items/enhanced" / workflow.format("portrait") / "flick one_topaz.mp4",
+                      library / "audio/non_trash" / workflow.format("portrait") / "flick one.mp3")]

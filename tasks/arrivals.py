@@ -8,7 +8,7 @@ from pathlib import Path
 from app_support import file_held_alone, library_layout, vr_projection
 
 from tasks.sort import SortResult
-from util import ffprobe, orientation
+from util import ffprobe, genau_flicks, orientation
 from util.media_files import library_videos, retry_while_in_use
 
 log = logging.getLogger(__name__)
@@ -41,6 +41,7 @@ def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientat
         for kept, home in ((waiting, filed), *zip(library_layout.kept_for(waiting), library_layout.kept_for(filed), strict=True)):
             if kept.exists():
                 _move(kept, home)
+        genau_flicks.save_the_sound_it_lacks(filed)
         result.moved += 1
     log.info("Arrivals filed among the originals: %d, left unmeasured in the inbox: %d",
              result.moved, result.skipped_unknown)

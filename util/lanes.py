@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support import kino_folder
+from app_support import kino_folder, library_layout
 from app_support.flick_folder import (
     ai_flicks_in,
     flicks_folder_in,
@@ -131,7 +131,12 @@ def filed_in_kino(library_relative: Path) -> tuple[str, str] | None:
 
 
 def genau_sound_of(flick: Path) -> Path:
-    return config.GENAU_AUDIO_DIR / f"{flick.stem}.mp3"
+    return library_layout.sound_of(flick) or config.GENAU_AUDIO_DIR / f"{flick.stem}.mp3"
+
+
+def is_a_flick_of_the_reorganized_library(item: Path) -> bool:
+    filed = library_layout.place_filed_at(item)
+    return filed is not None and filed.item_type not in (library_layout.IMAGES, library_layout.VIDEOS)
 
 
 def genau_sent_lane() -> SentLane:

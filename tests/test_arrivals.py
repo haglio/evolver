@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 from tasks import arrivals
 
@@ -98,3 +99,26 @@ def test_a_vr_arrival_is_filed_under_the_projection_its_name_says_without_being_
     assert (originals / in_vr.format("equirect_360") / "video one_360.mp4").is_file()
     assert (originals / in_vr.format("equirect_180_sbs") / "video two.mp4").is_file()
     assert result.moved == 2
+
+
+def test_a_flick_that_arrives_with_sound_has_its_sound_saved_once(tmp_path):
+    cut = "flicks/2D/{}/non_AI/genaumacher/other"
+    _waiting(tmp_path, "flick one.mp4", cut)
+    _waiting(tmp_path, "flick two.mp4", cut)
+    its_sound = tmp_path / "audio/non_trash" / cut.format("landscape")
+    (its_sound / "flick two.mp3").parent.mkdir(parents=True)
+    (its_sound / "flick two.mp3").write_bytes(b"its sound")
+    saved = []
+
+    with patch("util.genau_flicks.has_sound", return_value=True),             patch("util.genau_flicks.save_as_mp3", side_effect=lambda flick, mp3: saved.append((flick, mp3))):
+        arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape")
+
+    assert saved == [(tmp_path / "items/originals" / cut.format("landscape") / "flick one.mp4",
+                      its_sound / "flick one.mp3")]
+
+
+def test_a_video_that_arrives_is_never_asked_for_its_sound(tmp_path):
+    _waiting(tmp_path)
+
+    with patch("util.genau_flicks.has_sound", side_effect=AssertionError("a video keeps no sound of its own")):
+        assert arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape").moved == 1
