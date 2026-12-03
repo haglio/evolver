@@ -9,8 +9,8 @@ FILED = "videos/2D/{}/non_AI/full/other"
 LAST_WRITTEN = 1_000_000
 
 
-def _waiting(library: Path, name: str = "video one.mp4") -> Path:
-    video = library / "items/inbox" / FILED.format("unspecified_geometry") / name
+def _waiting(library: Path, name: str = "video one.mp4", filed: str = FILED) -> Path:
+    video = library / "items/inbox" / filed.format("unspecified_geometry") / name
     video.parent.mkdir(parents=True, exist_ok=True)
     video.write_bytes(b"a video")
     os.utime(video, (LAST_WRITTEN, LAST_WRITTEN))
@@ -85,3 +85,16 @@ def test_an_arrival_is_held_open_for_as_long_as_any_program_has_it_open(tmp_path
     once_closed = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape")
 
     assert (while_open.moved, once_closed.moved) == (0, 1)
+
+
+def test_a_vr_arrival_is_filed_under_the_projection_its_name_says_without_being_measured(tmp_path):
+    in_vr = "videos/VR/{}/non_AI/full/other"
+    _waiting(tmp_path, "video one_360.mp4", in_vr)
+    _waiting(tmp_path, "video two.mp4", in_vr)
+
+    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "unknown")
+
+    originals = tmp_path / "items/originals"
+    assert (originals / in_vr.format("equirect_360") / "video one_360.mp4").is_file()
+    assert (originals / in_vr.format("equirect_180_sbs") / "video two.mp4").is_file()
+    assert result.moved == 2

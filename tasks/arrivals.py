@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from app_support import file_held_alone, library_layout
+from app_support import file_held_alone, library_layout, vr_projection
 
 from tasks.sort import SortResult
 from util import ffprobe, orientation
@@ -33,11 +33,11 @@ def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientat
         if now() - waiting.stat().st_mtime < QUIET_SECONDS or _held_by_another(waiting):
             log.info("Still downloading (leaving in the inbox): %s", waiting.name)
             continue
-        measured = orientation_of(waiting)
-        if measured not in orientation.SORTED:
+        geometry = _geometry_of(waiting, orientation_of)
+        if geometry is None:
             result.skipped_unknown += 1
             continue
-        filed = library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=measured)
+        filed = library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=geometry)
         for kept, home in ((waiting, filed), *zip(library_layout.kept_for(waiting), library_layout.kept_for(filed), strict=True)):
             if kept.exists():
                 _move(kept, home)
@@ -45,6 +45,13 @@ def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientat
     log.info("Arrivals filed among the originals: %d, left unmeasured in the inbox: %d",
              result.moved, result.skipped_unknown)
     return result
+
+
+def _geometry_of(waiting: Path, orientation_of: Callable[[Path], str]) -> str | None:
+    if library_layout.place_filed_at(waiting).presentation == library_layout.VR:
+        return vr_projection.of_a_vr_video(waiting.name)
+    measured = orientation_of(waiting)
+    return measured if measured in orientation.SORTED else None
 
 
 def _move(kept: Path, home: Path) -> None:
