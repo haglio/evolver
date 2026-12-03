@@ -341,8 +341,7 @@ class _LookedOver:
 def _looked_over(library: Library) -> _LookedOver:
     settled = _Settled(library)
     given_no_funscript = _given_no_funscript(library)
-    videos = [*library_videos(lanes.kino_upscales_dir()), *_sorted_videos_not_yet_upscaled(library),
-              *lanes.non_ai_videos()]
+    videos = _flat_videos(library)
     in_the_library = [Waiting.in_the_library(video) for video in videos if not settled.video(video)]
     origenerators_own = _origenerators_own(library, settled)
     waiting = sorted((one for one in [*in_the_library, *origenerators_own.waiting]
@@ -354,6 +353,14 @@ def _looked_over(library: Library) -> _LookedOver:
     already_scripted = (len(videos) - len(in_the_library) + origenerators_own.already_scripted
                         + len(vr_videos) - len(vr))
     return _LookedOver([*waiting, *vr], already_scripted)
+
+
+def _flat_videos(library: Library) -> list[Path]:
+    of_a_reorganized_library = lanes.one_version_of_each_flat_video_of_a_reorganized_library()
+    if of_a_reorganized_library is not None:
+        return of_a_reorganized_library
+    return [*library_videos(lanes.kino_upscales_dir()), *_sorted_videos_not_yet_upscaled(library),
+            *lanes.non_ai_videos()]
 
 
 def _origenerators_own(library: Library, settled: _Settled) -> _LookedOver:

@@ -288,6 +288,16 @@ def non_ai_videos() -> list[Path]:
     return run_reads.videos_in(non_ai, library_videos)
 
 
+def one_version_of_each_flat_video_of_a_reorganized_library() -> list[Path] | None:
+    items = _reorganized_items()
+    if items is None:
+        return None
+    enhanced_where_there_is_one = {
+        library_layout.funscript_of(video): video for video, filed in _kept_to_play(items)
+        if filed.item_type == library_layout.VIDEOS}
+    return list(enhanced_where_there_is_one.values())
+
+
 @dataclass(frozen=True)
 class VrVideo:
     video: Path
