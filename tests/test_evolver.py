@@ -341,7 +341,7 @@ class TestCooperativeStop:
 class TestEachStagesWork:
     @pytest.mark.parametrize(("key", "work", "settings"), [
         pytest.param("strays", "evolver.stray_files.run", {}, id="strays"),
-        pytest.param("withdrawn", "evolver.unsent_videos.run", {}, id="withdrawn"),
+        pytest.param("withdrawn", "evolver.unsent_videos.run", {"reorganized_items": None}, id="withdrawn"),
         pytest.param("metadata", "evolver.prompt_scrape.run", {}, id="metadata"),
 
         pytest.param("sort", "evolver.sort.run", {}, id="sort"),
@@ -377,6 +377,13 @@ class TestEachStagesWork:
             assert _stage("sort").run(evolver.ThisRun()) is did
 
         done.assert_called_once_with(library / "items")
+
+    def test_unsent_videos_are_looked_for_among_the_items_of_a_reorganized_library(self):
+        library = Path("C:/a library")
+        with override_config(FILING=Filing(library, reorganized=True)),                 patch("evolver.unsent_videos.run", return_value=_Done()) as done:
+            _stage("withdrawn").run(evolver.ThisRun())
+
+        done.assert_called_once_with(reorganized_items=library / "items")
 
     def test_genau_delivery_has_nothing_to_finish_in_a_reorganized_library(self):
         with override_config(FILING=Filing(Path("C:/a library"), reorganized=True)),                 patch("evolver.genau_deliver.run") as todays:

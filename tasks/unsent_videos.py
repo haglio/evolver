@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support import library_layout
 from app_support.gallery_rows import is_video_name, output_entries
 from app_support.video_names import origin_stem
 
@@ -13,6 +14,7 @@ import config
 from util import lanes, origenerator_gallery, script_library
 from util.media_files import library_videos
 from util.stage_result import StageResult
+from util.versions import is_processed_stem
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +41,7 @@ class UnsentVideosResult(StageResult):
         return dataclasses.replace(self, deleted=0, deleted_flicks=self.deleted_flicks + self.deleted)
 
 
-def run() -> UnsentVideosResult:
+def run(reorganized_items: Path | None = None) -> UnsentVideosResult:
     result = UnsentVideosResult()
     try:
         rows = _gallery_rows()
@@ -48,7 +50,7 @@ def run() -> UnsentVideosResult:
 
     log.info("=== Stage: videos unsent in Origenerator ===")
     for lane in lanes.sent_lanes():
-        files = _LaneFiles(lane)
+        files = _LaneFiles(lane) if reorganized_items is None else _FiledForALane(reorganized_items, lane)
         emptied = (files.emptied_of(_names_only_withdrawn_videos_hold(rows, lane))
                    + files.emptied_of(_soundless_copies_beside_their_sound(rows, files.reachable)))
         result = result + (emptied.counted_as_flicks() if lane.genau else emptied)
@@ -114,12 +116,35 @@ class _LaneFiles:
         return result + _delete_all(self.still_in_the_inbox, stems)
 
 
+class _FiledForALane:
+    def __init__(self, items: Path, lane: lanes.SentLane) -> None:
+        self._items = items
+        self._lane = lane
+
+    def _sent_from_origenerator(self, stage: str) -> list[Path]:
+        return [video for video in _videos_under([self._items / stage])
+                if library_layout.place_filed_at(video).category == lanes.ORIGENERATOR_SOURCE
+                and lanes.is_a_flick_of_the_reorganized_library(video) == self._lane.genau]
+
+    @functools.cached_property
+    def reachable(self) -> list[Path]:
+        return self._sent_from_origenerator(library_layout.ENHANCED) + [
+            trashed for trashed in self._sent_from_origenerator(library_layout.TRASH)
+            if is_processed_stem(trashed.stem)]
+
+    def emptied_of(self, stems: set[str]) -> UnsentVideosResult:
+        if not stems:
+            return UnsentVideosResult()
+        return (_delete_all(self.reachable, stems, with_its_funscript=False)
+                + _delete_all(self._sent_from_origenerator(library_layout.INBOX), stems, with_its_funscript=False))
+
+
 def _videos_under(roots) -> list[Path]:
     return [video for root in roots if Path(root).is_dir()
             for video in sorted(library_videos(Path(root)))]
 
 
-def _delete_all(videos: list[Path], stems: set[str]) -> UnsentVideosResult:
+def _delete_all(videos: list[Path], stems: set[str], *, with_its_funscript: bool = True) -> UnsentVideosResult:
     result = UnsentVideosResult()
     for video in [video for video in videos if origin_stem(video.stem) in stems]:
         try:
@@ -132,7 +157,8 @@ def _delete_all(videos: list[Path], stems: set[str]) -> UnsentVideosResult:
         videos.remove(video)
         log.info("WITHDRAWN %s", video)
         result.deleted += 1
-        result = result + _delete_scripts(video)
+        if with_its_funscript:
+            result = result + _delete_scripts(video)
     return result
 
 
