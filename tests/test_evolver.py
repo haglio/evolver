@@ -342,7 +342,7 @@ class TestEachStagesWork:
     @pytest.mark.parametrize(("key", "work", "settings"), [
         pytest.param("strays", "evolver.stray_files.run", {}, id="strays"),
         pytest.param("withdrawn", "evolver.unsent_videos.run", {"reorganized_items": None}, id="withdrawn"),
-        pytest.param("metadata", "evolver.prompt_scrape.run", {}, id="metadata"),
+        pytest.param("metadata", "evolver.prompt_scrape.run", {"reorganized_items": None}, id="metadata"),
 
         pytest.param("sort", "evolver.sort.run", {}, id="sort"),
         pytest.param("origenerator_downtime", "evolver.origenerator_commands.run_downtime", {},
@@ -378,10 +378,12 @@ class TestEachStagesWork:
 
         done.assert_called_once_with(library / "items")
 
-    def test_unsent_videos_are_looked_for_among_the_items_of_a_reorganized_library(self):
+    @pytest.mark.parametrize(("key", "work"), [("withdrawn", "evolver.unsent_videos.run"),
+                                               ("metadata", "evolver.prompt_scrape.run")])
+    def test_a_stage_that_walks_the_library_is_handed_the_items_of_a_reorganized_one(self, key, work):
         library = Path("C:/a library")
-        with override_config(FILING=Filing(library, reorganized=True)),                 patch("evolver.unsent_videos.run", return_value=_Done()) as done:
-            _stage("withdrawn").run(evolver.ThisRun())
+        with override_config(FILING=Filing(library, reorganized=True)),                 patch(work, return_value=_Done()) as done:
+            _stage(key).run(evolver.ThisRun())
 
         done.assert_called_once_with(reorganized_items=library / "items")
 

@@ -11,7 +11,7 @@ from util.media_files import library_videos
 from util.versions import upscaled_stem
 
 _ORIGENERATOR = "origenerator"
-_FROM_A_SITE = "external_site"
+FROM_A_SITE = "external_site"
 _GENAUMACHER = "genaumacher"
 
 
@@ -29,7 +29,7 @@ def queued(items: Path, *, genau_source: str) -> Iterator[tuple[Path, str, str]]
 
 def _source_of(filed: Place, genau_source: str) -> str | None:
     is_a_video = filed.item_type == library_layout.VIDEOS
-    if filed.made_by_a_model and filed.category == _FROM_A_SITE:
+    if filed.made_by_a_model and filed.category == FROM_A_SITE:
         return filed.subcategory
     if filed.made_by_a_model and filed.category == _ORIGENERATOR:
         return lanes.ORIGENERATOR_SOURCE if is_a_video else genau_source
