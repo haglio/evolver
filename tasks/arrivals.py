@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from pathlib import Path
 
-from app_support import library_layout
+from app_support import file_held_alone, library_layout
 
 from tasks.sort import SortResult
 from util import ffprobe, orientation
@@ -12,11 +13,25 @@ from util.media_files import library_videos, retry_while_in_use
 
 log = logging.getLogger(__name__)
 
+QUIET_SECONDS = 10 * 60
 
-def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientation_of) -> SortResult:
+
+def _held_by_another(waiting: Path) -> bool:
+    try:
+        file_held_alone.let_go_of(file_held_alone.held_alone(waiting))
+    except OSError:
+        return True
+    return False
+
+
+def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientation_of,
+        now: Callable[[], float] = time.time) -> SortResult:
     result = SortResult()
     for waiting in library_videos(Path(items) / library_layout.INBOX):
         if _is_a_sent_copy(waiting):
+            continue
+        if now() - waiting.stat().st_mtime < QUIET_SECONDS or _held_by_another(waiting):
+            log.info("Still downloading (leaving in the inbox): %s", waiting.name)
             continue
         measured = orientation_of(waiting)
         if measured not in orientation.SORTED:

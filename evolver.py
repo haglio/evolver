@@ -17,6 +17,7 @@ import check_correspondence
 import check_duplicate_sizes
 import config
 from tasks import (
+    arrivals,
     bookmarks_sync,
     clip_scripts,
     funscript_drafts,
@@ -183,6 +184,11 @@ def _verify(this_run: ThisRun) -> StageResult | Skipped:
     return check_correspondence.run(show_popup=True)
 
 
+def _sort_inbox() -> SortResult:
+    filing = config.FILING
+    return arrivals.run(filing.items) if filing.reorganized else sort.run()
+
+
 SECTIONS: tuple[Section, ...] = (
     Section("Housekeeping", (
         Stage("strays", "Handle stray files",
@@ -216,7 +222,7 @@ SECTIONS: tuple[Section, ...] = (
               (0x14, 0x7D, 0x3C), run=lambda _: prompt_scrape.run()),
         Stage("sort", "Sort inbox",
               "Move AI videos from `0_inbox` into `1_sorted`, filed by where they came from and by portrait or landscape",
-              (0x38, 0x6A, 0x9C), run=lambda _: sort.run()),
+              (0x38, 0x6A, 0x9C), run=lambda _: _sort_inbox()),
         Stage("origenerator_downtime", "Origenerator downtime tasks",
               "While Origenerator is closed, start the work it leaves for then: the experiments and "
               "other runs it used to hand ComfyUI as it closed. Enhancing waits while a LoRA "

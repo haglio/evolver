@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from app_support import live_session
+from app_support.library_layout import Filing
 
 import config
 import evolver
@@ -368,6 +369,14 @@ class TestEachStagesWork:
             assert _stage(key).run(evolver.ThisRun()) is did
 
         done.assert_called_once_with(**settings)
+
+    def test_sort_inbox_files_the_arrivals_of_a_reorganized_library(self):
+        did = _Done()
+        library = Path("C:/a library")
+        with override_config(FILING=Filing(library, reorganized=True)),                 patch("evolver.arrivals.run", return_value=did) as done:
+            assert _stage("sort").run(evolver.ThisRun()) is did
+
+        done.assert_called_once_with(library / "items")
 
 
 def _after(**outcomes) -> evolver.ThisRun:
