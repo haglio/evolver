@@ -25,6 +25,7 @@ from tasks import nonai_upscale
 from tasks.genau_deliver import GenauDeliverResult
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.origenerator_commands import DowntimeResult, GalleryRecords
+from tasks.scripts_sync import ScriptsSyncResult
 from tasks.sort import SortResult
 from tasks.stray_files import StrayFilesResult
 from tasks.unsent_videos import UnsentVideosResult
@@ -387,12 +388,16 @@ class TestEachStagesWork:
 
         done.assert_called_once_with(reorganized_items=library / "items")
 
-    def test_genau_delivery_has_nothing_to_finish_in_a_reorganized_library(self):
-        with override_config(FILING=Filing(Path("C:/a library"), reorganized=True)),                 patch("evolver.genau_deliver.run") as todays:
-            did = _stage("genau_deliver").run(evolver.ThisRun())
+    @pytest.mark.parametrize(("key", "work", "nothing_done"), [
+        ("genau_deliver", "evolver.genau_deliver.run", GenauDeliverResult()),
+        ("scripts", "evolver.scripts_sync.run", ScriptsSyncResult()),
+    ])
+    def test_a_stage_a_reorganized_library_leaves_nothing_for_hands_back_nothing_done(self, key, work, nothing_done):
+        with override_config(FILING=Filing(Path("C:/a library"), reorganized=True)), patch(work) as todays:
+            did = _stage(key).run(evolver.ThisRun())
 
         todays.assert_not_called()
-        assert did == GenauDeliverResult()
+        assert did == nothing_done
 
 
 def _after(**outcomes) -> evolver.ThisRun:

@@ -44,6 +44,7 @@ from tasks import (
 )
 from tasks.genau_deliver import GenauDeliverResult
 from tasks.origenerator_commands import DowntimeResult
+from tasks.scripts_sync import ScriptsSyncResult
 from tasks.sort import SortResult
 from tasks.upscale import UpscaleResult
 from util import origenerator_gallery, run_lock, run_log, run_reads, system_resources, topaz
@@ -198,8 +199,9 @@ def _sort_inbox() -> SortResult:
     return sort.run() if _reorganized_items() is None else arrivals.run(_reorganized_items())
 
 
-def _deliver_to_genau() -> GenauDeliverResult:
-    return GenauDeliverResult() if _filing().reorganized else genau_deliver.run()
+def _only_until_the_library_is_reorganized(work: Callable[[], StageResult],
+                                           nothing_done: Callable[[], StageResult]) -> StageResult:
+    return nothing_done() if _filing().reorganized else work()
 
 
 SECTIONS: tuple[Section, ...] = (
@@ -247,7 +249,8 @@ SECTIONS: tuple[Section, ...] = (
               (0xED, 0xC9, 0x48), run=_upscale),
         Stage("genau_deliver", "Genau delivery",
               f"Finish each Genau-lane {_FLICK} that enhancing put in the folder Genau plays from: save its audio and retire the `1_sorted` copy it was made from",
-              (0x7B, 0x41, 0x73), run=lambda _: _deliver_to_genau()),
+              (0x7B, 0x41, 0x73), run=lambda _: _only_until_the_library_is_reorganized(
+                  genau_deliver.run, GenauDeliverResult)),
         Stage("verify", "Correspondence check",
               f"Verify every `1_sorted` video and {_FLICK} has its enhanced copy in its Kino or Genau folder, and no enhanced copy is missing from either",
               (0xFF, 0x9D, 0x83), run=_verify),
@@ -303,7 +306,8 @@ SECTIONS: tuple[Section, ...] = (
               moves_no_videos=True),
         Stage("scripts", "Scripts sync",
               "Move funscripts so their folders match the video folders",
-              (0xAD, 0x40, 0x35), run=lambda _: scripts_sync.run(show_popup=True),
+              (0xAD, 0x40, 0x35), run=lambda _: _only_until_the_library_is_reorganized(
+                  lambda: scripts_sync.run(show_popup=True), ScriptsSyncResult),
               moves_no_videos=True),
     )),
 )
