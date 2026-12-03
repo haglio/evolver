@@ -3,12 +3,14 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from app_support import library_layout
 from app_support.video_kind import EXCERPT, FULL_LENGTH, GENAU_FLICK
 
 from tasks import video_kinds
 from tests.temp_helpers import (
     LaneLibrary,
     a_drive_that_is_not_there,
+    override_config,
     recorded_kind,
     touch_video,
     workspace_temp_dir,
@@ -604,3 +606,20 @@ class TestFindingTheExcerptFoldersItself(unittest.TestCase):
 
                 kind = recorded_kind(sidecar.read(sidecar.sidecar_path(source)))
             assert kind == FULL_LENGTH
+
+
+def test_in_a_reorganized_library_the_folder_a_non_ai_video_is_filed_in_says_its_kind_and_its_shape(tmp_path):
+    clip = touch_video(tmp_path / "items/originals/videos/2D/portrait/non_AI/clips/other/video one.mp4")
+    whole = touch_video(tmp_path / "items/enhanced/videos/2D/landscape/non_AI/full/other/video two_apo8_iris2.mp4")
+    filing = library_layout.Filing(tmp_path, reorganized=True)
+
+    with override_config(FILING=filing, VIDEO_LIBRARY_DIR=filing.items, VIDEO_SEARCH_ROOT=tmp_path,
+                         METADATA_DIR=filing.records, GENAU_SOURCE=GENAU_SOURCE):
+        result = video_kinds.run(probe=_probe({"video one": 30.0, "video two_apo8_iris2": 1800.0}),
+                                 orientation_probe=_orientation_unknown)
+        recorded = {video: sidecar.read(sidecar.sidecar_path(video)) for video in (clip, whole)}
+
+    assert result.recorded == 2
+    assert [recorded_kind(recorded[clip]), recorded_kind(recorded[whole])] == [EXCERPT, FULL_LENGTH]
+    assert [video_kind.orientation_of(recorded[clip]), video_kind.orientation_of(recorded[whole])] == [
+        "portrait", "landscape"]
