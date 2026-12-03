@@ -13,9 +13,6 @@ def queued(items: Path, *, genau_source: str) -> Iterator[tuple[Path, str, str]]
     sent = set(library_videos(Path(items) / library_layout.INBOX))
     for original in sorted(library_videos(Path(items) / library_layout.ORIGINALS)):
         filed = library_layout.place_filed_at(original)
-        if filed.enhanced() is None or filed.item_type == library_layout.IMAGES:
-            continue
-        source = lanes.source_of(filed, genau_source)
-        if source is None or (filed.category == library_layout.ORIGENERATOR and library_layout.sent_copy_of(original) not in sent):
-            continue
-        yield original, source, filed.geometry
+        source = lanes.source_enhanced_when_kept(filed, genau_source)
+        if source is not None and lanes.is_still_owed(filed, original, sent.__contains__):
+            yield original, source, filed.geometry

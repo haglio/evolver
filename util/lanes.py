@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -142,6 +142,17 @@ def source_of(filed: library_layout.Place, genau_source: str) -> str | None:
     if filed.category == library_layout.GENAUMACHER:
         return GENAUMACHER_SOURCE
     return None
+
+
+def source_enhanced_when_kept(filed: library_layout.Place, genau_source: str) -> str | None:
+    if filed.enhanced() is None or filed.item_type == library_layout.IMAGES:
+        return None
+    return source_of(filed, genau_source)
+
+
+def is_still_owed(filed: library_layout.Place, original: Path,
+                  is_in_the_inbox: Callable[[Path], bool] = Path.is_file) -> bool:
+    return filed.category != library_layout.ORIGENERATOR or is_in_the_inbox(library_layout.sent_copy_of(original))
 
 
 def enhanced_of(original: Path) -> Path | None:
