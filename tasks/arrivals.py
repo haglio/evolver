@@ -9,7 +9,7 @@ from app_support import file_held_alone, library_layout, vr_projection
 from app_support.json_store import read_json_or_empty
 
 from tasks.sort import SortResult
-from util import ffprobe, genau_flicks, orientation
+from util import ffprobe, genau_flicks, orientation, provenance
 from util.media_files import library_videos, retry_while_in_use
 
 log = logging.getLogger(__name__)
@@ -35,7 +35,7 @@ def _is_a_cut_genaumacher_finished(waiting: Path) -> bool:
     if library_layout.place_filed_at(waiting).category != library_layout.GENAUMACHER:
         return False
     record, _funscript, sound = library_layout.kept_for(waiting)
-    return ("cut" in read_json_or_empty(record).get("provenance", {})
+    return (provenance.CUT_BY_GENAUMACHER in provenance.stamps_of(read_json_or_empty(record))
             and sound.is_file() and not _held_by_another(sound))
 
 
