@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from app_support import vr_projection
+from app_support import haglio_settings, vr_projection
 
 import config
 from tasks import pcloud_stuck
@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monot
     if asked[:1] == [CARRY_OUT]:
         failed, told = _carried_out_in_batches(was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
     elif asked == [PROVE]:
-        failed, told = _what_is_not_proved(library_reorganization.unproved(library_reorganization.kept(_plan_file())))
+        failed, told = _the_proof_reported(library_reorganization.unproved(library_reorganization.kept(_plan_file())))
     else:
         plan = _plan_of(was)
         failed, told = False, {**plan.counts(), "wanting one home": library_reorganization.wanting_one_home(
@@ -90,10 +90,12 @@ def _carried_out(was: library_as_it_was.AsItWas, batches: library_reorganization
     library_reorganization.make_every_folder(library_reorganization.kept(_plan_file()), was.library,
                                              projections=vr_projection.OF_VR_VIDEOS,
                                              flicks=config.GENAU_FLICK_WORDS[1])
-    return _what_is_not_proved(unproved)
+    return _the_proof_reported(unproved)
 
 
-def _what_is_not_proved(unproved: list[library_reorganization.Left]) -> tuple[bool, dict]:
+def _the_proof_reported(unproved: list[library_reorganization.Left]) -> tuple[bool, dict]:
+    if not unproved:
+        haglio_settings.say_the_library_is_reorganized()
     return bool(unproved), {"not proved": dict(Counter(wrong.why for wrong in unproved))}
 
 

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-from app_support import video_kind
+from app_support import haglio_settings, video_kind
 
 import move_library
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
@@ -14,7 +14,8 @@ from util import library_reorganization
 
 
 @pytest.fixture
-def library(tmp_path):
+def library(tmp_path, monkeypatch):
+    monkeypatch.setenv(haglio_settings.SETTINGS_ENV, str(tmp_path / "made-up settings/settings.json"))
     made_up = LaneLibrary(tmp_path / "library")
     with made_up.config(LIBRARY_ROOT=tmp_path / "library", LOCAL_STATE_DIR=tmp_path / "evolver's own state"):
         yield made_up
@@ -24,11 +25,14 @@ class StandInForPcloud:
     def __init__(self):
         self.waited_for = 0
         self.takes_along: Path | None = None
+        self.cuts_short: Path | None = None
 
     def wait_until_caught_up(self) -> None:
         self.waited_for += 1
         if self.takes_along is not None:
             self.takes_along.unlink()
+        if self.cuts_short is not None:
+            self.cuts_short.write_bytes(b"")
 
 
 def _said(*argv: str, pcloud: StandInForPcloud | None = None) -> tuple[int, dict]:
@@ -72,6 +76,40 @@ def test_asked_to_carry_out_it_moves_the_library_and_says_that_nothing_is_unprov
     assert not video.exists()
     assert (tmp_path / "library/items/originals/videos/2D/landscape/non_AI/full/a source/video one.mp4").is_file()
     assert (tmp_path / "evolver's own state/library_move_plan.json").is_file()
+
+
+def test_once_everything_moved_is_proved_it_says_in_the_shared_settings_that_the_library_is_reorganized(library):
+    _a_full_video(library)
+    said_before = haglio_settings.library_is_reorganized()
+
+    _said(*IN_BATCHES_OF_A_HUNDRED)
+
+    assert (said_before, haglio_settings.library_is_reorganized()) == (False, True)
+
+
+def test_while_a_moved_file_is_not_proved_the_shared_settings_do_not_say_the_library_is_reorganized(library, tmp_path):
+    _a_full_video(library)
+    pcloud = StandInForPcloud()
+    pcloud.cuts_short = tmp_path / "library/items/originals/videos/2D/landscape/non_AI/full/a source/video one.mp4"
+
+    code, said = _said(*IN_BATCHES_OF_A_HUNDRED, pcloud=pcloud)
+
+    assert (code, said["not proved"]) == (1, {library_reorganization.NOT_THE_SIZE_IT_WAS: 1})
+    assert not haglio_settings.library_is_reorganized()
+
+
+def test_a_later_proof_that_finds_everything_in_its_home_says_the_library_is_reorganized(library, tmp_path):
+    _a_full_video(library)
+    home = tmp_path / "library/items/originals/videos/2D/landscape/non_AI/full/a source/video one.mp4"
+    whole = make_video(tmp_path / "a copy kept aside.mp4").read_bytes()
+    pcloud = StandInForPcloud()
+    pcloud.cuts_short = home
+    _said(*IN_BATCHES_OF_A_HUNDRED, pcloud=pcloud)
+    home.write_bytes(whole)
+
+    code, said = _said(move_library.PROVE)
+
+    assert (code, said, haglio_settings.library_is_reorganized()) == (0, {"not proved": {}}, True)
 
 
 def test_asked_to_carry_out_while_anything_would_be_left_it_moves_nothing_and_says_what_is_left(library):
