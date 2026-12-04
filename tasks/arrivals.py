@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from app_support import file_held_alone, library_layout, vr_projection
+from app_support import file_held_alone, library_layout, library_moves, vr_projection
 from app_support.json_store import read_json_or_empty
 
 from tasks.sort import SortResult
@@ -53,9 +53,7 @@ def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientat
             result.skipped_unknown += 1
             continue
         filed = library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=geometry)
-        for kept, home in ((waiting, filed), *zip(library_layout.kept_for(waiting), library_layout.kept_for(filed), strict=True)):
-            if kept.exists():
-                _move(kept, home)
+        library_moves.move_with_what_is_kept_for_it(waiting, filed, move=_move)
         genau_flicks.save_the_sound_it_lacks(filed)
         result.moved += 1
     log.info("Arrivals filed among the originals: %d, left unmeasured in the inbox: %d",
