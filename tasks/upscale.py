@@ -21,6 +21,7 @@ from util import (
     ffprobe,
     genau_flicks,
     lanes,
+    mp4_index,
     orientation,
     origenerator_gallery,
     provenance,
@@ -323,6 +324,7 @@ def _promote_the_output(in_file: Path, tmp: Path, out: Path,
         tmp.unlink(missing_ok=True)
         log.info("FAILED (empty output): %s", in_file)
         return _Outcome.FAILED
+    mp4_index.put_the_index_in_front(tmp)
     try:
         retry_while_in_use(partial(take_its_place, tmp, out))
     except OSError:

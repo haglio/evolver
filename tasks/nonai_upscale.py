@@ -13,6 +13,7 @@ from tasks.nonai_files import StageFiles, run_poll_and_window_lock
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, listed_videos, queue_key
 from util import (
     ffprobe,
+    mp4_index,
     nonai_job,
     provenance,
     sidecar,
@@ -246,6 +247,7 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
 
     nonai_job.stamp_encode_ended(files.cooldown)
     if finished:
+        mp4_index.put_the_index_in_front(tmp)
         tmp.replace(out)
         carry_metadata(source, out)
         carry_funscript(source, out)

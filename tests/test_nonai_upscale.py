@@ -1147,6 +1147,20 @@ class TestRunSupervisesAJob(unittest.TestCase):
             assert out.exists()
             assert source.exists()
 
+    def test_a_finished_encode_gets_its_index_in_front_before_it_takes_its_place(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            _source, tmp, out = write_job(root, overrides, expected=100.0)
+
+            stack, _ = probes(is_running=False, duration=100.0)
+            with override_config(**overrides), stack, \
+                    unittest.mock.patch("tasks.nonai_upscale.mp4_index.put_the_index_in_front",
+                          side_effect=lambda video: video.write_bytes(b"index in front")) as rewrite:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            rewrite.assert_called_once_with(tmp)
+            assert out.read_bytes() == b"index in front"
+
     def test_an_output_short_of_its_source_died_partway_and_is_retried(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
