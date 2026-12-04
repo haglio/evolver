@@ -162,3 +162,16 @@ def test_every_folder_of_the_layout_is_made_for_each_subcategory_the_plan_files_
     assert not (tmp_path / "items/enhanced/videos/VR").exists()
     assert {len(folder.relative_to(tmp_path).parts) for folder in tmp_path.rglob("*")
             if folder.is_dir() and not any(folder.iterdir()) and folder.name != "as it was"} == {8}
+
+
+def test_what_wants_one_home_is_counted_by_kind_by_the_folders_it_came_from_and_by_whether_it_holds_the_same(tmp_path):
+    library = tmp_path / "library"
+    same_one, same_two = _file(library / "a/b/c/one.json", b"same"), _file(library / "d/e/f/one.json", b"same")
+    apart_one, apart_two = _file(library / "a/b/c/two.txt", b"one"), _file(library / "d/e/g/two.txt", b"another")
+    plan = library_reorganization.planned([
+        Move(same_one, library / "home/one.json", "records", 4), Move(same_two, library / "home/one.json", "records", 4),
+        Move(apart_one, library / "home/two.txt", "scripts", 3), Move(apart_two, library / "home/two.txt", "scripts", 7)])
+
+    assert library_reorganization.wanting_one_home(plan, library, folders_deep=2) == {
+        "records": {"homes": 1, "holding the same": 1, "from": {"a/b + d/e": 1}},
+        "scripts": {"homes": 1, "holding the same": 0, "from": {"a/b + d/e": 1}}}
