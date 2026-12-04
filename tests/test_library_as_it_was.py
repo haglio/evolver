@@ -202,3 +202,15 @@ def test_the_library_is_where_the_pcloud_drive_holding_a_folder_shows_it(tmp_pat
 def test_a_folder_on_no_pcloud_drive_has_no_library_shown_beside_it(tmp_path, folder):
     assert library_as_it_was.library_as_shown_on_the_drive_of(
         folder, tmp_path / "library", pcloud_drives=(tmp_path / "a pcloud drive",)) is None
+
+
+def test_a_vr_video_whose_record_holds_a_projection_he_chose_is_planned_into_that_projections_folder(tmp_path):
+    was = replace(_as_it_was(tmp_path), vr_videos=tmp_path / "videos/videos/VR")
+    video = make_video(was.vr_videos / "a source/video one_180_lr.mp4")
+    write_sidecar(was.filing.record_of(was.filing.items / "VR/a source" / video.name),
+                  {"video": {"type": video_kind.FULL_LENGTH}, "vr": {"projection": "fisheye_190_sbs"}})
+
+    plan = library_as_it_was.plan_of(was)
+
+    assert tmp_path / "items/originals/videos/VR/fisheye_190_sbs/non_AI/full/a source/video one_180_lr.mp4" in {
+        move.home for move in plan.moves}

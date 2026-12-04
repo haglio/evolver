@@ -165,13 +165,14 @@ def _vr_videos_placed(was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | L
     library_where_vr_is_kept = library_as_shown_on_the_drive_of(
         was.vr_videos, was.library, pcloud_drives=was.pcloud_drives) or was.library
     for vr in lanes.vr_videos_kept_in(was.vr_videos, was.filing.items):
-        category = _CATEGORY_OF_A_KIND.get(recorded.kind_of(read_json_or_empty(was.filing.record_of(vr.in_library))))
+        record = read_json_or_empty(was.filing.record_of(vr.in_library))
+        category = _CATEGORY_OF_A_KIND.get(recorded.kind_of(record))
         source, *_folders_inside_it, name = vr.video.relative_to(was.vr_videos).parts
         if category is None:
             yield Left(vr.video, _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE)
             continue
         home = Place(library_layout.ORIGINALS, library_layout.VIDEOS, library_layout.VR,
-                     vr_projection.of_a_vr_video(name), library_layout.NON_AI, category,
+                     vr_projection.filed_under(name, record), library_layout.NON_AI, category,
                      source).folder_in(was.library, library_layout.ITEMS) / name
         yield Move(vr.video, library_where_vr_is_kept / home.relative_to(was.library),
                    _kind_filed_at(home, was.library), vr.video.stat().st_size)
