@@ -24,12 +24,13 @@ def _checkout(tmp_path, **published):
 @dataclass(frozen=True)
 class _Answered:
     stdout: str
+    stderr: str = ""
 
 
-def _answering(stdout: str, ran: list):
+def _answering(stdout: str, ran: list, stderr: str = ""):
     def runner(args, **options):
         ran.append((args, options))
-        return _Answered(stdout)
+        return _Answered(stdout, stderr)
     return runner
 
 
@@ -52,6 +53,20 @@ def test_origenerators_published_command_runs_from_its_checkout_and_its_answer_i
     assert args == [str(checkout / ".venv/Scripts/python.exe"), "-m", "origenerator.downtime"]
     assert options["cwd"] == str(checkout)
     assert options["creationflags"] & subprocess.CREATE_NO_WINDOW
+
+
+def test_origenerators_command_runs_on_its_own_installs_rather_than_evolvers_python_path(
+        tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "an older app_support"))
+    monkeypatch.setenv("EVOLVER_BRANCH_SESSION", "1")
+    checkout, ran = _checkout(tmp_path, downtime_command=DOWNTIME), []
+
+    origenerator_commands.run_downtime(checkout, runner=_answering('{"did": "", '
+                                       '"holds_the_graphics_card": false}', ran))
+
+    ((_args, options),) = ran
+    assert "PYTHONPATH" not in options["env"]
+    assert options["env"]["EVOLVER_BRANCH_SESSION"] == "1"
 
 
 def test_an_origenerator_that_names_no_such_work_is_left_alone(tmp_path):
@@ -113,6 +128,18 @@ def test_a_gallery_whose_answer_cannot_be_read_is_reported_rather_than_passed_in
 
     assert written is False
     assert "could not be told" in caplog.text
+
+
+def test_a_command_that_answers_nothing_has_its_last_word_of_error_logged(tmp_path, caplog):
+    checkout = _checkout(tmp_path, outside_video_entries_command=GALLERY_ENTRIES)
+    crashed = _answering("", [], stderr="Traceback (most recent call last):\n"
+                         "AttributeError: no attribute 'example_setting'\n")
+
+    with caplog.at_level(logging.WARNING):
+        origenerator_commands.write_gallery_entries(checkout, runner=crashed)
+
+    assert "AttributeError: no attribute 'example_setting'" in caplog.text
+    assert "list index out of range" not in caplog.text
 
 
 def test_a_gallery_command_that_never_comes_back_is_given_up_on(tmp_path):

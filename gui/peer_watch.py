@@ -10,6 +10,7 @@ from app_support.win32 import is_mutex_held
 
 import config
 from util import crash_log
+from util.another_app import on_its_own_installs
 
 PEER_CHECK_INTERVAL_MS = int(peer_watch.DEFAULT_INTERVAL_SECONDS * 1000)
 
@@ -33,7 +34,7 @@ def launch_broker_tray(
     launcher = config.BROKER_TRAY_LAUNCHER if launcher is None else launcher
     if not launcher.is_file():
         return
-    popen(["wscript.exe", str(launcher)], cwd=str(launcher.parent),
+    popen(["wscript.exe", str(launcher)], cwd=str(launcher.parent), env=on_its_own_installs(),
           **hidden_subprocess_kwargs())
     crash_log.write_info(
         "Broker was not running:", f"started it from {launcher}\n")
