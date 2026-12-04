@@ -221,3 +221,18 @@ def test_carried_out_a_generated_funscripts_mark_is_written_into_its_videos_reco
     record = tmp_path / "library/metadata/originals/videos/2D/landscape/non_AI/full/a source/video one.json"
     assert (code, said["not proved"], mark.exists(), read_json_or_empty(record).get("funscript_generated")) == (
         0, {}, False, True)
+
+
+def test_carried_out_a_vr_video_kept_outside_the_library_is_filed_among_the_vr_videos(library, tmp_path):
+    vr_videos = tmp_path / "kept outside the library/VR"
+    video = make_video(vr_videos / "a source/video one.mp4")
+    write_sidecar(library.metadata / "VR/a source/video one.json", {"video": {"type": video_kind.FULL_LENGTH}})
+
+    with library.config(LIBRARY_ROOT=tmp_path / "library", LOCAL_STATE_DIR=tmp_path / "evolver's own state",
+                        VR_VIDEO_DIR=vr_videos):
+        code, said = _said(*IN_BATCHES_OF_A_HUNDRED)
+
+    filed = "originals/videos/VR/equirect_180_sbs/non_AI/full/a source"
+    assert (code, said["not proved"], video.exists()) == (0, {}, False)
+    assert (tmp_path / "library/items" / filed / "video one.mp4").is_file()
+    assert (tmp_path / "library/metadata" / filed / "video one.json").is_file()

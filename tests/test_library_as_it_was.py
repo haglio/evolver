@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -158,3 +159,46 @@ def test_the_mark_of_a_generated_funscript_is_planned_into_its_videos_record_and
     assert (plan.marks, plan.left) == ((Mark(
         mark, tmp_path / "metadata/originals/videos/2D/landscape/non_AI/full/a source/video one.json",
         "funscript_generated"),), ())
+
+
+def test_a_vr_video_kept_only_in_pcloud_is_planned_where_pcloud_shows_the_library_with_its_record_and_funscript_here(
+        tmp_path):
+    library, drive = tmp_path / "this computer/library", tmp_path / "a pcloud drive"
+    in_pcloud = drive.joinpath(*library.parts[1:])
+    was = replace(_as_it_was(library), vr_videos=in_pcloud / "videos/videos/VR", pcloud_drives=(drive,))
+    video = make_video(was.vr_videos / "a source/video one_180_lr.mp4")
+    as_the_library_names_it = was.filing.items / "VR/a source" / video.name
+    record = _recorded(was, as_the_library_names_it, kind=video_kind.EXCERPT, shape="")
+    script = make_video(was.filing.script_of(as_the_library_names_it))
+
+    plan = library_as_it_was.plan_of(was)
+
+    filed = "videos/VR/equirect_180_sbs/non_AI/clips/a source"
+    assert ({(move.source, move.home) for move in plan.moves}, plan.left) == ({
+        (video, in_pcloud / "items/originals" / filed / "video one_180_lr.mp4"),
+        (record, library / "metadata/originals" / filed / "video one_180_lr.json"),
+        (script, library / "funscripts/non_trash" / filed / "video one_180_lr.funscript")}, ())
+
+
+def test_a_vr_video_whose_record_names_no_kind_stops_the_planning_too(tmp_path):
+    was = replace(_as_it_was(tmp_path), vr_videos=tmp_path / "videos/videos/VR")
+    make_video(was.vr_videos / "a source/video one.mp4")
+
+    with pytest.raises(library_as_it_was.RecordsNameNoKindOrNoShape, match="of 1 non-AI videos"):
+        library_as_it_was.plan_of(was)
+
+
+def test_the_library_is_where_the_pcloud_drive_holding_a_folder_shows_it(tmp_path):
+    drive, another = tmp_path / "a pcloud drive", tmp_path / "another pcloud drive"
+    library = Path(tmp_path.anchor) / "a folder" / "library"
+
+    shown = library_as_it_was.library_as_shown_on_the_drive_of(
+        drive / "a folder/library/videos/VR", library, pcloud_drives=(another, drive))
+
+    assert shown == drive / "a folder/library"
+
+
+@pytest.mark.parametrize("folder", [None, Path("a folder on no pcloud drive")])
+def test_a_folder_on_no_pcloud_drive_has_no_library_shown_beside_it(tmp_path, folder):
+    assert library_as_it_was.library_as_shown_on_the_drive_of(
+        folder, tmp_path / "library", pcloud_drives=(tmp_path / "a pcloud drive",)) is None

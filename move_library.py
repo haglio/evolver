@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from app_support import haglio_settings, vr_projection
+from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 
 import config
 from tasks import pcloud_stuck
@@ -16,7 +17,7 @@ CARRY_OUT = "--carry-out"
 PROVE = "--prove"
 NO_BATCH_SIZE = f"say how many files to move between waits for pCloud: {CARRY_OUT} <files> [<batches to stop after>]"
 IN_NEITHER_PLACE = "neither where it was nor in its home"
-FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME = 5
+FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME = 3
 ORIGENERATORS_PLAN = "origenerators_library_move_plan.json"
 
 
@@ -38,7 +39,8 @@ def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monot
 def _the_library_as_it_was() -> library_as_it_was.AsItWas:
     return library_as_it_was.AsItWas(
         library=config.LIBRARY_ROOT, non_ai_videos=config.NON_AI_DIR, ai_originals=config.SORTED_DIR,
-        ai_enhanced=lanes.kino_upscales_dir(), made_by_origenerator=lanes.ORIGENERATOR_SOURCE)
+        ai_enhanced=lanes.kino_upscales_dir(), made_by_origenerator=lanes.ORIGENERATOR_SOURCE,
+        vr_videos=lanes.where_vr_videos_are_kept(), pcloud_drives=where_pcloud_drive_shows_pcloud())
 
 
 def _plan_file() -> Path:
