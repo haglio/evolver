@@ -12,7 +12,8 @@ pytestmark = pytest.mark.repo_check
 
 _OURS = (
     "check_correspondence", "check_duplicate_sizes",
-    "config", "content_overlay", "evolver", "gui", "local_state", "review_trash", "review_trash_app", "tasks",
+    "config", "content_overlay", "evolver", "gui", "local_state", "move_library", "review_trash", "review_trash_app",
+    "tasks",
     "tray_app", "util", "vulture_whitelist",
 )
 
@@ -23,6 +24,7 @@ ALLOWED = {
     "evolver": {"check_correspondence", "check_duplicate_sizes", "config",
                 "tasks", "util"},
     "gui": {"config", "evolver", "util"},
+    "move_library": {"config", "util"},
     "review_trash": {"config", "util"},
     "review_trash_app": {"evolver", "gui", "review_trash"},
     "tasks": {"config", "util"},

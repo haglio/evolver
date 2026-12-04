@@ -10,6 +10,10 @@ DURATION_FIELD = "duration_seconds"
 
 ORIENTATION_FIELD = "orientation"
 
+def kind_of(payload: dict) -> str:
+    return _word_recorded(payload, FIELD, TYPES)
+
+
 def orientation_of(payload: dict) -> str:
     return _word_recorded(payload, ORIENTATION_FIELD, ORIENTATIONS)
 
