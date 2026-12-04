@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -111,7 +112,7 @@ def test_a_plan_is_told_in_counts_of_each_kind_moved_and_each_reason_left(tmp_pa
         [Left(files[3], "made-up reason")])
 
     assert plan.counts() == {"to move": {"videos": 2, "records": 1}, "spare copies to delete": {},
-                             "left where it is": {"made-up reason": 1}}
+                             "marks to write into records": {}, "left where it is": {"made-up reason": 1}}
 
 
 def test_moving_keeps_its_plan_outside_then_moves_and_proves_every_file(tmp_path):
@@ -218,7 +219,8 @@ def test_of_files_wanting_one_home_and_holding_the_same_one_goes_home_and_the_sp
         batches=library_reorganization.Batches(of=1, then=waits.append), way_out=tmp_path / "outside the library/out")
 
     assert library_reorganization.kept(plan_file).counts() == {
-        "to move": {"funscripts": 1}, "spare copies to delete": {"funscripts": 1}, "left where it is": {}}
+        "to move": {"funscripts": 1}, "spare copies to delete": {"funscripts": 1},
+        "marks to write into records": {}, "left where it is": {}}
     assert (unproved, len(waits)) == ([], 2)
     assert list(tmp_path.rglob("*.funscript")) == [home]
 
@@ -240,3 +242,33 @@ def test_a_spare_copy_that_no_longer_holds_the_same_when_its_turn_comes_stops_th
     assert spare.read_bytes() == b"changed since"
     assert [left.why for left in library_reorganization.unproved(plan)] == [
         library_reorganization.A_SPARE_COPY_IS_STILL_THERE]
+
+
+def _a_mark_and_its_record(tmp_path):
+    mark = _file(tmp_path / "library/marks/one.generated", b"")
+    record = _file(tmp_path / "library/metadata/one.json", b'{"favorite": true}')
+    return mark, record, library_reorganization.Plan(
+        moves=(), left=(), marks=(library_reorganization.Mark(mark, record, "funscript_generated"),))
+
+
+def test_a_mark_file_becomes_a_field_of_its_record_and_the_mark_leaves_the_library_and_is_deleted(tmp_path):
+    mark, record, plan = _a_mark_and_its_record(tmp_path)
+
+    unproved = library_reorganization.moved_and_proved(tmp_path / "state/plan.json", lambda: plan,
+                                                       way_out=tmp_path / "way out")
+
+    assert (unproved, plan.counts()["marks to write into records"]) == ([], {"funscript_generated": 1})
+    assert json.loads(record.read_text(encoding="utf-8")) == {"favorite": True, "funscript_generated": True}
+    assert (mark.exists(), list((tmp_path / "way out").iterdir())) == (False, [])
+
+
+def test_a_mark_still_there_or_a_record_that_does_not_say_what_the_mark_said_is_not_proved(tmp_path):
+    mark, record, plan = _a_mark_and_its_record(tmp_path)
+
+    before = library_reorganization.unproved(plan)
+    library_reorganization.carry_out(plan, way_out=tmp_path / "way out")
+    record.write_text("{}", encoding="utf-8")
+
+    assert (before, library_reorganization.unproved(plan)) == (
+        [Left(mark, library_reorganization.A_MARK_IS_STILL_THERE)],
+        [Left(record, library_reorganization.ITS_RECORD_DOES_NOT_SAY_SO)])

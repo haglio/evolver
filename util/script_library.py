@@ -50,14 +50,17 @@ def generated_mark(script: Path) -> Path | None:
 GENERATED = "funscript_generated"
 
 
-def _record_marked_in_a_reorganized_library(script: Path) -> Path | None:
+def record_marked_for(script: Path, filing: library_layout.Filing) -> Path | None:
     filed = library_layout.place_filed_at(script)
     if filed is None:
         return None
-    filing = config.FILING
     kept_with = library_layout.TRASH if filed.stage == library_layout.TRASH else library_layout.ORIGINALS
     its_video = replace(filed, stage=kept_with).folder_in(filing.library, library_layout.ITEMS)
     return filing.record_of(its_video / f"{Path(script).stem}.mp4")
+
+
+def _record_marked_in_a_reorganized_library(script: Path) -> Path | None:
+    return record_marked_for(script, config.FILING)
 
 
 def mark_generated(script: Path) -> None:

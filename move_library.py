@@ -46,8 +46,9 @@ def _plan_file() -> Path:
 
 
 def _plan_of(was: library_as_it_was.AsItWas) -> library_reorganization.Plan:
-    return library_reorganization.with_spare_copies_to_delete(library_as_it_was.plan_of(
+    files_filed = library_reorganization.with_spare_copies_to_delete(library_as_it_was.plan_of(
         was, library_as_it_was.PlannedElsewhere.kept_in(_plan_file().with_name(ORIGENERATORS_PLAN))))
+    return library_as_it_was.with_generated_marks_into_records(files_filed, was)
 
 
 class _Stopped(Exception):

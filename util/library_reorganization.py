@@ -11,11 +11,14 @@ from pathlib import Path
 
 from app_support import library_layout
 from app_support.file_channel import write_whole
+from app_support.json_store import locked_update, read_json_or_empty
 
 TWO_WANT_ONE_HOME = "another file wants the same home"
 NOT_IN_ITS_HOME = "not in its home"
 NOT_THE_SIZE_IT_WAS = "not the size it was"
 A_SPARE_COPY_IS_STILL_THERE = "a spare copy is still there"
+A_MARK_IS_STILL_THERE = "a mark is still there"
+ITS_RECORD_DOES_NOT_SAY_SO = "its record does not say what its mark said"
 
 
 class HomeIsTaken(Exception):
@@ -54,15 +57,24 @@ class Spare:
 
 
 @dataclass(frozen=True)
+class Mark:
+    source: Path
+    record: Path
+    says: str
+
+
+@dataclass(frozen=True)
 class Plan:
     moves: tuple[Move, ...]
     left: tuple[Left, ...]
     wanting_one_home: tuple[Move, ...] = ()
     spares: tuple[Spare, ...] = ()
+    marks: tuple[Mark, ...] = ()
 
     def counts(self) -> dict[str, dict[str, int]]:
         return {"to move": dict(Counter(move.kind for move in self.moves)),
                 "spare copies to delete": dict(Counter(spare.kind for spare in self.spares)),
+                "marks to write into records": dict(Counter(mark.says for mark in self.marks)),
                 "left where it is": dict(Counter(stays.why for stays in self.left))}
 
 
@@ -115,6 +127,7 @@ def keep(plan: Plan, file: Path) -> None:
     write_whole(file, json.dumps({
         "moves": [[str(move.source), str(move.home), move.kind, move.size] for move in plan.moves],
         "spares": [[str(spare.source), str(spare.same_as), spare.kind] for spare in plan.spares],
+        "marks": [[str(mark.source), str(mark.record), mark.says] for mark in plan.marks],
         "left": [[str(stays.path), stays.why] for stays in plan.left]}))
 
 
@@ -122,6 +135,7 @@ def kept(file: Path) -> Plan:
     held = json.loads(file.read_text(encoding="utf-8"))
     return Plan(moves=tuple(Move(Path(source), Path(home), kind, size) for source, home, kind, size in held["moves"]),
                 spares=tuple(Spare(Path(source), Path(same_as), kind) for source, same_as, kind in held["spares"]),
+                marks=tuple(Mark(Path(source), Path(record), says) for source, record, says in held["marks"]),
                 left=tuple(Left(Path(path), why) for path, why in held["left"]))
 
 
@@ -138,7 +152,8 @@ def carry_out(plan: Plan, *, rename: Callable[[Path, Path], None] = Path.rename,
               batches: Batches = WITHOUT_STOPPING, way_out: Path | None = None) -> None:
     done = 0
     for did in chain((_moved(move, rename) for move in plan.moves),
-                     (_deleted_through(way_out, spare) for spare in plan.spares)):
+                     (_deleted_through(way_out, spare) for spare in plan.spares),
+                     (_written_into_its_record(mark, way_out) for mark in plan.marks)):
         done += did
         if did and done % batches.of == 0:
             batches.then(plan)
@@ -161,8 +176,20 @@ def _deleted_through(way_out: Path, spare: Spare) -> bool:
         return False
     if not filecmp.cmp(spare.source, spare.same_as, shallow=False):
         raise ASpareCopyDiffers(spare.kind)
+    _leaves_the_library_and_is_deleted(spare.source, way_out)
+    return True
+
+
+def _leaves_the_library_and_is_deleted(file: Path, way_out: Path) -> None:
     way_out.mkdir(parents=True, exist_ok=True)
-    spare.source.replace(way_out / spare.source.name).unlink()
+    file.replace(way_out / file.name).unlink()
+
+
+def _written_into_its_record(mark: Mark, way_out: Path) -> bool:
+    if not mark.source.exists():
+        return False
+    locked_update(mark.record, lambda recorded: {**recorded, mark.says: True})
+    _leaves_the_library_and_is_deleted(mark.source, way_out)
     return True
 
 
@@ -175,14 +202,25 @@ def _already_home(move: Move) -> bool:
 
 
 def unproved(plan: Plan) -> list[Left]:
-    return [*(Left(move.home, wrong) for move in plan.moves if (wrong := _wrong_with(move)) is not None),
-            *(Left(spare.source, A_SPARE_COPY_IS_STILL_THERE) for spare in plan.spares if spare.source.exists())]
+    a_mark_is_written_into = {mark.record for mark in plan.marks}
+    return [*(Left(move.home, wrong) for move in plan.moves
+              if (wrong := _wrong_with(move, has_grown=move.home in a_mark_is_written_into)) is not None),
+            *(Left(spare.source, A_SPARE_COPY_IS_STILL_THERE) for spare in plan.spares if spare.source.exists()),
+            *(_unproved_of(mark) for mark in plan.marks if _unproved_of(mark) is not None)]
 
 
-def _wrong_with(move: Move) -> str | None:
+def _unproved_of(mark: Mark) -> Left | None:
+    if mark.source.exists():
+        return Left(mark.source, A_MARK_IS_STILL_THERE)
+    if read_json_or_empty(mark.record).get(mark.says) is not True:
+        return Left(mark.record, ITS_RECORD_DOES_NOT_SAY_SO)
+    return None
+
+
+def _wrong_with(move: Move, *, has_grown: bool) -> str | None:
     if move.source.exists() or not move.home.is_file():
         return NOT_IN_ITS_HOME
-    return None if move.home.stat().st_size == move.size else NOT_THE_SIZE_IT_WAS
+    return None if has_grown or move.home.stat().st_size == move.size else NOT_THE_SIZE_IT_WAS
 
 
 def moved_and_proved(plan_file: Path, plan_anew: Callable[[], Plan], *, batches: Batches = WITHOUT_STOPPING,
