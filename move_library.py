@@ -40,6 +40,7 @@ def _the_library_as_it_was() -> library_as_it_was.AsItWas:
     return library_as_it_was.AsItWas(
         library=config.LIBRARY_ROOT, non_ai_videos=config.NON_AI_DIR, ai_originals=config.SORTED_DIR,
         ai_enhanced=lanes.kino_upscales_dir(), made_by_origenerator=lanes.ORIGENERATOR_SOURCE,
+        made_for_genau=lanes.genau_source(),
         vr_videos=lanes.where_vr_videos_are_kept(), pcloud_drives=where_pcloud_drive_shows_pcloud())
 
 

@@ -30,6 +30,7 @@ class AsItWas:
     ai_originals: Path
     ai_enhanced: Path
     made_by_origenerator: str
+    made_for_genau: str | None = None
     vr_videos: Path | None = None
     pcloud_drives: Sequence[Path] = ()
 
@@ -145,7 +146,7 @@ def _place_of(video: Path, was: AsItWas) -> Place | str | None:
 
 
 def _place_of_an_ai_video(stage: str, shape: str, source: str, was: AsItWas) -> Place | str:
-    if source == was.made_by_origenerator:
+    if source in (was.made_by_origenerator, was.made_for_genau):
         return ORIGENERATORS_TO_PLACE
     return Place(stage, library_layout.VIDEOS, library_layout.FLAT, shape, library_layout.AI,
                  library_layout.EXTERNAL_SITE, source)

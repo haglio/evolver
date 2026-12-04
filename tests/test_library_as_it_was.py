@@ -214,3 +214,10 @@ def test_a_vr_video_whose_record_holds_a_projection_he_chose_is_planned_into_tha
 
     assert tmp_path / "items/originals/videos/VR/fisheye_190_sbs/non_AI/full/a source/video one_180_lr.mp4" in {
         move.home for move in plan.moves}
+
+
+def test_a_video_origenerator_made_for_genau_stays_for_origenerator_to_place_too(tmp_path):
+    was = replace(_as_it_was(tmp_path), made_for_genau="a genau source")
+    made_for_genau = make_video(was.ai_originals / "a genau source/portrait/made_00001.mp4")
+
+    assert library_as_it_was.plan_of(was).left == (Left(made_for_genau, library_as_it_was.ORIGENERATORS_TO_PLACE),)
