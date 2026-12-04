@@ -5,12 +5,11 @@ import subprocess
 from pathlib import Path
 
 from app_support import peer_watch
-from app_support.subprocess_utils import hidden_subprocess_kwargs
+from app_support.subprocess_utils import hidden_subprocess_kwargs, on_its_own_installs
 from app_support.win32 import is_mutex_held
 
 import config
 from util import crash_log
-from util.another_app import on_its_own_installs
 
 PEER_CHECK_INTERVAL_MS = int(peer_watch.DEFAULT_INTERVAL_SECONDS * 1000)
 
