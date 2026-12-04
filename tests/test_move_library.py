@@ -8,6 +8,7 @@ from app_support import video_kind
 
 import move_library
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
+from util import library_reorganization
 
 
 @pytest.fixture
@@ -71,3 +72,16 @@ def test_carrying_out_makes_every_folder_of_the_layout_for_what_it_filed_even_th
 
     assert (tmp_path / "library/items/enhanced/videos/2D/portrait/non_AI/full/a source").is_dir()
     assert (tmp_path / "library/funscripts/trash/videos/VR").is_dir()
+
+
+def test_asked_to_prove_it_checks_the_kept_plan_again_and_moves_nothing(library, tmp_path):
+    _a_full_video(library)
+    _said(move_library.CARRY_OUT)
+    taken_along = tmp_path / "library/items/originals/videos/2D/landscape/non_AI/full/a source/video one.mp4"
+    taken_along.unlink()
+    there_before = sorted(tmp_path.rglob("*"))
+
+    code, said = _said(move_library.PROVE)
+
+    assert (code, said) == (1, {"not proved": {library_reorganization.NOT_IN_ITS_HOME: 1}})
+    assert sorted(tmp_path.rglob("*")) == there_before
