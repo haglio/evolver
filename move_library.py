@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 from collections import Counter
+from pathlib import Path
 
 from app_support import vr_projection
 
@@ -10,12 +11,18 @@ import config
 from util import lanes, library_as_it_was, library_reorganization
 
 CARRY_OUT = "--carry-out"
+PROVE = "--prove"
 
 
 def main(argv: list[str] | None = None, *, out=None) -> int:
     asked = sys.argv[1:] if argv is None else argv
     was = _the_library_as_it_was()
-    failed, told = _carried_out(was) if asked == [CARRY_OUT] else (False, library_as_it_was.plan_of(was).counts())
+    if asked == [CARRY_OUT]:
+        failed, told = _carried_out(was)
+    elif asked == [PROVE]:
+        failed, told = _what_is_not_proved(library_reorganization.unproved(library_reorganization.kept(_plan_file())))
+    else:
+        failed, told = False, library_as_it_was.plan_of(was).counts()
     print(json.dumps(told), file=out or sys.stdout)
     return 1 if failed else 0
 
@@ -26,15 +33,22 @@ def _the_library_as_it_was() -> library_as_it_was.AsItWas:
         ai_enhanced=lanes.kino_upscales_dir(), made_by_origenerator=lanes.ORIGENERATOR_SOURCE)
 
 
+def _plan_file() -> Path:
+    return config.LOCAL_STATE_DIR / "library_move_plan.json"
+
+
 def _carried_out(was: library_as_it_was.AsItWas) -> tuple[bool, dict]:
-    plan_file = config.LOCAL_STATE_DIR / "library_move_plan.json"
     try:
-        unproved = library_reorganization.moved_and_proved(plan_file, lambda: library_as_it_was.plan_of(was))
+        unproved = library_reorganization.moved_and_proved(_plan_file(), lambda: library_as_it_was.plan_of(was))
     except library_reorganization.SomethingIsLeft as left:
         return True, {"left where it is": left.counts}
-    library_reorganization.make_every_folder(library_reorganization.kept(plan_file), was.library,
+    library_reorganization.make_every_folder(library_reorganization.kept(_plan_file()), was.library,
                                              projections=vr_projection.OF_VR_VIDEOS,
                                              flicks=config.GENAU_FLICK_WORDS[1])
+    return _what_is_not_proved(unproved)
+
+
+def _what_is_not_proved(unproved: list[library_reorganization.Left]) -> tuple[bool, dict]:
     return bool(unproved), {"not proved": dict(Counter(wrong.why for wrong in unproved))}
 
 
