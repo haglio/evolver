@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
 
 from app_support.work_on_this import WorkOnThis
@@ -15,17 +15,41 @@ from local_state import CHECKOUT, LOCAL_STATE_DIR
 log = logging.getLogger(__name__)
 
 ICON_FILE = CHECKOUT / "icon.ico"
-ERRORS_SHOWN_FILE = LOCAL_STATE_DIR / "errors_shown.json"
+ERRORS_SHOWN_FILE = LOCAL_STATE_DIR / "errors_shown_while_they_last.json"
 WORK_ON_THIS = WorkOnThis("Evolver", CHECKOUT, "Evolver's log, its Run history")
 
 
 def show_error(title: str, message: str, links: Sequence[tuple[str, Path]] = (), *,
-               dismissible: bool = False, same_error: str | None = None, work_on_this: bool = True) -> bool:
-    if work_on_this and _shown_before(title, message if same_error is None else same_error):
-        log.info("Not showing %s again: the same error's window was shown before", title)
+               dismissible: bool = False, same_errors: Collection[str] | None = None,
+               work_on_this: bool = True) -> bool:
+    if work_on_this and not _any_new(title, [message] if same_errors is None else same_errors):
+        log.info("Not showing %s again: the same error is still happening since its window was shown", title)
         return False
     return _show(title, message, links, error=True, dismissible=dismissible,
                  work_on_this=WORK_ON_THIS if work_on_this else None)
+
+
+def report_check(title: str, *, failing: bool, message: Callable[[], str],
+                 links: Sequence[tuple[str, Path]] = ()) -> None:
+    if not failing:
+        forget_errors(title)
+        return
+    log.info("Showing the %s window", title)
+    show_error(title, message(), links=links)
+    log.info("The %s window closed", title)
+
+
+def forget_errors(title: str, *, except_for: Collection[str] = ()) -> None:
+    try:
+        shown = _read_shown()
+        still = sorted(set(shown.get(title, ())) & {_fingerprint(title, error) for error in except_for})
+        if still:
+            shown[title] = still
+        else:
+            shown.pop(title, None)
+        _write_shown(shown)
+    except Exception:
+        log.exception("Could not forget the errors of %s that went away", title)
 
 
 def show_warning(title: str, message: str) -> bool:
@@ -53,18 +77,32 @@ def _show(title: str, message: str, links: Sequence[tuple[str, Path]], *, error:
         return False
 
 
-def _shown_before(title: str, error_said: str) -> bool:
+def _any_new(title: str, errors: Collection[str]) -> bool:
     try:
-        record = ERRORS_SHOWN_FILE
-        error = hashlib.sha256(f"{title}\n{error_said}".encode()).hexdigest()
-        shown = set(json.loads(record.read_text(encoding="utf-8"))) if record.exists() else set()
-        if error in shown:
-            return True
-        record.parent.mkdir(parents=True, exist_ok=True)
-        record.write_text(json.dumps(sorted(shown | {error})), encoding="utf-8")
+        shown = _read_shown()
+        had = set(shown.get(title, ()))
+        now = {_fingerprint(title, error) for error in errors}
+        if now <= had:
+            return False
+        shown[title] = sorted(had | now)
+        _write_shown(shown)
     except Exception:
         log.exception("Could not read or write the errors already shown: %s", title)
-    return False
+    return True
+
+
+def _fingerprint(title: str, error: str) -> str:
+    return hashlib.sha256(f"{title}\n{error}".encode()).hexdigest()
+
+
+def _read_shown() -> dict[str, list[str]]:
+    record = ERRORS_SHOWN_FILE
+    return json.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
+
+
+def _write_shown(shown: dict[str, list[str]]) -> None:
+    ERRORS_SHOWN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    ERRORS_SHOWN_FILE.write_text(json.dumps(shown, sort_keys=True), encoding="utf-8")
 
 
 def _fall_back_to_windows(title: str, message: str, work_on_this: WorkOnThis | None) -> None:

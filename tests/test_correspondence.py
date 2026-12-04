@@ -100,7 +100,7 @@ class TestTheKinoLane:
             assert (result.sorted_count, result.upscale_count) == (2, 2)
 
     def test_an_upscale_missing_from_kinos_folder_is_reported_and_can_show_the_popup(self):
-        with _library() as lib, patch("check_correspondence.show_error") as show_error:
+        with _library() as lib, patch("util.alert.show_error") as show_error:
             _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
             _kino(lib, "sourceA", "landscape", "clip-b_topaz.mp4")
             _kino(lib, "sourceA", "landscape", "clip-b_topaz_cfr.mp4")

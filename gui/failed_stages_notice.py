@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from evolver import stage_label
 from gui.run_record import RunRecord, format_run_start
-from util.alert import show_error
+from util.alert import forget_errors, show_error
 
 TITLE = "Evolver - Stage error"
 
@@ -17,11 +17,12 @@ class FailedStagesNotice:
     def after_run(self, record: RunRecord) -> None:
         failed = [stage_label(stage.get("name", "")) for stage in record.stages
                   if stage.get("status") == "error"]
+        forget_errors(TITLE, except_for=failed)
         if not failed or self._showing:
             return
         self._showing = True
         try:
-            (self._show or show_error)(TITLE, _message(failed, record), same_error=", ".join(failed))
+            (self._show or show_error)(TITLE, _message(failed, record), same_errors=failed)
         finally:
             self._showing = False
 

@@ -39,7 +39,7 @@ class TestDuplicateSizes:
             (sorted_dir / "sourceB" / "portrait" / "clip-c.mp4").write_bytes(b"different-size")
 
             with override_config(NON_AI_DIR=sorted_dir), \
-                 patch("check_duplicate_sizes.show_error") as show_error:
+                 patch("util.alert.show_error") as show_error:
                 result = check_duplicate_sizes.run(show_popup=True)
 
             assert not result.ok

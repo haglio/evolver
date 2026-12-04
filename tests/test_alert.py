@@ -78,6 +78,29 @@ class TestShowError(unittest.TestCase):
         assert show_alert.call_count == 1
 
     @alert_shown()
+    def test_an_error_that_went_away_and_came_back_is_shown_again(self, show_alert):
+        alert.show_error("Evolver - Made-Up Error", "Video one has no script.")
+        alert.forget_errors("Evolver - Made-Up Error")
+        alert.show_error("Evolver - Made-Up Error", "Video one has no script.")
+
+        assert show_alert.call_count == 2
+
+    @alert_shown()
+    def test_a_check_that_passes_between_two_failures_shows_its_window_for_each(self, show_alert):
+        alert.report_check("Evolver - Made-Up Error", failing=True, message=lambda: "Video one has no script.")
+        alert.report_check("Evolver - Made-Up Error", failing=False, message=lambda: "Video one has no script.")
+        alert.report_check("Evolver - Made-Up Error", failing=True, message=lambda: "Video one has no script.")
+
+        assert show_alert.call_count == 2
+
+    @alert_shown()
+    def test_a_check_failing_twice_in_a_row_shows_one_window(self, show_alert):
+        for _run in range(2):
+            alert.report_check("Evolver - Made-Up Error", failing=True, message=lambda: "Video one has no script.")
+
+        assert show_alert.call_count == 1
+
+    @alert_shown()
     def test_a_window_no_session_could_help_with_offers_no_work_on_this_and_comes_back_every_time(self, show_alert):
         alert.show_error("Evolver - Made-Up Reminder", "Sign in again.", work_on_this=False)
         alert.show_error("Evolver - Made-Up Reminder", "Sign in again.", work_on_this=False)

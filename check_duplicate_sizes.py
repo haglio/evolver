@@ -7,7 +7,7 @@ from pathlib import Path
 
 import config
 from util import lanes, nonai_library, run_reads
-from util.alert import show_error
+from util.alert import report_check
 from util.media_files import ListedSizes, library_videos
 from util.stage_result import StageResult
 
@@ -49,10 +49,9 @@ def run(show_popup: bool = False, *, non_ai_dir: Path | None = None) -> Duplicat
     )
     _log_result(result, non_ai_root)
 
-    if show_popup and not result.ok:
-        log.info("Showing error popup for duplicate-size scan failure")
-        show_error("Evolver - Likely Duplicate Videos", _popup_message(result))
-        log.info("Error popup closed")
+    if show_popup:
+        report_check("Evolver - Likely Duplicate Videos", failing=not result.ok,
+                     message=lambda: _popup_message(result))
 
     return result
 
