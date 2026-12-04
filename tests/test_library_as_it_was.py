@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from app_support import library_layout, video_kind
 
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
@@ -39,18 +40,13 @@ def test_a_non_ai_video_goes_where_its_record_says_with_its_record_and_its_funsc
     assert plan.left == ()
 
 
-def test_a_non_ai_video_whose_record_names_no_kind_or_no_shape_stays_and_is_counted(tmp_path):
+def test_non_ai_videos_whose_records_name_no_kind_or_no_shape_stop_the_planning_with_their_count(tmp_path):
     was = _as_it_was(tmp_path)
-    no_kind, no_shape = (make_video(was.non_ai_videos / "a source" / name) for name in ("one.mp4", "two.mp4"))
-    records = [_recorded(was, no_kind, kind="", shape="portrait"),
-               _recorded(was, no_shape, kind=video_kind.EXCERPT, shape="")]
+    _recorded(was, make_video(was.non_ai_videos / "a source/one.mp4"), kind="", shape="portrait")
+    _recorded(was, make_video(was.non_ai_videos / "a source/two.mp4"), kind=video_kind.EXCERPT, shape="")
 
-    plan = library_as_it_was.plan_of(was)
-
-    assert plan.moves == ()
-    assert plan.counts()["left where it is"] == {
-        library_as_it_was.ITS_RECORD_NAMES_NO_KIND: 1, library_as_it_was.ITS_RECORD_NAMES_NO_SHAPE: 1,
-        library_as_it_was.NOTHING_PLANS_IT: len(records)}
+    with pytest.raises(library_as_it_was.RecordsNameNoKindOrNoShape, match="of 2 non-AI videos"):
+        library_as_it_was.plan_of(was)
 
 
 def test_a_sites_ai_video_and_its_enhanced_version_go_under_the_site_and_origenerators_stay_for_it(tmp_path):

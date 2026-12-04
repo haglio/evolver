@@ -7,7 +7,7 @@ import shutil
 import sqlite3
 import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +15,7 @@ from typing import Protocol
 
 from app_support import processes
 from app_support.subprocess_utils import hidden_subprocess_kwargs
+from app_support.threading_utils import wait_until
 
 from util.stage_result import StageResult
 
@@ -168,6 +169,7 @@ class Pcloud:
     _EXE = Path(r"C:\Program Files\pCloud Drive\pCloud.exe")
     _IMAGE = "pCloud.exe"
     _DRIVE_WAIT_S = 60.0
+    _SECONDS_GIVEN_TO_SEE_A_CHANGE = 30.0
 
     @contextmanager
     def stopped(self) -> Iterator[None]:
@@ -192,6 +194,13 @@ class Pcloud:
                 return
             time.sleep(0.5)
 
+    def wait_until_caught_up(self, *, sleep: Callable[[float], None] = time.sleep) -> None:
+        place = Place.on_this_computer()
+        if place is None:
+            return
+        sleep(self._SECONDS_GIVEN_TO_SEE_A_CHANGE)
+        wait_until(lambda: _caught_up(place), interval=self._SECONDS_GIVEN_TO_SEE_A_CHANGE, sleep=sleep)
+
     def _pid(self) -> int | None:
         return next((process.pid for process in processes.running()
                      if process.name.lower() == self._IMAGE.lower()), None)
@@ -203,6 +212,11 @@ def _read_only(database: Path) -> sqlite3.Connection:
 
 def _working_on_something(db: sqlite3.Connection) -> bool:
     return db.execute("select 1 from task where inprogress != ? limit 1", (GAVE_UP,)).fetchone() is not None
+
+
+def _caught_up(place: Place) -> bool:
+    with closing(_read_only(place.database)) as db:
+        return not _working_on_something(db)
 
 
 def _delete_through_the_drive(path: Path) -> bool:

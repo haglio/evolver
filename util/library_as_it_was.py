@@ -15,8 +15,6 @@ from util.media_files import is_finalized_video_file
 from util.versions import is_processed_stem
 
 NOTHING_PLANS_IT = "nothing plans a home for it"
-ITS_RECORD_NAMES_NO_KIND = "its record says neither full nor clip"
-ITS_RECORD_NAMES_NO_SHAPE = "its record says neither portrait nor landscape"
 ORIGENERATORS_TO_PLACE = "only Origenerator knows the folder of the workflow that made it"
 
 _CATEGORY_OF_A_KIND = {video_kind.FULL_LENGTH: library_layout.FULL, video_kind.EXCERPT: library_layout.CLIPS}
@@ -35,6 +33,13 @@ class AsItWas:
         return library_layout.Filing(self.library, reorganized=False)
 
 
+_ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE = "its record names no kind or no shape"
+
+
+class RecordsNameNoKindOrNoShape(Exception):
+    pass
+
+
 def plan_of(was: AsItWas) -> Plan:
     sizes = _sizes_of_every_file_under(was.filing.records.parent)
     wanted, left = {}, []
@@ -43,6 +48,8 @@ def plan_of(was: AsItWas) -> Plan:
             left.append(found)
         else:
             wanted[found] = None
+    if unfiled := sum(stays.why == _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE for stays in left):
+        raise RecordsNameNoKindOrNoShape(f"the records of {unfiled} non-AI videos name no kind or no shape")
     spoken_for = {move.source for move in wanted} | {stays.path for stays in left}
     return planned(wanted, [*left, *(Left(file, NOTHING_PLANS_IT) for file in sizes if file not in spoken_for)])
 
@@ -85,10 +92,8 @@ def _place_of_an_ai_video(stage: str, shape: str, source: str, was: AsItWas) -> 
 def _place_of_a_non_ai_video(video: Path, was: AsItWas, record: dict) -> Place | str:
     category = _CATEGORY_OF_A_KIND.get(recorded.kind_of(record))
     shape = recorded.orientation_of(record)
-    if category is None:
-        return ITS_RECORD_NAMES_NO_KIND
-    if not shape:
-        return ITS_RECORD_NAMES_NO_SHAPE
+    if category is None or not shape:
+        return _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE
     stage = library_layout.ENHANCED if is_processed_stem(video.stem) else library_layout.ORIGINALS
     return Place(stage, library_layout.VIDEOS, library_layout.FLAT, shape, library_layout.NON_AI,
                  category, video.relative_to(was.non_ai_videos).parts[0])
