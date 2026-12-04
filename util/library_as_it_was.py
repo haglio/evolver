@@ -2,16 +2,17 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import chain
 from pathlib import Path
 
-from app_support import library_layout, video_kind
+from app_support import funscript, library_layout, video_kind
 from app_support.json_store import read_json_or_empty
 from app_support.library_layout import Place
 
+from util import script_library
 from util import video_kind as recorded
-from util.library_reorganization import Left, Move, Plan, planned
+from util.library_reorganization import Left, Mark, Move, Plan, planned
 from util.media_files import is_finalized_video_file
 from util.versions import is_processed_stem
 
@@ -155,3 +156,18 @@ def _with_what_is_kept_for_it(video: Path, home: Path, was: AsItWas, sizes: dict
                            (was.filing.script_of(video), funscript_home)):
         if kept in sizes:
             yield Move(kept, its_home, _kind_filed_at(its_home, was.library), sizes[kept])
+
+
+def with_generated_marks_into_records(plan: Plan, was: AsItWas) -> Plan:
+    trees = was.filing.records.parent
+    scripts_tree, marks_tree = funscript.scripts_tree_in(trees), funscript.generated_marks_tree_in(trees)
+    reorganized = library_layout.Filing(was.library, reorganized=True)
+    unplanned = {stays.path for stays in plan.left if stays.why == NOTHING_PLANS_IT}
+    marks = []
+    for script, home in chain(((move.source, move.home) for move in plan.moves),
+                              ((spare.source, spare.same_as) for spare in plan.spares)):
+        mark = funscript.generated_mark_of(script, scripts_tree=scripts_tree, marks_tree=marks_tree)
+        if mark in unplanned:
+            marks.append(Mark(mark, script_library.record_marked_for(home, reorganized), script_library.GENERATED))
+    written = {mark.source for mark in marks}
+    return replace(plan, marks=tuple(marks), left=tuple(stays for stays in plan.left if stays.path not in written))

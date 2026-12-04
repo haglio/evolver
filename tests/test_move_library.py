@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
-from app_support import haglio_settings, video_kind
+from app_support import funscript, haglio_settings, video_kind
+from app_support.json_store import read_json_or_empty
 
 import move_library
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
@@ -60,7 +61,7 @@ def test_asked_for_nothing_it_tells_the_plan_in_counts_and_touches_no_file(libra
     code, said = _said()
 
     assert (code, said) == (0, {"to move": {"originals non_AI videos": 1, "records": 1},
-                                "spare copies to delete": {},
+                                "spare copies to delete": {}, "marks to write into records": {},
                                 "left where it is": {"nothing plans a home for it": 1},
                                 "wanting one home": {}})
     assert sorted(tmp_path.rglob("*")) == there_before
@@ -204,3 +205,19 @@ def test_a_file_pcloud_takes_along_during_a_batch_stops_the_move_at_that_batch(l
 @pytest.mark.parametrize("sizes", [["many"], ["0"], ["5", "1", "1"]])
 def test_asked_to_carry_out_with_a_batch_size_it_cannot_use_it_refuses(library, sizes):
     assert _said(move_library.CARRY_OUT, *sizes) == (1, {"refused": move_library.NO_BATCH_SIZE})
+
+
+def test_carried_out_a_generated_funscripts_mark_is_written_into_its_videos_record_and_the_mark_is_gone(
+        library, tmp_path):
+    video = _a_full_video(library)
+    trees = tmp_path / "library/videos"
+    script = make_video(funscript.script_of(video, library=trees / "videos",
+                                            scripts_tree=funscript.scripts_tree_in(trees)))
+    mark = make_video(funscript.generated_mark_of(
+        script, scripts_tree=funscript.scripts_tree_in(trees), marks_tree=funscript.generated_marks_tree_in(trees)))
+
+    code, said = _said(*IN_BATCHES_OF_A_HUNDRED)
+
+    record = tmp_path / "library/metadata/originals/videos/2D/landscape/non_AI/full/a source/video one.json"
+    assert (code, said["not proved"], mark.exists(), read_json_or_empty(record).get("funscript_generated")) == (
+        0, {}, False, True)

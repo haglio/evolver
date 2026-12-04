@@ -3,12 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from app_support import library_layout, video_kind
+from app_support import funscript, library_layout, video_kind
 
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
 from util import library_as_it_was, library_reorganization
 from util.library_as_it_was import AsItWas
-from util.library_reorganization import Left, Move
+from util.library_reorganization import Left, Mark, Move
 
 
 def _as_it_was(root: Path) -> AsItWas:
@@ -142,3 +142,19 @@ def test_a_funscript_and_a_file_for_the_app_data_folder_that_origenerator_planne
 
     assert set(plan.moves) == {Move(funscript, homes[funscript], "funscripts", 5),
                                Move(clip, homes[clip], "kept in app_data", 5)}
+
+
+def test_the_mark_of_a_generated_funscript_is_planned_into_its_videos_record_and_is_no_longer_left(tmp_path):
+    was = _as_it_was(tmp_path)
+    video = make_video(was.non_ai_videos / "a source/3_done/video one.mp4")
+    _recorded(was, video, kind=video_kind.FULL_LENGTH, shape="landscape")
+    script = make_video(was.filing.script_of(video))
+    mark = make_video(funscript.generated_mark_of(
+        script, scripts_tree=funscript.scripts_tree_in(tmp_path / "videos"),
+        marks_tree=funscript.generated_marks_tree_in(tmp_path / "videos")))
+
+    plan = library_as_it_was.with_generated_marks_into_records(library_as_it_was.plan_of(was), was)
+
+    assert (plan.marks, plan.left) == ((Mark(
+        mark, tmp_path / "metadata/originals/videos/2D/landscape/non_AI/full/a source/video one.json",
+        "funscript_generated"),), ())
