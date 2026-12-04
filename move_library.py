@@ -17,6 +17,7 @@ PROVE = "--prove"
 NO_BATCH_SIZE = f"say how many files to move between waits for pCloud: {CARRY_OUT} <files> [<batches to stop after>]"
 IN_NEITHER_PLACE = "neither where it was nor in its home"
 FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME = 5
+ORIGENERATORS_PLAN = "origenerators_library_move_plan.json"
 
 
 def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monotonic) -> int:
@@ -45,7 +46,8 @@ def _plan_file() -> Path:
 
 
 def _plan_of(was: library_as_it_was.AsItWas) -> library_reorganization.Plan:
-    return library_reorganization.with_spare_copies_to_delete(library_as_it_was.plan_of(was))
+    return library_reorganization.with_spare_copies_to_delete(library_as_it_was.plan_of(
+        was, library_as_it_was.PlannedElsewhere.kept_in(_plan_file().with_name(ORIGENERATORS_PLAN))))
 
 
 class _Stopped(Exception):

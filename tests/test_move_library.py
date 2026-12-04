@@ -10,7 +10,7 @@ from app_support import haglio_settings, video_kind
 
 import move_library
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
-from util import library_reorganization
+from util import library_as_it_was, library_reorganization
 
 
 @pytest.fixture
@@ -65,6 +65,19 @@ def test_asked_for_nothing_it_tells_the_plan_in_counts_and_touches_no_file(libra
                                 "wanting one home": {}})
     assert sorted(tmp_path.rglob("*")) == there_before
     assert (video.exists(), stray.exists()) == (True, True)
+
+
+def test_what_origenerator_planned_is_counted_with_the_rest_and_a_file_it_names_no_home_for_is_left(library, tmp_path):
+    made, old = (make_video(tmp_path / "library/images/origenerator" / name) for name in ("made_00001.png", "old.png"))
+    home = tmp_path / "library/items/originals/images/2D/portrait/AI/origenerator/a_workflow/made_00001.png"
+    its_plan = tmp_path / "evolver's own state" / move_library.ORIGENERATORS_PLAN
+    its_plan.parent.mkdir(parents=True)
+    its_plan.write_text(json.dumps({"moves": [[str(made), str(home)]], "with no home": [str(old)]}), encoding="utf-8")
+
+    _code, said = _said()
+
+    assert (said["to move"], said["left where it is"]) == (
+        {"originals AI images": 1}, {library_as_it_was.ORIGENERATOR_NAMES_NO_HOME: 1})
 
 
 def test_asked_to_carry_out_it_moves_the_library_and_says_that_nothing_is_unproved(library, tmp_path):
