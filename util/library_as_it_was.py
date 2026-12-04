@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 
 from app_support import library_layout, video_kind
@@ -33,6 +34,26 @@ class AsItWas:
         return library_layout.Filing(self.library, reorganized=False)
 
 
+ORIGENERATOR_NAMES_NO_HOME = "Origenerator names no home for it"
+
+
+@dataclass(frozen=True)
+class PlannedElsewhere:
+    homes: Mapping[Path, Path]
+    with_no_home: frozenset[Path] = frozenset()
+
+    @classmethod
+    def kept_in(cls, plan_file: Path) -> PlannedElsewhere:
+        kept = read_json_or_empty(plan_file)
+        return cls({Path(file): Path(home) for file, home in kept.get("moves", ())},
+                   frozenset(map(Path, kept.get("with no home", ()))))
+
+    def plans(self, file: Path) -> bool:
+        return file in self.homes or file in self.with_no_home
+
+
+NOTHING_PLANNED_ELSEWHERE = PlannedElsewhere({})
+
 _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE = "its record names no kind or no shape"
 
 
@@ -40,10 +61,10 @@ class RecordsNameNoKindOrNoShape(Exception):
     pass
 
 
-def plan_of(was: AsItWas) -> Plan:
+def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHERE) -> Plan:
     sizes = _sizes_of_every_file_under(was.filing.records.parent)
     wanted, left = {}, []
-    for found in _placed(was, sizes):
+    for found in chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere)):
         if isinstance(found, Left):
             left.append(found)
         else:
@@ -62,11 +83,39 @@ def _sizes_of_every_file_under(folder: Path) -> dict[Path, int]:
     return sizes
 
 
-def _placed(was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | Left]:
-    for video in (file for file in sizes if is_finalized_video_file(file)):
+def _planned_elsewhere(elsewhere: PlannedElsewhere, was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | Left]:
+    yield from (Left(file, ORIGENERATOR_NAMES_NO_HOME) for file in elsewhere.with_no_home)
+    for file, home in elsewhere.homes.items():
+        if file in sizes and is_finalized_video_file(file):
+            yield from _with_what_is_kept_for_it(file, home, was, sizes)
+        elif (size := _size_if_there(file)) is not None:
+            yield Move(file, home, _kind_filed_at(home, was.library), size)
+
+
+def _size_if_there(file: Path) -> int | None:
+    try:
+        return file.stat().st_size
+    except FileNotFoundError:
+        return None
+
+
+_KIND_KEPT_IN_A_TREE = {library_layout.METADATA: "records", library_layout.FUNSCRIPTS: "funscripts"}
+
+
+def _kind_filed_at(home: Path, library: Path) -> str:
+    tree = home.relative_to(library).parts[0]
+    if tree != library_layout.ITEMS:
+        return _KIND_KEPT_IN_A_TREE.get(tree, f"kept in {tree}")
+    place = library_layout.place_filed_at(home)
+    return f"{place.stage} {place.intelligence} {place.item_type}"
+
+
+def _placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere) -> Iterator[Move | Left]:
+    for video in (file for file in sizes if is_finalized_video_file(file) and not elsewhere.plans(file)):
         place = _place_of(video, was)
         if isinstance(place, Place):
-            yield from _with_what_is_kept_for_it(video, place, was, sizes)
+            yield from _with_what_is_kept_for_it(
+                video, place.folder_in(was.library, library_layout.ITEMS) / video.name, was, sizes)
         elif place is not None:
             yield Left(video, place)
 
@@ -99,11 +148,10 @@ def _place_of_a_non_ai_video(video: Path, was: AsItWas, record: dict) -> Place |
                  category, video.relative_to(was.non_ai_videos).parts[0])
 
 
-def _with_what_is_kept_for_it(video: Path, place: Place, was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move]:
-    home = place.folder_in(was.library, library_layout.ITEMS) / video.name
-    yield Move(video, home, f"{place.stage} {place.intelligence} {place.item_type}", sizes[video])
+def _with_what_is_kept_for_it(video: Path, home: Path, was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move]:
+    yield Move(video, home, _kind_filed_at(home, was.library), sizes[video])
     record_home, funscript_home, _sound_home = library_layout.kept_for(home)
-    for kept, its_home, kind in ((was.filing.record_of(video), record_home, "records"),
-                                 (was.filing.script_of(video), funscript_home, "funscripts")):
+    for kept, its_home in ((was.filing.record_of(video), record_home),
+                           (was.filing.script_of(video), funscript_home)):
         if kept in sizes:
-            yield Move(kept, its_home, kind, sizes[kept])
+            yield Move(kept, its_home, _kind_filed_at(its_home, was.library), sizes[kept])

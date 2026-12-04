@@ -101,3 +101,44 @@ def test_a_made_up_library_moves_whole_and_nothing_is_left_in_the_folders_it_had
     assert [file for file in (library / "videos").rglob("*") if file.is_file()] == []
     assert sorted((file.name, file.stat().st_size) for file in library.rglob("*") if file.is_file()) == there_before
     assert all(library_layout.place_filed_at(file) is not None for file in library.rglob("*") if file.is_file())
+
+
+def test_a_file_origenerator_planned_a_home_for_goes_there_and_a_video_takes_its_record_along(tmp_path):
+    was = _as_it_was(tmp_path)
+    video = make_video(tmp_path / "videos/videos/origenerator/video/made_00001.mp4")
+    record = make_video(was.filing.record_of(video))
+    image = make_video(tmp_path / "images/origenerator/made_00002.png")
+    filed = "2D/landscape/AI/origenerator/a_workflow"
+    homes = {video: tmp_path / "items/originals/videos" / filed / "made_00001.mp4",
+             image: tmp_path / "items/originals/images" / filed / "made_00002.png"}
+
+    plan = library_as_it_was.plan_of(was, library_as_it_was.PlannedElsewhere(homes))
+
+    assert set(plan.moves) == {
+        Move(video, homes[video], "originals AI videos", 5),
+        Move(record, tmp_path / "metadata/originals/videos" / filed / "made_00001.json", "records", 5),
+        Move(image, homes[image], "originals AI images", 5)}
+    assert plan.left == ()
+
+
+def test_a_file_origenerator_planned_that_is_no_longer_there_is_not_planned(tmp_path):
+    was = _as_it_was(tmp_path)
+    gone = {tmp_path / "images/origenerator" / name: tmp_path / "items/originals/images/2D/portrait/AI/origenerator"
+            / "a_workflow" / name for name in ("deleted long ago.png", "deleted long ago.mp4")}
+
+    plan = library_as_it_was.plan_of(was, library_as_it_was.PlannedElsewhere(gone))
+
+    assert (plan.moves, plan.left) == ((), ())
+
+
+def test_a_funscript_and_a_file_for_the_app_data_folder_that_origenerator_planned_are_told_by_where_they_go(tmp_path):
+    was = _as_it_was(tmp_path)
+    funscript = make_video(tmp_path / "videos/scripts/origenerator/video/made_00001.mp4.funscript")
+    clip = make_video(tmp_path / "videos/videos/a folder/of clips/made-up station/clip one.mp4")
+    homes = {funscript: tmp_path / "funscripts/non_trash/videos/2D/landscape/AI/origenerator/a_workflow/made_00001.funscript",
+             clip: tmp_path / "app_data/origenerator/radio/made-up station/clip one.mp4"}
+
+    plan = library_as_it_was.plan_of(was, library_as_it_was.PlannedElsewhere(homes))
+
+    assert set(plan.moves) == {Move(funscript, homes[funscript], "funscripts", 5),
+                               Move(clip, homes[clip], "kept in app_data", 5)}
