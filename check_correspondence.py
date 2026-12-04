@@ -12,7 +12,7 @@ from app_support.video_names import generation_stem
 
 import config
 from util import lanes, origenerator_gallery, trash_folders
-from util.alert import show_error
+from util.alert import report_check
 from util.media_files import library_videos
 from util.stage_result import StageResult
 from util.versions import is_processed_stem, upscaled_stem
@@ -118,10 +118,9 @@ def run(show_popup: bool = False, *, reorganized_items: Path | None = None) -> C
               else _in_a_reorganized_library(reorganized_items))
     _log_result(result)
 
-    if show_popup and not result.ok:
-        log.info("Showing error popup for correspondence failure")
-        show_error("Evolver - Correspondence Error", _popup_message(result))
-        log.info("Error popup closed")
+    if show_popup:
+        report_check("Evolver - Correspondence Error", failing=not result.ok,
+                     message=lambda: _popup_message(result))
 
     return result
 

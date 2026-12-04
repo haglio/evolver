@@ -53,11 +53,41 @@ class TestFailedStagesNotice(unittest.TestCase):
         assert len(shown) == 1
 
     @alert_shown()
-    def test_the_same_stage_failing_in_a_later_run_is_the_same_error_so_its_window_is_not_shown_again(
-            self, show_alert):
+    def test_a_stage_failing_run_after_run_opens_one_window(self, show_alert):
         notice = FailedStagesNotice()
 
         notice.after_run(a_run(a_stage("watch_weights", "error"), started_at="2026-01-01T18:20:00"))
         notice.after_run(a_run(a_stage("watch_weights", "error"), started_at="2026-01-01T18:30:00"))
+
+        assert show_alert.call_count == 1
+
+    @alert_shown()
+    def test_a_stage_that_failed_again_after_a_run_where_it_passed_opens_a_new_window(self, show_alert):
+        notice = FailedStagesNotice()
+
+        notice.after_run(a_run(a_stage("watch_weights", "error"), started_at="2026-01-01T18:20:00"))
+        notice.after_run(a_run(a_stage("watch_weights", "completed"), started_at="2026-01-01T18:30:00"))
+        notice.after_run(a_run(a_stage("watch_weights", "error"), started_at="2026-01-01T18:40:00"))
+
+        assert show_alert.call_count == 2
+
+    @alert_shown()
+    def test_another_stage_starting_to_fail_while_one_keeps_failing_opens_a_new_window(self, show_alert):
+        notice = FailedStagesNotice()
+
+        notice.after_run(a_run(a_stage("watch_weights", "error"), started_at="2026-01-01T18:20:00"))
+        notice.after_run(a_run(a_stage("watch_weights", "error"), a_stage("metadata", "error"),
+                               started_at="2026-01-01T18:30:00"))
+
+        assert show_alert.call_count == 2
+
+    @alert_shown()
+    def test_a_stage_still_failing_after_another_one_recovered_opens_no_new_window(self, show_alert):
+        notice = FailedStagesNotice()
+
+        notice.after_run(a_run(a_stage("watch_weights", "error"), a_stage("metadata", "error"),
+                               started_at="2026-01-01T18:20:00"))
+        notice.after_run(a_run(a_stage("watch_weights", "error"), a_stage("metadata", "completed"),
+                               started_at="2026-01-01T18:30:00"))
 
         assert show_alert.call_count == 1

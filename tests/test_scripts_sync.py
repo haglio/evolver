@@ -189,7 +189,7 @@ class TestVrVideosKeptOffTheLibrarysDrive(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root, VR_VIDEO_DIR=a_drive_that_is_not_there() / "VR"),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 scripts_sync.run(show_popup=True)
 
@@ -294,7 +294,7 @@ class TestUnmatchedScriptsFolder(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 result = scripts_sync.run(show_popup=True)
 
@@ -312,7 +312,7 @@ class TestUnmatchedScriptsFolder(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 scripts_sync.run(show_popup=True)
 
@@ -405,7 +405,7 @@ class TestScriptsSync(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 scripts_sync.run(show_popup=True)
 
@@ -427,7 +427,7 @@ class TestScriptsSync(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 scripts_sync.run(show_popup=True)
 
@@ -504,7 +504,7 @@ class TestScriptsSync(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 result = scripts_sync.run(show_popup=True)
 
@@ -522,7 +522,7 @@ class TestScriptsSync(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 scripts_sync.run(show_popup=True)
 
@@ -540,7 +540,7 @@ class TestScriptsSync(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 scripts_sync.run(show_popup=True)
 
@@ -710,7 +710,7 @@ class TestScriptsSync(unittest.TestCase):
             with (
                 library_overrides(video_root, script_root),
                 patch("tasks.scripts_sync.shutil.copy2", side_effect=PermissionError("denied")),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 scripts_sync.run(show_popup=True)
 
@@ -993,7 +993,7 @@ class TestFollowRetiredVideos(unittest.TestCase):
 
             with (
                 library_overrides(video_root, script_root, NONAI_RETIRED_ROOT=archive_root),
-                patch("tasks.scripts_sync.show_error") as show_error,
+                patch("util.alert.show_error") as show_error,
             ):
                 result = scripts_sync.run(show_popup=True)
 

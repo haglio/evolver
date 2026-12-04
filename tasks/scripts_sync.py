@@ -16,7 +16,7 @@ from tasks.script_versions import (
     version_key,
 )
 from util import ffprobe, lanes, renamed_videos, trash_folders
-from util.alert import show_error
+from util.alert import report_check
 from util.library_moves import move_its_records
 from util.media_files import (
     library_files,
@@ -190,11 +190,10 @@ def _report(result: ScriptsSyncResult, trees: Trees, show_popup: bool):
                     "are until it can be.", result.not_checked, " and ".join(result.unreachable))
     if not result.ok:
         log.error("Scripts sync failed. See log entries above for unresolved funscript alignment issues.")
-        if show_popup:
-            log.info("Showing error popup for scripts-sync failure")
-            links = [("Open unmatched_scripts", trees.unmatched)] if result.unmatched_paths else []
-            show_error("Evolver - Funscript match error", _popup_message(result), links=links)
-            log.info("Error popup closed")
+    if show_popup:
+        links = [("Open unmatched_scripts", trees.unmatched)] if result.unmatched_paths else []
+        report_check("Evolver - Funscript match error", failing=not result.ok,
+                     message=lambda: _popup_message(result), links=links)
 
 
 def _align_scripts(trees: Trees, video_index: dict[str, list[Path]],
