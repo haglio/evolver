@@ -898,7 +898,7 @@ def test_the_phones_file_is_rewritten_once_after_every_stage_has_handed_its_vide
 
     def answering(args, **_options):
         asked.append(args[3])
-        return SimpleNamespace(stdout='{"done": 1, "no_row": 0}')
+        return SimpleNamespace(stdout='{"done": 1, "no_row": 0}', stderr="")
 
     gallery = GalleryRecords(tmp_path, runner=answering)
 

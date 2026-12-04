@@ -11,6 +11,7 @@ from pathlib import Path
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 import config
+from util.another_app import on_its_own_installs
 from util.origenerator_gallery import published
 from util.stage_result import StageResult
 
@@ -56,8 +57,11 @@ def _answer(name: str, checkout: Path | None, runner, *verb: str) -> dict | None
     interpreter, *arguments = command
     answered = runner([str(checkout / interpreter), *arguments, *verb], cwd=str(checkout),
                       capture_output=True, text=True, timeout=_GIVEN_SECONDS[name],
-                      **hidden_subprocess_kwargs())
-    return json.loads(answered.stdout.strip().splitlines()[-1])
+                      env=on_its_own_installs(), **hidden_subprocess_kwargs())
+    said, complained = answered.stdout.strip().splitlines(), answered.stderr.strip().splitlines()
+    if not said:
+        raise ValueError(complained[-1] if complained else "it answered nothing")
+    return json.loads(said[-1])
 
 
 def run_downtime(checkout: Path | None = None, *, runner=subprocess.run) -> DowntimeResult:

@@ -26,37 +26,38 @@ class TestIsTheBrokerUp:
         assert asked == ["Global\\OSR2Broker.Tray"], "the tray may have paused the broker on purpose"
 
 
+def _launched(tmp_path):
+    launcher = tmp_path / "launch_broker_tray.vbs"
+    launcher.write_text("' launcher", encoding="utf-8")
+    popen = MagicMock()
+    with patch("gui.peer_watch.crash_log.write_info"):
+        peer_watch.launch_broker_tray(launcher=launcher, popen=popen)
+    return popen
+
+
 class TestStartingTheBroker:
     def test_it_runs_the_launcher_through_the_script_host(self, tmp_path):
-        launcher = tmp_path / "launch_broker_tray.vbs"
-        launcher.write_text("' launcher", encoding="utf-8")
-        popen = MagicMock()
-
-        with patch("gui.peer_watch.crash_log.write_info"):
-            peer_watch.launch_broker_tray(launcher=launcher, popen=popen)
+        popen = _launched(tmp_path)
 
         argv = popen.call_args[0][0]
-        assert argv == ["wscript.exe", str(launcher)]
+        assert argv == ["wscript.exe", str(tmp_path / "launch_broker_tray.vbs")]
 
     def test_it_runs_the_launcher_from_the_brokers_own_directory(self, tmp_path):
-        launcher = tmp_path / "launch_broker_tray.vbs"
-        launcher.write_text("' launcher", encoding="utf-8")
-        popen = MagicMock()
-
-        with patch("gui.peer_watch.crash_log.write_info"):
-            peer_watch.launch_broker_tray(launcher=launcher, popen=popen)
+        popen = _launched(tmp_path)
 
         assert popen.call_args.kwargs["cwd"] == str(tmp_path)
 
     def test_it_never_flashes_a_console_over_whatever_is_on_screen(self, tmp_path):
-        launcher = tmp_path / "launch_broker_tray.vbs"
-        launcher.write_text("' launcher", encoding="utf-8")
-        popen = MagicMock()
-
-        with patch("gui.peer_watch.crash_log.write_info"):
-            peer_watch.launch_broker_tray(launcher=launcher, popen=popen)
+        popen = _launched(tmp_path)
 
         assert popen.call_args.kwargs["creationflags"] & subprocess.CREATE_NO_WINDOW
+
+    def test_the_broker_runs_on_its_own_installs_rather_than_evolvers_python_path(
+            self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PYTHONPATH", str(tmp_path / "an older app_support"))
+        popen = _launched(tmp_path)
+
+        assert "PYTHONPATH" not in popen.call_args.kwargs["env"]
 
     def test_a_checkout_with_no_broker_beside_it_starts_nothing(self, tmp_path):
         popen = MagicMock()
