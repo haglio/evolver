@@ -8,10 +8,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support.subprocess_utils import hidden_subprocess_kwargs
+from app_support.subprocess_utils import hidden_subprocess_kwargs, on_its_own_installs
 
 import config
-from util.another_app import on_its_own_installs
 from util.origenerator_gallery import published
 from util.stage_result import StageResult
 

@@ -5,14 +5,13 @@ import sys
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from app_support.subprocess_utils import hidden_subprocess_kwargs
+from app_support.subprocess_utils import hidden_subprocess_kwargs, on_its_own_installs
 from PySide6.QtCore import QObject, QTimer, Signal
 from shared_ui.preview import taskbar_identity, window_title
 
 import config
 from gui import peer_watch, single_instance
 from util import crash_log
-from util.another_app import on_its_own_installs
 from util.preview import shown_as
 
 HAND_BACK_AFTER_MINUTES = 60
