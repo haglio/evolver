@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from util import library_reorganization
+from util.library_reorganization import Left, Move
+
+
+def _file(path: Path, holds: bytes = b"made up") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(holds)
+    return path
+
+
+def _move(source: Path, home: Path) -> Move:
+    return Move(source, home, "videos", size=source.stat().st_size)
+
+
+def test_carrying_out_a_plan_puts_each_file_in_its_home(tmp_path):
+    video = _file(tmp_path / "as it was/video one.mp4")
+    home = tmp_path / "items/originals/video one.mp4"
+    plan = library_reorganization.planned([_move(video, home)])
+
+    library_reorganization.carry_out(plan)
+
+    assert home.read_bytes() == b"made up"
+    assert not video.exists()
+
+
+def test_two_files_that_want_one_home_both_stay_where_they_are(tmp_path):
+    first = _file(tmp_path / "as it was/one folder/video one.mp4", b"first")
+    second = _file(tmp_path / "as it was/another folder/video one.mp4", b"second")
+    alone = _file(tmp_path / "as it was/video two.mp4")
+    home = tmp_path / "items/originals/video one.mp4"
+
+    plan = library_reorganization.planned([_move(first, home), _move(second, home),
+                                 _move(alone, tmp_path / "items/originals/video two.mp4")])
+    library_reorganization.carry_out(plan)
+
+    assert [left.path for left in plan.left] == [first, second]
+    assert {left.why for left in plan.left} == {library_reorganization.TWO_WANT_ONE_HOME}
+    assert (first.read_bytes(), second.read_bytes()) == (b"first", b"second")
+    assert (home.exists(), alone.exists()) == (False, False)
+
+
+def test_a_move_stopped_partway_is_finished_by_carrying_the_same_plan_out_again(tmp_path):
+    videos = [_file(tmp_path / f"as it was/video {number}.mp4") for number in (1, 2, 3)]
+    plan = library_reorganization.planned(_move(video, tmp_path / "items" / video.name) for video in videos)
+    stopped_after_one = iter([None])
+
+    def renames_once_then_is_stopped(source: Path, home: Path) -> None:
+        next(stopped_after_one)
+        source.rename(home)
+
+    with pytest.raises(StopIteration):
+        library_reorganization.carry_out(plan, rename=renames_once_then_is_stopped)
+    library_reorganization.carry_out(plan)
+
+    assert sorted(home.name for home in (tmp_path / "items").iterdir()) == [video.name for video in videos]
+    assert not any(video.exists() for video in videos)
+
+
+def test_a_file_that_turned_up_in_a_home_since_the_plan_is_never_written_over(tmp_path):
+    video = _file(tmp_path / "as it was/video one.mp4", b"the one to move")
+    home = tmp_path / "items/video one.mp4"
+    plan = library_reorganization.planned([_move(video, home)])
+    _file(home, b"turned up since")
+
+    with pytest.raises(library_reorganization.HomeIsTaken):
+        library_reorganization.carry_out(plan)
+
+    assert video.read_bytes() == b"the one to move"
+    assert home.read_bytes() == b"turned up since"
+
+
+def test_the_proof_names_every_planned_file_that_is_not_in_its_home_whole(tmp_path):
+    arrived, cut_short, never_moved, vanished = (
+        _file(tmp_path / "as it was" / name, b"all of it") for name in ("one.mp4", "two.mp4", "three.mp4", "four.mp4"))
+    plan = library_reorganization.planned(_move(video, tmp_path / "items" / video.name) for video in (
+        arrived, cut_short, never_moved, vanished))
+    library_reorganization.carry_out(library_reorganization.planned(plan.moves[:2]))
+    (tmp_path / "items/two.mp4").write_bytes(b"half")
+    vanished.unlink()
+
+    assert library_reorganization.unproved(plan) == [
+        Left(tmp_path / "items/two.mp4", library_reorganization.NOT_THE_SIZE_IT_WAS),
+        Left(tmp_path / "items/three.mp4", library_reorganization.NOT_IN_ITS_HOME),
+        Left(tmp_path / "items/four.mp4", library_reorganization.NOT_IN_ITS_HOME),
+    ]
+
+
+def test_a_plan_kept_in_a_file_is_read_back_as_it_was(tmp_path):
+    kept, unreadable = (_file(tmp_path / "as it was" / name) for name in ("one.mp4", "two.mp4"))
+    plan = library_reorganization.planned([_move(kept, tmp_path / "items/one.mp4")],
+                                [Left(unreadable, "made-up reason")])
+
+    library_reorganization.keep(plan, tmp_path / "outside the library/plan.json")
+
+    assert library_reorganization.kept(tmp_path / "outside the library/plan.json") == plan
+
+
+def test_a_plan_is_told_in_counts_of_each_kind_moved_and_each_reason_left(tmp_path):
+    files = [_file(tmp_path / "as it was" / name) for name in ("one.mp4", "two.mp4", "one.json", "odd.txt")]
+    plan = library_reorganization.planned(
+        [Move(files[0], tmp_path / "items/one.mp4", "videos", 7), Move(files[1], tmp_path / "items/two.mp4", "videos", 7),
+         Move(files[2], tmp_path / "metadata/one.json", "records", 7)],
+        [Left(files[3], "made-up reason")])
+
+    assert plan.counts() == {"to move": {"videos": 2, "records": 1}, "left where it is": {"made-up reason": 1}}
+
+
+def test_moving_keeps_its_plan_outside_then_moves_and_proves_every_file(tmp_path):
+    videos = [_file(tmp_path / "library/as it was" / name) for name in ("one.mp4", "two.mp4")]
+    plan_file = tmp_path / "outside the library/plan.json"
+
+    unproved = library_reorganization.moved_and_proved(
+        plan_file, lambda: library_reorganization.planned(_move(video, tmp_path / "library/items" / video.name) for video in videos))
+
+    assert unproved == []
+    assert sorted(file.name for file in (tmp_path / "library").rglob("*.mp4")) == ["one.mp4", "two.mp4"]
+    assert not any(video.exists() for video in videos)
+    assert len(library_reorganization.kept(plan_file).moves) == 2
+
+
+def test_nothing_moves_and_no_plan_is_kept_while_the_plan_leaves_any_file_where_it_is(tmp_path):
+    video, odd = _file(tmp_path / "library/as it was/one.mp4"), _file(tmp_path / "library/as it was/odd.txt")
+    plan_file = tmp_path / "outside the library/plan.json"
+
+    with pytest.raises(library_reorganization.SomethingIsLeft, match="made-up reason"):
+        library_reorganization.moved_and_proved(plan_file, lambda: library_reorganization.planned(
+            [_move(video, tmp_path / "library/items/one.mp4")], [Left(odd, "made-up reason")]))
+
+    assert (video.exists(), plan_file.exists()) == (True, False)
+
+
+def test_a_second_run_carries_out_the_plan_the_first_kept_and_never_plans_a_half_moved_library(tmp_path):
+    videos = [_file(tmp_path / "library/as it was" / name) for name in ("one.mp4", "two.mp4")]
+    plan_file = tmp_path / "outside the library/plan.json"
+    plan = library_reorganization.planned(_move(video, tmp_path / "library/items" / video.name) for video in videos)
+    library_reorganization.keep(plan, plan_file)
+    library_reorganization.carry_out(library_reorganization.planned(plan.moves[:1]))
+
+    def planning_again():
+        raise AssertionError("planned a library that was already half moved")
+
+    assert library_reorganization.moved_and_proved(plan_file, planning_again) == []
+    assert sorted(file.name for file in (tmp_path / "library/items").iterdir()) == ["one.mp4", "two.mp4"]
