@@ -105,6 +105,29 @@ class TestUpscaleHelpers(unittest.TestCase):
             assert (out_dir / "landscape" / source).is_dir()
             assert (out_dir / "landscape" / source / "clip_topaz.mp4").exists()
 
+    def test_a_finished_encode_gets_its_index_in_front_before_it_takes_its_place(self):
+        with workspace_temp_dir() as root:
+            sorted_dir, out_dir = library_dirs(root)
+            in_file = sorted_dir / "provider" / "landscape" / "video one.mp4"
+            in_file.parent.mkdir(parents=True)
+            in_file.write_bytes(b"video")
+            rewritten = []
+
+            def put_in_front(video):
+                rewritten.append(video)
+                video.write_bytes(b"index in front")
+
+            with override_config(SORTED_DIR=sorted_dir, **kino_folders(out_dir)), \
+                    patch("tasks.upscale._run_ffmpeg", side_effect=fake_run_ffmpeg), \
+                    patch("tasks.upscale.mp4_index.put_the_index_in_front", side_effect=put_in_front), \
+                    patch("tasks.upscale.system_resources.free_bytes", return_value=10**15):
+                _upscaled(max_items=5)
+
+            enhanced = out_dir / "landscape" / "provider" / "video one_topaz.mp4"
+            assert enhanced.read_bytes() == b"index in front"
+            assert [video.parent for video in rewritten] == [enhanced.parent]
+            assert rewritten[0] != enhanced
+
     def test_run_upscales_the_sorted_tree_it_is_given_into_the_kino_folder(self):
         with workspace_temp_dir() as root:
             given_sorted, _ = library_dirs(root / "given")

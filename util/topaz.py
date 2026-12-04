@@ -183,7 +183,7 @@ def command(in_file: Path, out_file: Path, settings: Settings) -> list[str]:
                          "turn it to the video with framed()")
     audio_args = ["-c:a", "aac", "-b:a", "192k"] if settings.keep_audio else ["-an"]
     return [
-        _ffmpeg(),
+        ffmpeg(),
         "-hide_banner", "-nostdin", "-y",
         "-strict", "2",
         "-hwaccel", "cuda",
@@ -231,12 +231,12 @@ def sign_in_expired() -> bool:
 # At the verbose log level Topaz's ffmpeg crashes a few seconds into a real encode, so the sign-in check is a clip of its own.
 def _sign_in_check_command() -> list[str]:
     return [
-        _ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "verbose",
+        ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "verbose",
         "-f", "lavfi", "-i", "color=c=gray:s=576x384:r=30:d=0.2",
         "-vf", "tvai_up=model=iris-2:scale=2:device=0:vram=0.5:instances=0",
         "-f", "null", "-",
     ]
 
 
-def _ffmpeg() -> str:
+def ffmpeg() -> str:
     return str(config.FFMPEG)
