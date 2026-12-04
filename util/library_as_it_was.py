@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import chain
 from pathlib import Path
 
-from app_support import funscript, library_layout, video_kind
+from app_support import funscript, library_layout, video_kind, vr_projection
 from app_support.json_store import read_json_or_empty
 from app_support.library_layout import Place
+from app_support.pcloud.places import library_in_pcloud
 
-from util import script_library
+from util import lanes, script_library
 from util import video_kind as recorded
 from util.library_reorganization import Left, Mark, Move, Plan, planned
 from util.media_files import is_finalized_video_file
@@ -29,10 +30,20 @@ class AsItWas:
     ai_originals: Path
     ai_enhanced: Path
     made_by_origenerator: str
+    vr_videos: Path | None = None
+    pcloud_drives: Sequence[Path] = ()
 
     @property
     def filing(self) -> library_layout.Filing:
         return library_layout.Filing(self.library, reorganized=False)
+
+
+def library_as_shown_on_the_drive_of(folder: Path | None, library: Path, *,
+                                     pcloud_drives: Sequence[Path]) -> Path | None:
+    for drive in pcloud_drives:
+        if folder is not None and folder.is_relative_to(drive):
+            return drive.joinpath(*library_in_pcloud(library, pcloud_drives=pcloud_drives).strip("/").split("/"))
+    return None
 
 
 ORIGENERATOR_NAMES_NO_HOME = "Origenerator names no home for it"
@@ -65,7 +76,8 @@ class RecordsNameNoKindOrNoShape(Exception):
 def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHERE) -> Plan:
     sizes = _sizes_of_every_file_under(was.filing.records.parent)
     wanted, left = {}, []
-    for found in chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere)):
+    for found in chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere),
+                       _vr_videos_placed(was, sizes)):
         if isinstance(found, Left):
             left.append(found)
         else:
@@ -149,8 +161,29 @@ def _place_of_a_non_ai_video(video: Path, was: AsItWas, record: dict) -> Place |
                  category, video.relative_to(was.non_ai_videos).parts[0])
 
 
+def _vr_videos_placed(was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | Left]:
+    library_where_vr_is_kept = library_as_shown_on_the_drive_of(
+        was.vr_videos, was.library, pcloud_drives=was.pcloud_drives) or was.library
+    for vr in lanes.vr_videos_kept_in(was.vr_videos, was.filing.items):
+        category = _CATEGORY_OF_A_KIND.get(recorded.kind_of(read_json_or_empty(was.filing.record_of(vr.in_library))))
+        source, *_folders_inside_it, name = vr.video.relative_to(was.vr_videos).parts
+        if category is None:
+            yield Left(vr.video, _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE)
+            continue
+        home = Place(library_layout.ORIGINALS, library_layout.VIDEOS, library_layout.VR,
+                     vr_projection.of_a_vr_video(name), library_layout.NON_AI, category,
+                     source).folder_in(was.library, library_layout.ITEMS) / name
+        yield Move(vr.video, library_where_vr_is_kept / home.relative_to(was.library),
+                   _kind_filed_at(home, was.library), vr.video.stat().st_size)
+        yield from _what_is_kept_for(vr.in_library, home, was, sizes)
+
+
 def _with_what_is_kept_for_it(video: Path, home: Path, was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move]:
     yield Move(video, home, _kind_filed_at(home, was.library), sizes[video])
+    yield from _what_is_kept_for(video, home, was, sizes)
+
+
+def _what_is_kept_for(video: Path, home: Path, was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move]:
     record_home, funscript_home, _sound_home = library_layout.kept_for(home)
     for kept, its_home in ((was.filing.record_of(video), record_home),
                            (was.filing.script_of(video), funscript_home)):

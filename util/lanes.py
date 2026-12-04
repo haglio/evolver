@@ -320,7 +320,11 @@ def vr_videos() -> Iterator[VrVideo]:
     items = _reorganized_items()
     if items is not None:
         return (VrVideo(video, video) for video, _filed in _kept_to_play(items, flat=False))
-    return vr_videos_kept_in(config.VR_VIDEO_DIR, config.VIDEO_LIBRARY_DIR)
+    return vr_videos_kept_in(where_vr_videos_are_kept(), config.VIDEO_LIBRARY_DIR)
+
+
+def where_vr_videos_are_kept() -> Path | None:
+    return config.VR_VIDEO_DIR
 
 
 def vr_videos_kept_in(kept_in: Path | None, library: Path) -> Iterator[VrVideo]:
