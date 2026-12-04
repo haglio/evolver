@@ -22,8 +22,10 @@ _DEPENDENCIES_THAT_NEED_WIN32_TO_IMPORT = ("app_support.processes",)
 # taken while the surface exists and served from app_support's cache afterwards.
 _CHECKOUT_READ_WHILE_IMPORTING = REPO_DIR / "util" / "provenance.py"
 
+_DECIDES_AS_IT_IMPORTS_WHETHER_WINDOWS_IS_THERE = ("app_support.win32_loader",)
+
 _STRIP_WIN32_FROM_CTYPES = f"""
-import ctypes, ctypes.wintypes
+import ctypes, ctypes.wintypes, sys
 for _name in {_DEPENDENCIES_THAT_NEED_WIN32_TO_IMPORT!r}:
     try:
         __import__(_name)
@@ -34,6 +36,8 @@ app_support.provenance.stamp("evolver", anchor={str(_CHECKOUT_READ_WHILE_IMPORTI
 for _name in {_WIN32_CTYPES_NAMES!r}:
     if hasattr(ctypes, _name):
         delattr(ctypes, _name)
+for _name in {_DECIDES_AS_IT_IMPORTS_WHETHER_WINDOWS_IS_THERE!r}:
+    sys.modules.pop(_name, None)
 """
 
 
