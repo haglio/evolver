@@ -2,28 +2,32 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
 from app_support import vr_projection
 
 import config
+from tasks import pcloud_stuck
 from util import lanes, library_as_it_was, library_reorganization
 
 CARRY_OUT = "--carry-out"
 PROVE = "--prove"
+NO_BATCH_SIZE = f"say how many files to move between waits for pCloud: {CARRY_OUT} <files> [<batches to stop after>]"
+IN_NEITHER_PLACE = "neither where it was nor in its home"
 FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME = 5
 
 
-def main(argv: list[str] | None = None, *, out=None) -> int:
+def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monotonic) -> int:
     asked = sys.argv[1:] if argv is None else argv
     was = _the_library_as_it_was()
-    if asked == [CARRY_OUT]:
-        failed, told = _carried_out(was)
+    if asked[:1] == [CARRY_OUT]:
+        failed, told = _carried_out_in_batches(was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
     elif asked == [PROVE]:
         failed, told = _what_is_not_proved(library_reorganization.unproved(library_reorganization.kept(_plan_file())))
     else:
-        plan = library_as_it_was.plan_of(was)
+        plan = _plan_of(was)
         failed, told = False, {**plan.counts(), "wanting one home": library_reorganization.wanting_one_home(
             plan, was.library, folders_deep=FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME)}
     print(json.dumps(told), file=out or sys.stdout)
@@ -40,9 +44,47 @@ def _plan_file() -> Path:
     return config.LOCAL_STATE_DIR / "library_move_plan.json"
 
 
-def _carried_out(was: library_as_it_was.AsItWas) -> tuple[bool, dict]:
+def _plan_of(was: library_as_it_was.AsItWas) -> library_reorganization.Plan:
+    return library_reorganization.with_spare_copies_to_delete(library_as_it_was.plan_of(was))
+
+
+class _Stopped(Exception):
+    pass
+
+
+class _BatchByBatch:
+    def __init__(self, pcloud, now, *, stop_after: int | None):
+        self._pcloud, self._now, self._stop_after = pcloud, now, stop_after
+        self._began = now()
+        self.seconds_each_took: list[float] = []
+
+    def after_a_batch(self, plan: library_reorganization.Plan) -> None:
+        self._pcloud.wait_until_caught_up()
+        self.seconds_each_took.append(round(self._now() - self._began, 1))
+        self._began = self._now()
+        if missing := library_reorganization.in_neither_place(plan):
+            raise _Stopped({IN_NEITHER_PLACE: len(missing)})
+        if len(self.seconds_each_took) == self._stop_after:
+            raise _Stopped(f"{self._stop_after} batches")
+
+
+def _carried_out_in_batches(was: library_as_it_was.AsItWas, sizes: list[str], pcloud, now) -> tuple[bool, dict]:
+    if len(sizes) not in (1, 2) or not all(number.isdigit() and int(number) for number in sizes):
+        return True, {"refused": NO_BATCH_SIZE}
+    files, *stop_after = map(int, sizes)
+    batch_by_batch = _BatchByBatch(pcloud, now, stop_after=next(iter(stop_after), None))
     try:
-        unproved = library_reorganization.moved_and_proved(_plan_file(), lambda: library_as_it_was.plan_of(was))
+        failed, told = _carried_out(was, library_reorganization.Batches(of=files, then=batch_by_batch.after_a_batch))
+    except _Stopped as stopped:
+        failed, told = True, {"stopped after": stopped.args[0]}
+    return failed, {**told, "seconds each batch took": batch_by_batch.seconds_each_took}
+
+
+def _carried_out(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches) -> tuple[bool, dict]:
+    try:
+        unproved = library_reorganization.moved_and_proved(
+            _plan_file(), lambda: _plan_of(was), batches=batches,
+            way_out=_plan_file().with_name("library_move_way_out"))
     except library_reorganization.SomethingIsLeft as left:
         return True, {"left where it is": left.counts}
     library_reorganization.make_every_folder(library_reorganization.kept(_plan_file()), was.library,

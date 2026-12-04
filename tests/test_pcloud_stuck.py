@@ -308,3 +308,32 @@ def test_pcloud_that_windows_will_not_end_is_not_waited_for_or_started_again(mon
     with pytest.raises(RuntimeError), pcloud_stuck.Pcloud().stopped():
         pass
     assert (windows.waited_for, windows.started) == ([], [])
+
+
+
+def test_waiting_for_pcloud_to_catch_up_gives_it_time_to_see_a_change_then_waits_while_it_works_on_one(
+        pcloud, monkeypatch):
+    monkeypatch.setattr(pcloud_stuck.Place, "on_this_computer",
+                        lambda: pcloud_stuck.Place(pcloud.db_path, pcloud.drive))
+    working_on = pcloud.task(pcloud_stuck.FILE_RENAME, state=WAITING)
+    pcloud.task(pcloud_stuck.FILE_DELETION, state=STUCK)
+    list_at_each_sleep = []
+
+    def pcloud_finishes_during_the_second_sleep(_seconds: float) -> None:
+        list_at_each_sleep.append(len(pcloud.tasks()))
+        if len(list_at_each_sleep) == 2:
+            pcloud.db.execute("delete from task where id = ?", (working_on,))
+            pcloud.db.commit()
+
+    pcloud_stuck.Pcloud().wait_until_caught_up(sleep=pcloud_finishes_during_the_second_sleep)
+
+    assert list_at_each_sleep == [2, 2]
+
+
+def test_on_a_computer_without_pcloud_there_is_nothing_to_wait_for(monkeypatch):
+    monkeypatch.setattr(pcloud_stuck.Place, "on_this_computer", lambda: None)
+    slept = []
+
+    pcloud_stuck.Pcloud().wait_until_caught_up(sleep=slept.append)
+
+    assert slept == []

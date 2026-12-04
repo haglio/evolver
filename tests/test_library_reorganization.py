@@ -135,6 +135,18 @@ def test_nothing_moves_and_no_plan_is_kept_while_the_plan_leaves_any_file_where_
     assert (video.exists(), plan_file.exists()) == (True, False)
 
 
+def test_carried_out_in_batches_it_stops_for_the_wait_after_each_batch_it_moved_and_after_the_last(tmp_path):
+    videos = [_file(tmp_path / f"as it was/video {number}.mp4") for number in range(6)]
+    plan = library_reorganization.planned(_move(video, tmp_path / "items" / video.name) for video in videos)
+    library_reorganization.carry_out(library_reorganization.planned(plan.moves[:1]))
+    home_at_each_wait = []
+
+    library_reorganization.carry_out(plan, batches=library_reorganization.Batches(
+        of=2, then=lambda _plan: home_at_each_wait.append(len(list((tmp_path / "items").iterdir())))))
+
+    assert home_at_each_wait == [3, 5, 6]
+
+
 def test_a_second_run_carries_out_the_plan_the_first_kept_and_never_plans_a_half_moved_library(tmp_path):
     videos = [_file(tmp_path / "library/as it was" / name) for name in ("one.mp4", "two.mp4")]
     plan_file = tmp_path / "outside the library/plan.json"
@@ -175,3 +187,53 @@ def test_what_wants_one_home_is_counted_by_kind_by_the_folders_it_came_from_and_
     assert library_reorganization.wanting_one_home(plan, library, folders_deep=2) == {
         "records": {"homes": 1, "holding the same": 1, "from": {"a/b + d/e": 1}},
         "scripts": {"homes": 1, "holding the same": 0, "from": {"a/b + d/e": 1}}}
+
+
+def test_a_file_that_is_neither_where_it_was_nor_in_its_home_is_found(tmp_path):
+    here, moved, gone = (_file(tmp_path / "as it was" / name) for name in ("here.mp4", "moved.mp4", "gone.mp4"))
+    plan = library_reorganization.planned(_move(video, tmp_path / "items" / video.name) for video in (here, moved, gone))
+    library_reorganization.carry_out(library_reorganization.planned(plan.moves[1:2]))
+    gone.unlink()
+
+    assert [move.source for move in library_reorganization.in_neither_place(plan)] == [gone]
+
+
+def _two_funscripts_wanting_one_home(tmp_path, holds: tuple[bytes, bytes]):
+    kept, spare = (_file(tmp_path / "library" / folder / "one.funscript", held) for folder, held in zip("ab", holds, strict=True))
+    home = tmp_path / "library/home/one.funscript"
+    return kept, spare, home, library_reorganization.planned(
+        [Move(kept, home, "funscripts", len(holds[0])), Move(spare, home, "funscripts", len(holds[1]))])
+
+
+def test_of_files_wanting_one_home_and_holding_the_same_one_goes_home_and_the_spare_is_deleted(tmp_path):
+    _kept, _spare, home, wanting = _two_funscripts_wanting_one_home(tmp_path, (b"same", b"same"))
+    plan_file = tmp_path / "outside the library/plan.json"
+    waits = []
+
+    unproved = library_reorganization.moved_and_proved(
+        plan_file, lambda: library_reorganization.with_spare_copies_to_delete(wanting),
+        batches=library_reorganization.Batches(of=1, then=waits.append), way_out=tmp_path / "outside the library/out")
+
+    assert library_reorganization.kept(plan_file).counts() == {
+        "to move": {"funscripts": 1}, "spare copies to delete": {"funscripts": 1}, "left where it is": {}}
+    assert (unproved, len(waits)) == ([], 2)
+    assert list(tmp_path.rglob("*.funscript")) == [home]
+
+
+def test_files_wanting_one_home_that_differ_are_still_left_where_they_are(tmp_path):
+    _kept, _spare, _home, wanting = _two_funscripts_wanting_one_home(tmp_path, (b"one", b"another"))
+
+    assert library_reorganization.with_spare_copies_to_delete(wanting) == wanting
+
+
+def test_a_spare_copy_that_no_longer_holds_the_same_when_its_turn_comes_stops_the_move_and_is_kept(tmp_path):
+    _kept, spare, _home, wanting = _two_funscripts_wanting_one_home(tmp_path, (b"same", b"same"))
+    plan = library_reorganization.with_spare_copies_to_delete(wanting)
+    spare.write_bytes(b"changed since")
+
+    with pytest.raises(library_reorganization.ASpareCopyDiffers):
+        library_reorganization.carry_out(plan, way_out=tmp_path / "outside the library/out")
+
+    assert spare.read_bytes() == b"changed since"
+    assert [left.why for left in library_reorganization.unproved(plan)] == [
+        library_reorganization.A_SPARE_COPY_IS_STILL_THERE]
