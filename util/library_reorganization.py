@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support import library_layout
 from app_support.file_channel import write_whole
 
 TWO_WANT_ONE_HOME = "another file wants the same home"
@@ -103,3 +104,13 @@ def _keep_if_it_leaves_nothing(plan: Plan, plan_file: Path) -> None:
     if plan.left:
         raise SomethingIsLeft(plan.counts()["left where it is"])
     keep(plan, plan_file)
+
+
+def make_every_folder(plan: Plan, library: Path, *, projections: Iterable[str], flicks: str) -> None:
+    filed_into = defaultdict(set)
+    for move in plan.moves:
+        filed = library_layout.place_filed_at(move.home)
+        if filed is not None:
+            filed_into[filed.category].add(filed.subcategory)
+    for folder in library_layout.every_folder(subcategories=filed_into, projections=projections, flicks=flicks):
+        (library / folder).mkdir(parents=True, exist_ok=True)
