@@ -147,3 +147,18 @@ def test_a_second_run_carries_out_the_plan_the_first_kept_and_never_plans_a_half
 
     assert library_reorganization.moved_and_proved(plan_file, planning_again) == []
     assert sorted(file.name for file in (tmp_path / "library/items").iterdir()) == ["one.mp4", "two.mp4"]
+
+
+def test_every_folder_of_the_layout_is_made_for_each_subcategory_the_plan_files_into_even_when_empty(tmp_path):
+    video = _file(tmp_path / "as it was/one.mp4")
+    filed = "videos/2D/landscape/non_AI/full/a source"
+    plan = library_reorganization.planned([_move(video, tmp_path / "items/originals" / filed / "one.mp4")])
+
+    library_reorganization.make_every_folder(plan, tmp_path, projections=("a projection",), flicks="a made-up word")
+
+    assert (tmp_path / "items/enhanced/videos/2D/portrait/non_AI/full/a source").is_dir()
+    assert (tmp_path / "metadata/trash/videos/VR/a projection/non_AI/full/a source").is_dir()
+    assert (tmp_path / "funscripts/non_trash" / filed).is_dir()
+    assert not (tmp_path / "items/enhanced/videos/VR").exists()
+    assert {len(folder.relative_to(tmp_path).parts) for folder in tmp_path.rglob("*")
+            if folder.is_dir() and not any(folder.iterdir()) and folder.name != "as it was"} == {8}

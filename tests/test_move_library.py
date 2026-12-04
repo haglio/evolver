@@ -62,3 +62,12 @@ def test_asked_to_carry_out_while_anything_would_be_left_it_moves_nothing_and_sa
 
     assert (code, said) == (1, {"left where it is": {"nothing plans a home for it": 1}})
     assert video.exists()
+
+
+def test_carrying_out_makes_every_folder_of_the_layout_for_what_it_filed_even_the_empty_ones(library, tmp_path):
+    _a_full_video(library)
+
+    _said(move_library.CARRY_OUT)
+
+    assert (tmp_path / "library/items/enhanced/videos/2D/portrait/non_AI/full/a source").is_dir()
+    assert (tmp_path / "library/funscripts/trash/videos/VR").is_dir()
