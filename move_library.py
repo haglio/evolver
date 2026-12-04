@@ -12,6 +12,7 @@ from util import lanes, library_as_it_was, library_reorganization
 
 CARRY_OUT = "--carry-out"
 PROVE = "--prove"
+FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME = 5
 
 
 def main(argv: list[str] | None = None, *, out=None) -> int:
@@ -22,7 +23,9 @@ def main(argv: list[str] | None = None, *, out=None) -> int:
     elif asked == [PROVE]:
         failed, told = _what_is_not_proved(library_reorganization.unproved(library_reorganization.kept(_plan_file())))
     else:
-        failed, told = False, library_as_it_was.plan_of(was).counts()
+        plan = library_as_it_was.plan_of(was)
+        failed, told = False, {**plan.counts(), "wanting one home": library_reorganization.wanting_one_home(
+            plan, was.library, folders_deep=FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME)}
     print(json.dumps(told), file=out or sys.stdout)
     return 1 if failed else 0
 

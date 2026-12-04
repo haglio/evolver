@@ -39,7 +39,8 @@ def test_asked_for_nothing_it_tells_the_plan_in_counts_and_touches_no_file(libra
     code, said = _said()
 
     assert (code, said) == (0, {"to move": {"originals non_AI videos": 1, "records": 1},
-                                "left where it is": {"nothing plans a home for it": 1}})
+                                "left where it is": {"nothing plans a home for it": 1},
+                                "wanting one home": {}})
     assert sorted(tmp_path.rglob("*")) == there_before
     assert (video.exists(), stray.exists()) == (True, True)
 

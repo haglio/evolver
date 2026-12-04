@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import filecmp
 import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
@@ -42,6 +43,7 @@ class Left:
 class Plan:
     moves: tuple[Move, ...]
     left: tuple[Left, ...]
+    wanting_one_home: tuple[Move, ...] = ()
 
     def counts(self) -> dict[str, dict[str, int]]:
         return {"to move": dict(Counter(move.kind for move in self.moves)),
@@ -51,8 +53,26 @@ class Plan:
 def planned(wanted: Iterable[Move], left: Iterable[Left] = ()) -> Plan:
     wanted = tuple(wanted)
     wanting = Counter(move.home for move in wanted)
+    contested = tuple(move for move in wanted if wanting[move.home] > 1)
     return Plan(moves=tuple(move for move in wanted if wanting[move.home] == 1),
-                left=(*left, *(Left(move.source, TWO_WANT_ONE_HOME) for move in wanted if wanting[move.home] > 1)))
+                left=(*left, *(Left(move.source, TWO_WANT_ONE_HOME) for move in contested)),
+                wanting_one_home=contested)
+
+
+def wanting_one_home(plan: Plan, library: Path, *, folders_deep: int) -> dict[str, dict]:
+    wanted_by = defaultdict(list)
+    for move in plan.wanting_one_home:
+        wanted_by[move.home].append(move)
+    told: dict[str, dict] = {}
+    for contenders in wanted_by.values():
+        first, *others = contenders
+        of_its_kind = told.setdefault(first.kind, {"homes": 0, "holding the same": 0, "from": Counter()})
+        of_its_kind["homes"] += 1
+        of_its_kind["holding the same"] += all(
+            filecmp.cmp(first.source, other.source, shallow=False) for other in others)
+        of_its_kind["from"][" + ".join(sorted(
+            "/".join(move.source.relative_to(library).parts[:folders_deep]) for move in contenders))] += 1
+    return {kind: {**counted, "from": dict(counted["from"])} for kind, counted in told.items()}
 
 
 def keep(plan: Plan, file: Path) -> None:
