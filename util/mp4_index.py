@@ -52,7 +52,7 @@ def _rewrite_command(video: Path, copy: Path) -> list[str]:
         topaz.ffmpeg(), "-v", "error", "-nostdin", "-y", "-i", str(video),
         "-map", "0", *_LEAVE_OUT_DATA_STREAMS_LIKE_TIMECODES_THE_MP4_MUXER_REFUSES,
         "-c", "copy", "-map_metadata", "0",
-        "-movflags", "+faststart+use_metadata_tags+write_colr", "-tag:v", "hvc1", "-f", "mp4",
+        "-movflags", f"+faststart+{topaz.MOVFLAGS_THAT_KEEP_TAGS_AND_COLOR}", *topaz.TAGGED_FOR_APPLE_PLAYERS, "-f", "mp4",
         str(copy),
     ]
 

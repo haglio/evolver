@@ -176,6 +176,10 @@ def environment() -> dict:
     }
 
 
+TAGGED_FOR_APPLE_PLAYERS = ("-tag:v", "hvc1")
+MOVFLAGS_THAT_KEEP_TAGS_AND_COLOR = "use_metadata_tags+write_colr"
+
+
 def command(in_file: Path, out_file: Path, settings: Settings) -> list[str]:
     left = [name for _, name, _, _ in string.Formatter().parse(settings.filter_complex) if name]
     if left:
@@ -194,7 +198,7 @@ def command(in_file: Path, out_file: Path, settings: Settings) -> list[str]:
         "-profile:v", "main",
         "-pix_fmt", "yuv420p",
         "-b_ref_mode", "disabled",
-        "-tag:v", "hvc1",
+        *TAGGED_FOR_APPLE_PLAYERS,
         "-g", "30",
         "-preset", "p7",
         "-tune", "hq",
@@ -208,7 +212,7 @@ def command(in_file: Path, out_file: Path, settings: Settings) -> list[str]:
         "-map_metadata", "0",
         "-map_metadata:s:v", "0:s:v",
         "-fps_mode:v", "cfr",
-        "-movflags", "frag_keyframe+empty_moov+delay_moov+use_metadata_tags+write_colr",
+        "-movflags", f"frag_keyframe+empty_moov+delay_moov+{MOVFLAGS_THAT_KEEP_TAGS_AND_COLOR}",
         "-bf", "0",
         "-metadata", f"videoai={settings.videoai_tag}",
         "-f", "mp4",
