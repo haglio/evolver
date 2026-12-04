@@ -48,13 +48,15 @@ def test_two_files_that_want_one_home_both_stay_where_they_are(tmp_path):
 def test_a_move_stopped_partway_is_finished_by_carrying_the_same_plan_out_again(tmp_path):
     videos = [_file(tmp_path / f"as it was/video {number}.mp4") for number in (1, 2, 3)]
     plan = library_reorganization.planned(_move(video, tmp_path / "items" / video.name) for video in videos)
-    stopped_after_one = iter([None])
+    renamed = []
 
     def renames_once_then_is_stopped(source: Path, home: Path) -> None:
-        next(stopped_after_one)
+        if renamed:
+            raise KeyboardInterrupt
+        renamed.append(source)
         source.rename(home)
 
-    with pytest.raises(StopIteration):
+    with pytest.raises(KeyboardInterrupt):
         library_reorganization.carry_out(plan, rename=renames_once_then_is_stopped)
     library_reorganization.carry_out(plan)
 
@@ -108,7 +110,8 @@ def test_a_plan_is_told_in_counts_of_each_kind_moved_and_each_reason_left(tmp_pa
          Move(files[2], tmp_path / "metadata/one.json", "records", 7)],
         [Left(files[3], "made-up reason")])
 
-    assert plan.counts() == {"to move": {"videos": 2, "records": 1}, "left where it is": {"made-up reason": 1}}
+    assert plan.counts() == {"to move": {"videos": 2, "records": 1}, "spare copies to delete": {},
+                             "left where it is": {"made-up reason": 1}}
 
 
 def test_moving_keeps_its_plan_outside_then_moves_and_proves_every_file(tmp_path):
