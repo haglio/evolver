@@ -61,6 +61,7 @@ def test_asked_for_nothing_it_tells_the_plan_in_counts_and_touches_no_file(libra
     code, said = _said()
 
     assert (code, said) == (0, {"to move": {"originals non_AI videos": 1, "records": 1},
+                                "cuts tied to the video they were cut from": {},
                                 "spare copies to delete": {}, "marks to write into records": {},
                                 "left where it is": {"nothing plans a home for it": 1},
                                 "wanting one home": {}})
@@ -236,3 +237,18 @@ def test_carried_out_a_vr_video_kept_outside_the_library_is_filed_among_the_vr_v
     assert (code, said["not proved"], video.exists()) == (0, {}, False)
     assert (tmp_path / "library/items" / filed / "video one.mp4").is_file()
     assert (tmp_path / "library/metadata" / filed / "video one.json").is_file()
+
+
+def test_genaus_cuts_are_planned_from_its_folder_with_their_sounds_and_told_by_how_each_was_tied_to_its_video(
+        library, tmp_path):
+    cut = make_video(library.genau_flicks / "2D/non_AI/cut one.mp4")
+    write_sidecar(library.metadata / "genau/flicks/2D/non_AI/cut one.json", {"video": {"orientation": "portrait"}})
+    make_video(library.genau_audio / "cut one.mp3")
+
+    with LaneLibrary(tmp_path / "library").config(GENAUMACHER_SESSIONS_DIR=tmp_path / "cutter/sessions",
+                                                  GENAU_FLICK_WORDS=("flick", "flicks")):
+        code, said = _said()
+
+    assert (code, said["to move"], said["cuts tied to the video they were cut from"]) == (
+        0, {"originals non_AI flicks": 1, "records": 1, "sounds": 1}, {"not at all": 1})
+    assert cut.exists()

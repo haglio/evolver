@@ -2,11 +2,19 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import chain
 from pathlib import Path
 
-from app_support import funscript, library_layout, video_kind, vr_projection
+from app_support import (
+    cut_sessions,
+    flick_folder,
+    funscript,
+    library_layout,
+    video_ids,
+    video_kind,
+    vr_projection,
+)
 from app_support.json_store import read_json_or_empty
 from app_support.library_layout import Place
 from app_support.pcloud.places import library_in_pcloud
@@ -24,6 +32,14 @@ _CATEGORY_OF_A_KIND = {video_kind.FULL_LENGTH: library_layout.FULL, video_kind.E
 
 
 @dataclass(frozen=True)
+class GenauAsItWas:
+    flicks: Path | None
+    sounds: Path
+    sessions: Path
+    kept_among: str
+
+
+@dataclass(frozen=True)
 class AsItWas:
     library: Path
     non_ai_videos: Path
@@ -33,6 +49,7 @@ class AsItWas:
     made_for_genau: str | None = None
     vr_videos: Path | None = None
     pcloud_drives: Sequence[Path] = ()
+    genau: GenauAsItWas | None = None
 
     @property
     def filing(self) -> library_layout.Filing:
@@ -79,14 +96,22 @@ def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHER
     wanted, left = {}, []
     for found in chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere),
                        _vr_videos_placed(was, sizes)):
-        if isinstance(found, Left):
-            left.append(found)
-        else:
-            wanted[found] = None
+        _sorted_into(found, wanted, left)
+    ties = []
+    for found in _cuts_placed(was, sizes, elsewhere, _VideosCutFrom.among(wanted), ties):
+        _sorted_into(found, wanted, left)
     if unfiled := sum(stays.why == _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE for stays in left):
         raise RecordsNameNoKindOrNoShape(f"the records of {unfiled} non-AI videos name no kind or no shape")
     spoken_for = {move.source for move in wanted} | {stays.path for stays in left}
-    return planned(wanted, [*left, *(Left(file, NOTHING_PLANS_IT) for file in sizes if file not in spoken_for)])
+    return replace(planned(wanted, [*left, *(Left(file, NOTHING_PLANS_IT) for file in sizes if file not in spoken_for)]),
+                   ties=tuple(ties))
+
+
+def _sorted_into(found: Move | Left, wanted: dict[Move, None], left: list[Left]) -> None:
+    if isinstance(found, Left):
+        left.append(found)
+    else:
+        wanted[found] = None
 
 
 def _sizes_of_every_file_under(folder: Path) -> dict[Path, int]:
@@ -113,7 +138,8 @@ def _size_if_there(file: Path) -> int | None:
         return None
 
 
-_KIND_KEPT_IN_A_TREE = {library_layout.METADATA: "records", library_layout.FUNSCRIPTS: "funscripts"}
+_KIND_KEPT_IN_A_TREE = {library_layout.METADATA: "records", library_layout.FUNSCRIPTS: "funscripts",
+                        library_layout.AUDIO: "sounds"}
 
 
 def _kind_filed_at(home: Path, library: Path) -> str:
@@ -186,11 +212,76 @@ def _with_what_is_kept_for_it(video: Path, home: Path, was: AsItWas, sizes: dict
 
 
 def _what_is_kept_for(video: Path, home: Path, was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move]:
-    record_home, funscript_home, _sound_home = library_layout.kept_for(home)
+    record_home, funscript_home, sound_home = library_layout.kept_for(home)
+    sound = was.genau.sounds / f"{video.stem}.mp3" if _is_a_cut(home, was) else None
     for kept, its_home in ((was.filing.record_of(video), record_home),
-                           (was.filing.script_of(video), funscript_home)):
+                           (was.filing.script_of(video), funscript_home), (sound, sound_home)):
         if kept in sizes:
             yield Move(kept, its_home, _kind_filed_at(its_home, was.library), sizes[kept])
+
+
+CUT_FROM_A_VIDEO_FOUND_BY_ITS_ID = "by its id"
+CUT_FROM_A_VIDEO_FOUND_BY_ITS_FILE_NAME = "by its file name"
+CUT_FROM_NO_VIDEO_FOUND = "not at all"
+ITS_RECORD_NAMES_NO_SHAPE = "its record names no shape"
+
+
+@dataclass(frozen=True)
+class _VideosCutFrom:
+    by_id: Mapping[str, Place]
+    by_name: Mapping[str, frozenset[Place]] = field(default_factory=dict)
+
+    @classmethod
+    def among(cls, wanted: Mapping[Move, None]) -> _VideosCutFrom:
+        by_id, by_name = {}, {}
+        for move in (move for move in wanted if move.kind == _KIND_KEPT_IN_A_TREE[library_layout.METADATA]):
+            filed = library_layout.place_filed_at(move.home)
+            by_name.setdefault(move.source.stem, set()).add(filed)
+            if (given := video_ids.recorded_id(read_json_or_empty(move.source))) is not None:
+                by_id[given] = filed
+        return cls(by_id, {stem: frozenset(places) for stem, places in by_name.items()})
+
+    def named_by(self, reference: Mapping[str, str]) -> tuple[Place | None, str]:
+        if (filed := self.by_id.get(reference.get(video_ids.REFERENCE_ID_KEY, ""))) is not None:
+            return filed, CUT_FROM_A_VIDEO_FOUND_BY_ITS_ID
+        match tuple(self.by_name.get(Path(reference.get(video_ids.REFERENCE_PATH_KEY, "")).stem, ())):
+            case (filed,):
+                return filed, CUT_FROM_A_VIDEO_FOUND_BY_ITS_FILE_NAME
+        return None, CUT_FROM_NO_VIDEO_FOUND
+
+
+def _is_a_cut(home: Path, was: AsItWas) -> bool:
+    filed = library_layout.place_filed_at(home)
+    return was.genau is not None and filed is not None and filed.item_type == was.genau.kept_among
+
+
+def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere, videos: _VideosCutFrom,
+                 ties: list[str]) -> Iterator[Move | Left]:
+    if was.genau is None or was.genau.flicks is None:
+        return
+    for kept_in, stage in ((was.genau.flicks, None),
+                           (flick_folder.trash_folder_beside(was.genau.flicks), library_layout.TRASH)):
+        for cut in sorted(file for file in sizes if file.is_relative_to(kept_in) and is_finalized_video_file(file)
+                          and not elsewhere.plans(file)):
+            if cut.is_relative_to(flick_folder.ai_flicks_in(kept_in)):
+                yield Left(cut, ORIGENERATORS_TO_PLACE)
+                continue
+            vr = cut.is_relative_to(flick_folder.vr_flicks_in(kept_in))
+            if not vr and not cut.is_relative_to(flick_folder.non_ai_flicks_in(kept_in)):
+                continue
+            record = read_json_or_empty(was.filing.record_of(cut))
+            geometry = vr_projection.filed_under(cut.name, record) if vr else recorded.orientation_of(record)
+            if not geometry:
+                yield Left(cut, ITS_RECORD_NAMES_NO_SHAPE)
+                continue
+            cut_from, tie = videos.named_by(cut_sessions.video_cut_into(cut, was.genau.sessions))
+            ties.append(tie)
+            place = replace(library_layout.place_of_a_cut(cut_from, vr=vr, kept_among=was.genau.kept_among),
+                            stage=stage or library_layout.ORIGINALS, geometry=geometry)
+            if stage is None and is_processed_stem(cut.stem) and place.enhanced() is not None:
+                place = place.enhanced()
+            yield from _with_what_is_kept_for_it(cut, place.folder_in(was.library, library_layout.ITEMS) / cut.name,
+                                                 was, sizes)
 
 
 def with_generated_marks_into_records(plan: Plan, was: AsItWas) -> Plan:

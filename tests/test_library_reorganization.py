@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -111,8 +112,10 @@ def test_a_plan_is_told_in_counts_of_each_kind_moved_and_each_reason_left(tmp_pa
          Move(files[2], tmp_path / "metadata/one.json", "records", 7)],
         [Left(files[3], "made-up reason")])
 
-    assert plan.counts() == {"to move": {"videos": 2, "records": 1}, "spare copies to delete": {},
-                             "marks to write into records": {}, "left where it is": {"made-up reason": 1}}
+    assert replace(plan, ties=("by its id", "not at all", "by its id")).counts() == {
+        "to move": {"videos": 2, "records": 1}, "cuts tied to the video they were cut from": {"by its id": 2,
+                                                                                            "not at all": 1},
+        "spare copies to delete": {}, "marks to write into records": {}, "left where it is": {"made-up reason": 1}}
 
 
 def test_moving_keeps_its_plan_outside_then_moves_and_proves_every_file(tmp_path):
@@ -219,7 +222,8 @@ def test_of_files_wanting_one_home_and_holding_the_same_one_goes_home_and_the_sp
         batches=library_reorganization.Batches(of=1, then=waits.append), way_out=tmp_path / "outside the library/out")
 
     assert library_reorganization.kept(plan_file).counts() == {
-        "to move": {"funscripts": 1}, "spare copies to delete": {"funscripts": 1},
+        "to move": {"funscripts": 1}, "cuts tied to the video they were cut from": {},
+        "spare copies to delete": {"funscripts": 1},
         "marks to write into records": {}, "left where it is": {}}
     assert (unproved, len(waits)) == ([], 2)
     assert list(tmp_path.rglob("*.funscript")) == [home]

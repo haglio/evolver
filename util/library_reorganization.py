@@ -5,7 +5,7 @@ import json
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import chain
 from pathlib import Path
 
@@ -70,9 +70,11 @@ class Plan:
     wanting_one_home: tuple[Move, ...] = ()
     spares: tuple[Spare, ...] = ()
     marks: tuple[Mark, ...] = ()
+    ties: tuple[str, ...] = ()
 
     def counts(self) -> dict[str, dict[str, int]]:
         return {"to move": dict(Counter(move.kind for move in self.moves)),
+                "cuts tied to the video they were cut from": dict(Counter(self.ties)),
                 "spare copies to delete": dict(Counter(spare.kind for spare in self.spares)),
                 "marks to write into records": dict(Counter(mark.says for mark in self.marks)),
                 "left where it is": dict(Counter(stays.why for stays in self.left))}
@@ -105,9 +107,9 @@ def with_spare_copies_to_delete(plan: Plan) -> Plan:
         moves.append(kept)
         spares.extend(Spare(other.source, kept.home, other.kind) for other in others)
         settled.update({kept.source, *(other.source for other in others)})
-    return Plan(moves=tuple(moves), spares=tuple(spares),
-                left=tuple(stays for stays in plan.left if stays.path not in settled),
-                wanting_one_home=tuple(move for move in plan.wanting_one_home if move.source not in settled))
+    return replace(plan, moves=tuple(moves), spares=tuple(spares),
+                   left=tuple(stays for stays in plan.left if stays.path not in settled),
+                   wanting_one_home=tuple(move for move in plan.wanting_one_home if move.source not in settled))
 
 
 def wanting_one_home(plan: Plan, library: Path, *, folders_deep: int) -> dict[str, dict]:

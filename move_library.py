@@ -41,7 +41,10 @@ def _the_library_as_it_was() -> library_as_it_was.AsItWas:
         library=config.LIBRARY_ROOT, non_ai_videos=config.NON_AI_DIR, ai_originals=config.SORTED_DIR,
         ai_enhanced=lanes.kino_upscales_dir(), made_by_origenerator=lanes.ORIGENERATOR_SOURCE,
         made_for_genau=lanes.genau_source(),
-        vr_videos=lanes.where_vr_videos_are_kept(), pcloud_drives=where_pcloud_drive_shows_pcloud())
+        vr_videos=lanes.where_vr_videos_are_kept(), pcloud_drives=where_pcloud_drive_shows_pcloud(),
+        genau=library_as_it_was.GenauAsItWas(
+            flicks=lanes.genau_flicks_dir(), sounds=config.GENAU_AUDIO_DIR, sessions=config.GENAUMACHER_SESSIONS_DIR,
+            kept_among=config.GENAU_FLICK_WORDS[1]))
 
 
 def _plan_file() -> Path:
@@ -95,7 +98,7 @@ def _carried_out(was: library_as_it_was.AsItWas, batches: library_reorganization
         return True, {"left where it is": left.counts}
     library_reorganization.make_every_folder(library_reorganization.kept(_plan_file()), was.library,
                                              projections=vr_projection.OF_VR_VIDEOS,
-                                             flicks=config.GENAU_FLICK_WORDS[1])
+                                             flicks=was.genau.kept_among)
     return _the_proof_reported(unproved)
 
 
