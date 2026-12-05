@@ -135,14 +135,14 @@ def test_a_file_origenerator_planned_that_is_no_longer_there_is_not_planned(tmp_
 def test_a_funscript_and_a_file_for_the_app_data_folder_that_origenerator_planned_are_told_by_where_they_go(tmp_path):
     was = _as_it_was(tmp_path)
     funscript = make_video(tmp_path / "videos/scripts/origenerator/video/made_00001.mp4.funscript")
-    clip = make_video(tmp_path / "videos/videos/a folder/of clips/made-up station/clip one.mp4")
+    kept = make_video(tmp_path / "videos/a made-up folder/made_00001.mp4")
     homes = {funscript: tmp_path / "funscripts/non_trash/videos/2D/landscape/AI/origenerator/a_workflow/made_00001.funscript",
-             clip: tmp_path / "app_data/origenerator/radio/made-up station/clip one.mp4"}
+             kept: tmp_path / "app_data/origenerator/a made-up folder/made_00001.mp4"}
 
     plan = library_as_it_was.plan_of(was, library_as_it_was.PlannedElsewhere(homes))
 
     assert set(plan.moves) == {Move(funscript, homes[funscript], "funscripts", 5),
-                               Move(clip, homes[clip], "kept in app_data", 5)}
+                               Move(kept, homes[kept], "kept in app_data", 5)}
 
 
 def test_the_mark_of_a_generated_funscript_is_planned_into_its_videos_record_and_is_no_longer_left(tmp_path):

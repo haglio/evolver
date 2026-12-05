@@ -64,7 +64,7 @@ def test_asked_for_nothing_it_tells_the_plan_in_counts_and_touches_no_file(libra
                                 "cuts tied to the video they were cut from": {},
                                 "spare copies to delete": {}, "marks to write into records": {},
                                 "left where it is": {"nothing plans a home for it": 1},
-                                "wanting one home": {}})
+                                "wanting one home": {}, "radio's videos": {"to move": 0, "places": 0}})
     assert sorted(tmp_path.rglob("*")) == there_before
     assert (video.exists(), stray.exists()) == (True, True)
 
@@ -252,3 +252,45 @@ def test_genaus_cuts_are_planned_from_its_folder_with_their_sounds_and_told_by_h
     assert (code, said["to move"], said["cuts tied to the video they were cut from"]) == (
         0, {"originals non_AI flicks": 1, "records": 1, "sounds": 1}, {"not at all": 1})
     assert cut.exists()
+
+
+def _radio_clips(library: LaneLibrary, tmp_path, *shapes: str) -> list[Path]:
+    settings = tmp_path / "made-up settings/settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps({"library_root": str(tmp_path / "library"),
+                                    haglio_settings.RADIO_VIDEOS: "videos/videos/2D/non_AI/a source/clips"}),
+                        encoding="utf-8")
+    clips = []
+    for index, shape in enumerate(shapes):
+        clips.append(make_video(library.non_ai / f"a source/clips/clip {index}.mp4"))
+        write_sidecar(library.metadata / f"2D/non_AI/a source/clips/clip {index}.json",
+                      {"video": {"type": video_kind.EXCERPT, "orientation": shape}})
+    return clips
+
+
+def test_once_the_move_is_proved_the_radios_setting_names_the_place_its_videos_were_filed_in(library, tmp_path):
+    _radio_clips(library, tmp_path, "landscape", "landscape")
+
+    _said(*IN_BATCHES_OF_A_HUNDRED)
+
+    assert haglio_settings.load()[haglio_settings.RADIO_VIDEOS] == \
+        "items/originals/videos/2D/landscape/non_AI/clips/a source"
+
+
+def test_asked_for_nothing_it_counts_the_radios_videos_and_the_places_the_move_files_them_in(library, tmp_path):
+    _radio_clips(library, tmp_path, "landscape", "portrait")
+
+    _code, said = _said()
+
+    assert said["radio's videos"] == {"to move": 2, "places": 2}
+
+
+def test_asked_to_carry_out_a_plan_that_files_the_radios_videos_in_two_places_it_refuses_and_moves_nothing(
+        library, tmp_path):
+    clips = _radio_clips(library, tmp_path, "landscape", "portrait")
+
+    code, said = _said(*IN_BATCHES_OF_A_HUNDRED)
+
+    assert (code, said["refused"]) == (1, "the move files what ambient_audio_dir names in 2 places")
+    assert all(clip.exists() for clip in clips)
+    assert not haglio_settings.library_is_reorganized()

@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from app_support import haglio_settings, vr_projection
+from app_support import haglio_settings, library_folder_setting, vr_projection
 from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 
 import config
@@ -27,11 +27,14 @@ def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monot
     if asked[:1] == [CARRY_OUT]:
         failed, told = _carried_out_in_batches(was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
     elif asked == [PROVE]:
-        failed, told = _the_proof_reported(library_reorganization.unproved(library_reorganization.kept(_plan_file())))
+        kept = library_reorganization.kept(_plan_file())
+        failed, told = _the_proof_reported(library_reorganization.unproved(kept), kept)
     else:
         plan = _plan_of(was)
+        radio = _the_radios_videos_filed_by(plan)
         failed, told = False, {**plan.counts(), "wanting one home": library_reorganization.wanting_one_home(
-            plan, was.library, folders_deep=FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME)}
+            plan, was.library, folders_deep=FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME),
+            "radio's videos": {"to move": radio.files, "places": len(radio.places)}}
     print(json.dumps(told), file=out or sys.stdout)
     return 1 if failed else 0
 
@@ -92,19 +95,32 @@ def _carried_out_in_batches(was: library_as_it_was.AsItWas, sizes: list[str], pc
 def _carried_out(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches) -> tuple[bool, dict]:
     try:
         unproved = library_reorganization.moved_and_proved(
-            _plan_file(), lambda: _plan_of(was), batches=batches,
+            _plan_file(), lambda: _with_the_radios_videos_in_one_place(_plan_of(was)), batches=batches,
             way_out=_plan_file().with_name("library_move_way_out"))
     except library_reorganization.SomethingIsLeft as left:
         return True, {"left where it is": left.counts}
-    library_reorganization.make_every_folder(library_reorganization.kept(_plan_file()), was.library,
-                                             projections=vr_projection.OF_VR_VIDEOS,
+    except library_folder_setting.FiledInSeveralPlaces as several:
+        return True, {"refused": str(several)}
+    kept = library_reorganization.kept(_plan_file())
+    library_reorganization.make_every_folder(kept, was.library, projections=vr_projection.OF_VR_VIDEOS,
                                              flicks=was.genau.kept_among)
-    return _the_proof_reported(unproved)
+    return _the_proof_reported(unproved, kept)
 
 
-def _the_proof_reported(unproved: list[library_reorganization.Left]) -> tuple[bool, dict]:
+def _the_radios_videos_filed_by(plan: library_reorganization.Plan) -> library_folder_setting.FiledByTheMove:
+    return library_folder_setting.filed_by_the_move(haglio_settings.load(), haglio_settings.RADIO_VIDEOS,
+                                                    ((move.source, move.home) for move in plan.moves))
+
+
+def _with_the_radios_videos_in_one_place(plan: library_reorganization.Plan) -> library_reorganization.Plan:
+    _the_radios_videos_filed_by(plan).setting()
+    return plan
+
+
+def _the_proof_reported(unproved: list[library_reorganization.Left],
+                        kept: library_reorganization.Plan) -> tuple[bool, dict]:
     if not unproved:
-        haglio_settings.say_the_library_is_reorganized()
+        haglio_settings.say_the_library_is_reorganized(_the_radios_videos_filed_by(kept).setting())
     return bool(unproved), {"not proved": dict(Counter(wrong.why for wrong in unproved))}
 
 
