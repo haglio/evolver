@@ -48,7 +48,15 @@ from tasks.origenerator_commands import DowntimeResult
 from tasks.scripts_sync import ScriptsSyncResult
 from tasks.sort import SortResult
 from tasks.upscale import UpscaleResult
-from util import origenerator_gallery, run_lock, run_log, run_reads, system_resources, topaz
+from util import (
+    origenerator_gallery,
+    out_of_time,
+    run_lock,
+    run_log,
+    run_reads,
+    system_resources,
+    topaz,
+)
 from util import upscale_queue as upscale_queue_shape
 from util.stage_result import StageResult
 
@@ -343,6 +351,7 @@ class StageRecord:
     duration_seconds: float
     result: object | None = None
     skip_reason: str | None = None
+    ran_out_of_time: bool = False
 
 
 @dataclass
@@ -468,7 +477,7 @@ def _run_stage(stage: Stage, this_run: ThisRun, watchers: _Watchers) -> StageRec
         watchers.on_start(stage.key)
     t0 = time.monotonic()
     this_run.reads.files_may_move(not stage.moves_no_videos)
-    with run_reads.kept(this_run.reads):
+    with run_reads.kept(this_run.reads), out_of_time.watched() as ran_out_of_time:
         outcome = stage.run(this_run)
     this_run.outcomes[stage.key] = outcome
     if isinstance(outcome, Skipped):
@@ -481,7 +490,7 @@ def _run_stage(stage: Stage, this_run: ThisRun, watchers: _Watchers) -> StageRec
     if watchers.on_complete:
         watchers.on_complete(stage.key, outcome, elapsed, status)
     logging.getLogger(__name__).info("")
-    return StageRecord(stage.key, status, elapsed, outcome)
+    return StageRecord(stage.key, status, elapsed, outcome, ran_out_of_time=ran_out_of_time())
 
 
 def _status_of(result: StageResult) -> str:

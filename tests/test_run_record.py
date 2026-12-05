@@ -285,6 +285,17 @@ class TestRunRecordFromPipelineResult:
         assert record.stages[0]["status"] == "completed"
         assert record.stages[1]["skip_reason"] == "cpu_busy"
 
+    def test_a_stage_that_ran_out_of_time_says_so_in_its_record_and_the_others_say_nothing(self):
+        pr = PipelineResult(
+            stages=[StageRecord("watch_weights", "error", 300.0, None, ran_out_of_time=True),
+                    StageRecord("sort", "completed", 1.0, None)],
+            has_errors=True, duration_seconds=301.0)
+
+        record = RunRecord.from_pipeline_result(pr)
+
+        assert record.stages[0]["ran_out_of_time"] is True
+        assert "ran_out_of_time" not in record.stages[1]
+
     def test_started_at_is_the_start_and_finished_at_is_the_finish(self):
         pr = PipelineResult(
             stages=[], has_errors=False, duration_seconds=699.7,

@@ -21,7 +21,7 @@ import config
 import evolver
 from check_correspondence import CorrespondenceResult
 from gui.run_record import RunRecord
-from tasks import nonai_upscale
+from tasks import nonai_upscale, origenerator_commands
 from tasks.genau_deliver import GenauDeliverResult
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.origenerator_commands import DowntimeResult, GalleryRecords
@@ -160,6 +160,23 @@ class TestTheListOfStagesRunsItself:
         assert (record.status, record.skip_reason, record.duration_seconds, record.result) == (
             "skipped", "no_pending_work", 0.0, None)
         completed.assert_called_once_with("first", None, 0.0, "skipped")
+
+    def test_a_stage_whose_origenerator_step_ran_out_of_time_is_recorded_as_having_run_out(self):
+        def never_answers(args, **options):
+            raise subprocess.TimeoutExpired(args, options["timeout"])
+
+        def telling_the_gallery(_this_run):
+            with workspace_temp_dir() as checkout:
+                (Path(checkout) / origenerator_gallery.PUBLISHED).write_text(json.dumps(
+                    {"outside_video_entries_command": [".venv/Scripts/python.exe", "-m", "x"]}),
+                    encoding="utf-8")
+                told = origenerator_commands.write_gallery_entries(Path(checkout),
+                                                                   runner=never_answers)
+            return _Done(went_wrong=not told)
+
+        result = _run(_made_up("telling", run=telling_the_gallery), _made_up("after"))
+
+        assert [record.ran_out_of_time for record in result.stages] == [True, False]
 
     def test_each_stage_reports_its_progress_under_its_own_name(self):
         progress = []

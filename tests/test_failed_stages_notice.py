@@ -14,8 +14,8 @@ def a_run(*stages, started_at="2026-01-01T18:20:00"):
                      stages=list(stages))
 
 
-def a_stage(key, status):
-    return {"name": key, "status": status, "duration_seconds": 1.0, "result": None}
+def a_stage(key, status, **more):
+    return {"name": key, "status": status, "duration_seconds": 1.0, "result": None, **more}
 
 
 class TestFailedStagesNotice(unittest.TestCase):
@@ -34,6 +34,33 @@ class TestFailedStagesNotice(unittest.TestCase):
             a_run(a_stage("watch_weights", "error")))
 
         assert f"in the run that started {format_run_start('2026-01-01T18:20:00')}." in shown[0]
+
+    def test_a_stage_that_failed_only_by_running_out_of_time_opens_no_window_the_first_time(self):
+        shown = []
+        FailedStagesNotice(show=lambda *window, **_: shown.append(window)).after_run(
+            a_run(a_stage("watch_weights", "error", ran_out_of_time=True)))
+
+        assert shown == []
+
+    def test_a_stage_that_ran_out_of_time_two_runs_in_a_row_opens_the_window_the_second_time(self):
+        shown = []
+        notice = FailedStagesNotice(show=lambda title, message, **_: shown.append(message))
+
+        notice.after_run(a_run(a_stage("watch_weights", "error", ran_out_of_time=True)))
+        notice.after_run(a_run(a_stage("watch_weights", "error", ran_out_of_time=True)))
+
+        assert len(shown) == 1
+        assert "Update weights" in shown[0]
+
+    def test_a_stage_that_ran_out_of_time_after_a_run_where_it_passed_opens_no_window(self):
+        shown = []
+        notice = FailedStagesNotice(show=lambda *window, **_: shown.append(window))
+
+        notice.after_run(a_run(a_stage("watch_weights", "error", ran_out_of_time=True)))
+        notice.after_run(a_run(a_stage("watch_weights", "completed")))
+        notice.after_run(a_run(a_stage("watch_weights", "error", ran_out_of_time=True)))
+
+        assert shown == []
 
     def test_a_run_whose_stages_only_warned_opens_no_window(self):
         shown = []
