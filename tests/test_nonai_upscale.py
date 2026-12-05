@@ -450,7 +450,7 @@ class TestRunStopsAJob(unittest.TestCase):
 
 
 JOB_KEYS_AT_START = {"pid", "source", "tmp", "out", "expected_duration", "started_at",
-                     "provenance"}
+                     "provenance", "process_started"}
 FREEZE_KEYS = {"suspended", "suspended_at", "suspended_seconds"}
 JOB_KEYS_ON_ADOPTION = JOB_KEYS_AT_START | FREEZE_KEYS
 
@@ -1177,6 +1177,26 @@ class TestRunSupervisesAJob(unittest.TestCase):
             assert source.exists()
             assert not overrides["NONAI_SKIP_LIST"].exists()
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
+
+    def test_an_encode_the_computer_restarted_under_starts_over_without_counting_as_failed(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, tmp, out = write_job(root, overrides, expected=100.0, started_seconds_ago=10.0**9)
+            overrides["NONAI_ATTEMPTS_FILE"].write_text(
+                json.dumps({"lagoon/0 unsorted/busy.mp4": 1}), encoding="utf-8")
+
+            stack, _mocks = probes(is_running=False, duration=80.0, computer_started_at=10.0**9)
+            with override_config(**overrides), stack, \
+                    self.assertNoLogs("tasks.nonai_upscale", level="ERROR"):
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert result.failed == ""
+            assert result.promoted == ""
+            assert not tmp.exists()
+            assert not out.exists()
+            assert source.exists()
+            assert not overrides["NONAI_JOB_STATE_FILE"].exists()
+            assert json.loads(overrides["NONAI_ATTEMPTS_FILE"].read_text(encoding="utf-8")) == {}
 
     def test_a_final_failed_attempt_lands_in_the_skip_list(self):
         with workspace_temp_dir() as root:

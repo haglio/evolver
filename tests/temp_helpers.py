@@ -137,6 +137,8 @@ STARTED_UNDER = provenance.reconstructed("evolver", method="non_ai_upscale",
                                          method_version="v000")
 
 
+PROCESS_STARTED = 133_000_000_000_000_000
+
 _JOB_DEFAULTS = {
     "pid": 4242, "started_seconds_ago": 60.0, "expected": 100.0, "source": None,
     "tmp_bytes": b"partial", "suspended": False, "suspended_at": 0.0,
@@ -170,6 +172,7 @@ def write_job(root, overrides, **given):
         "suspended": options["suspended"],
         "suspended_at": options["suspended_at"],
         "suspended_seconds": options["suspended_seconds"],
+        "process_started": PROCESS_STARTED,
     }
     if options["stamp"] is not None:
         job["provenance"] = options["stamp"]
@@ -282,7 +285,7 @@ _PROBE_DEFAULTS = {
     "videoai": "", "orientation": "landscape", "duration": 100.0, "free_bytes": 10**15,
     "popen": None, "is_running": True, "image": "ffmpeg.exe", "terminate": True,
     "topaz_pids": (), "arguments": (), "available_ram": 64.0,
-    "idle_seconds": IDLE_SECONDS_AWAY,
+    "idle_seconds": IDLE_SECONDS_AWAY, "computer_started_at": 0.0,
 }
 
 
@@ -326,6 +329,10 @@ def probes(**given):
             side_effect=lambda: _topaz_encodes(options["topaz_pids"], options["arguments"]))),
         "sign_in_expired": stack.enter_context(
             patch("util.topaz.sign_in_expired", return_value=False)),
+        "computer_started_at": stack.enter_context(
+            patch("util.computer.started_at", return_value=options["computer_started_at"])),
+        "process_started": stack.enter_context(
+            patch("util.nonai_job.process_started", return_value=PROCESS_STARTED)),
     }
     return stack, mocks
 

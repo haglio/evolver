@@ -8,6 +8,7 @@ from app_support.testing import process_alive
 
 from tasks import nonai_upscale_queue
 from tests.temp_helpers import (
+    PROCESS_STARTED,
     make_video,
     override_config,
     workspace_temp_dir,
@@ -22,6 +23,7 @@ from util import nonai_job, sidecar, upscale_queue
 def running_encode_with_a_canned_percent(*, alive=True, percent=50):
     with ExitStack() as stack:
         stack.enter_context(process_alive(return_value=alive))
+        stack.enter_context(patch("util.nonai_job.process_started", return_value=PROCESS_STARTED))
         stack.enter_context(patch("tasks.nonai_encode.percent_encoded",
                                   return_value=percent))
         yield

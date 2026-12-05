@@ -259,6 +259,11 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         log.info("Promoted finished non-AI enhancement: %s", out)
         return Conclusion(promoted=queue_key(source))
 
+    if job.started_before_the_computer():
+        log.info("The computer restarted partway through enhancing %s, so it starts again.", source)
+        nonai_encode.delete_tmp(tmp)
+        nonai_job.take_back_attempt(files.attempts, queue_key(source))
+        return Conclusion()
     log.error("Non-AI enhancement did not complete (%s): output covers %s of expected %.1fs.",
               source, f"{actual:.1f}s" if actual else "none", expected)
     nonai_encode.delete_tmp(tmp)
