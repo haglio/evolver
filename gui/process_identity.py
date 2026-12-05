@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from app_support.win32 import TaskbarApp, dress_window, set_app_user_model_id
-from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QApplication, QWidget
+from shared_ui.app_wide_events import when_a_window_shows
 from shared_ui.preview_icon import app_icon, icon_file
 
 import config
@@ -30,32 +32,23 @@ def taskbar_app() -> TaskbarApp:
 
 # Run by pythonw.exe, a Qt app is Python to the Windows shell: its taskbar buttons carry
 # Python's icon, and a pin made from one starts bare Python.
-def claim(app: QApplication) -> QObject:
+def claim(app: QApplication) -> Callable[[], None]:
     claimed = identity()
     try:
         set_app_user_model_id(claimed)
     except OSError:
         log.warning("Could not claim the taskbar identity", exc_info=True)
     app.setWindowIcon(app_icon(LETTER, shown_as()))
-    dresser = _WindowDresser(app, claimed, taskbar_app())
-    app.installEventFilter(dresser)
-    return dresser
+    return when_a_window_shows(_DressedAs(claimed, taskbar_app()), app)
 
 
-class _WindowDresser(QObject):
+@dataclass(frozen=True)
+class _DressedAs:
+    identity: str
+    taskbar_app: TaskbarApp
 
-    def __init__(self, app: QApplication, identity: str, taskbar_app: TaskbarApp):
-        super().__init__(app)
-        self._identity = identity
-        self._taskbar_app = taskbar_app
-
-    # Qt sends Show before it maps the window, so before Windows makes the taskbar button out of
-    # what the window wears.
-    def eventFilter(self, watched, event):
-        if event.type() == QEvent.Type.Show and isinstance(watched, QWidget) and watched.isWindow():
-            try:
-                dress_window(int(watched.winId()), self._identity, self._taskbar_app)
-            except OSError:
-                log.warning("Could not tell the taskbar what %r is", watched.windowTitle(),
-                            exc_info=True)
-        return False
+    def __call__(self, window: QWidget) -> None:
+        try:
+            dress_window(int(window.winId()), self.identity, self.taskbar_app)
+        except OSError:
+            log.warning("Could not tell the taskbar what %r is", window.windowTitle(), exc_info=True)

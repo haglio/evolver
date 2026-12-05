@@ -17,9 +17,6 @@ _.dropEvent
 _.startDrag
 # Qt calls closeEvent on a window the user closes (gui/main_window.py).
 _.closeEvent
-# Qt hands every event of the application to a filter installed on it
-# (gui/process_identity.py).
-_.eventFilter
 
 # -- Python HTMLParser overrides --
 _.handle_starttag
