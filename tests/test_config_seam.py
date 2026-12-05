@@ -16,7 +16,7 @@ CONFIG_REFERENCE_CEILINGS = {
     "check_correspondence.py": 4,
     "check_duplicate_sizes.py": 2,
     "evolver.py": 18,
-    "move_library.py": 5,
+    "move_library.py": 7,
     "gui/app.py": 4,
     "gui/branch_session.py": 6,
     "gui/main_window.py": 2,

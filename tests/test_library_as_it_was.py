@@ -221,3 +221,110 @@ def test_a_video_origenerator_made_for_genau_stays_for_origenerator_to_place_too
     made_for_genau = make_video(was.ai_originals / "a genau source/portrait/made_00001.mp4")
 
     assert library_as_it_was.plan_of(was).left == (Left(made_for_genau, library_as_it_was.ORIGENERATORS_TO_PLACE),)
+
+
+def _with_genau(root: Path) -> AsItWas:
+    lanes = LaneLibrary(root)
+    return replace(_as_it_was(root), genau=library_as_it_was.GenauAsItWas(
+        flicks=lanes.genau_flicks, sounds=lanes.genau_audio, sessions=root / "cutter/sessions", kept_among="flicks"))
+
+
+def _cut_from(was: AsItWas, cut: str, video: dict) -> None:
+    write_sidecar(was.genau.sessions / f"{cut}.json", {"fps": 30, **video})
+
+
+def test_a_cut_goes_with_its_record_and_sound_under_the_source_of_the_video_its_session_names_by_id(tmp_path):
+    was = _with_genau(tmp_path)
+    video = make_video(was.non_ai_videos / "a source/3_done/video one.mp4")
+    write_sidecar(was.filing.record_of(video), {"id": "an id", "video": {"type": video_kind.FULL_LENGTH,
+                                                                          "orientation": "landscape"}})
+    cut = make_video(was.genau.flicks / "2D/non_AI/cut one_topaz.mp4")
+    record = _recorded(was, cut, kind=video_kind.EXCERPT, shape="portrait")
+    sound = make_video(was.genau.sounds / "cut one_topaz.mp3")
+    _cut_from(was, "cut one", {"video_id": "an id"})
+
+    plan = library_as_it_was.plan_of(was)
+
+    filed = "flicks/2D/portrait/non_AI/genaumacher/a source"
+    assert {move for move in plan.moves if "video one" not in move.source.name} == {
+        Move(cut, tmp_path / "items/enhanced" / filed / "cut one_topaz.mp4", "enhanced non_AI flicks", 5),
+        Move(record, tmp_path / "metadata/enhanced" / filed / "cut one_topaz.json", "records", record.stat().st_size),
+        Move(sound, tmp_path / "audio/non_trash" / filed / "cut one.mp3", "sounds", 5)}
+    assert plan.left == ()
+
+
+def test_a_cut_whose_video_is_found_only_by_its_file_name_or_not_at_all_is_told_and_the_lost_one_goes_under_other(
+        tmp_path):
+    was = _with_genau(tmp_path)
+    video = make_video(was.non_ai_videos / "a source/video one.mp4")
+    _recorded(was, video, kind=video_kind.FULL_LENGTH, shape="landscape")
+    for cut, video_named in (("cut one", {"video_path": "D:/moved since/video one.mp4"}),
+                             ("cut two", {"video_path": "D:/moved since/a video with no record.mp4"}),
+                             ("cut three", None)):
+        _recorded(was, make_video(was.genau.flicks / f"2D/non_AI/{cut}.mp4"), kind=video_kind.EXCERPT,
+                  shape="landscape")
+        if video_named is not None:
+            _cut_from(was, cut, video_named)
+
+    plan = library_as_it_was.plan_of(was)
+
+    folder = tmp_path / "items/originals/flicks/2D/landscape/non_AI/genaumacher"
+    assert {move.home for move in plan.moves if move.source.parent == was.genau.flicks / "2D/non_AI"} == {
+        folder / "a source/cut one.mp4", folder / "other/cut two.mp4", folder / "other/cut three.mp4"}
+    assert sorted(plan.ties) == [library_as_it_was.CUT_FROM_A_VIDEO_FOUND_BY_ITS_FILE_NAME,
+                                 *[library_as_it_was.CUT_FROM_NO_VIDEO_FOUND] * 2]
+
+
+def test_a_cut_for_the_headset_goes_among_the_originals_of_the_projection_its_name_gives(tmp_path):
+    was = _with_genau(tmp_path)
+    cut = make_video(was.genau.flicks / "VR/cut one_180_lr.mp4")
+    write_sidecar(was.filing.record_of(cut), {"video": {"type": video_kind.EXCERPT}})
+
+    plan = library_as_it_was.plan_of(was)
+
+    assert [move.home for move in plan.moves if move.source == cut] == [
+        tmp_path / "items/originals/flicks/VR/equirect_180_sbs/non_AI/genaumacher/other/cut one_180_lr.mp4"]
+
+
+def test_a_trashed_cut_goes_to_the_trash_and_a_cut_a_model_made_trashed_or_not_stays_for_origenerator(tmp_path):
+    was = _with_genau(tmp_path)
+    trash = was.genau.flicks.parent / "trash"
+    trashed = make_video(trash / "2D/non_AI/cut one_topaz.mp4")
+    _recorded(was, trashed, kind=video_kind.EXCERPT, shape="portrait")
+    made_by_a_model = [make_video(folder / "2D/AI/made_00001_topaz.mp4") for folder in (was.genau.flicks, trash)]
+
+    plan = library_as_it_was.plan_of(was)
+
+    assert [move.home for move in plan.moves if move.source == trashed] == [
+        tmp_path / "items/trash/flicks/2D/portrait/non_AI/genaumacher/other/cut one_topaz.mp4"]
+    assert {stays for stays in plan.left if stays.path.suffix == ".mp4"} == {
+        Left(made, library_as_it_was.ORIGENERATORS_TO_PLACE) for made in made_by_a_model}
+
+
+def test_a_cut_whose_record_names_no_shape_stays_where_it_is(tmp_path):
+    was = _with_genau(tmp_path)
+    cut = make_video(was.genau.flicks / "2D/non_AI/cut one.mp4")
+
+    assert library_as_it_was.plan_of(was).left == (Left(cut, library_as_it_was.ITS_RECORD_NAMES_NO_SHAPE),)
+
+
+def test_a_cut_a_model_made_that_origenerator_planned_takes_its_sound_along(tmp_path):
+    was = _with_genau(tmp_path)
+    cut = make_video(was.genau.flicks / "2D/AI/made_00001_topaz.mp4")
+    sound = make_video(was.genau.sounds / "made_00001_topaz.mp3")
+    filed = "flicks/2D/portrait/AI/origenerator/a_workflow"
+    home = tmp_path / "items/enhanced" / filed / cut.name
+
+    plan = library_as_it_was.plan_of(was, library_as_it_was.PlannedElsewhere({cut: home}))
+
+    assert set(plan.moves) == {Move(cut, home, "enhanced AI flicks", 5),
+                               Move(sound, tmp_path / "audio/non_trash" / filed / "made_00001.mp3", "sounds", 5)}
+
+
+def test_a_video_with_the_name_of_a_cut_leaves_the_cut_its_sound(tmp_path):
+    was = _with_genau(tmp_path)
+    video = make_video(was.non_ai_videos / "a source/cut one.mp4")
+    _recorded(was, video, kind=video_kind.FULL_LENGTH, shape="landscape")
+    make_video(was.genau.sounds / "cut one.mp3")
+
+    assert "sounds" not in {move.kind for move in library_as_it_was.plan_of(was).moves}

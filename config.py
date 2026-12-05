@@ -8,7 +8,14 @@ from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app_support import funscript, haglio_settings, kino_folder, library_layout, siblings
+from app_support import (
+    cut_sessions,
+    funscript,
+    haglio_settings,
+    kino_folder,
+    library_layout,
+    siblings,
+)
 from app_support.flick_folder import trash_folder_in
 from app_support.overlay import overlay_value
 
@@ -117,6 +124,7 @@ GENAU_FLICK_WORDS = (haglio_settings.value("genau_flick_words", "one"),
 GENAU_DIR = Path(haglio_settings.value("genau_dir"))
 GENAU_AUDIO_DIR = Path(haglio_settings.value("genau_audio_dir"))
 GENAU_TRASH_DIR = trash_folder_in(GENAU_DIR)
+GENAUMACHER_SESSIONS_DIR = cut_sessions.folder_in(project_dir("genaumacher"))
 
 
 def kept_by_other_apps() -> tuple[Path, ...]:
