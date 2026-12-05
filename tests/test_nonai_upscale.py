@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import unittest
@@ -542,6 +543,19 @@ class TestWhatMadeTheUpscale(unittest.TestCase):
 
                 stamps = sidecar.read(sidecar.sidecar_path(out)).get(provenance.BLOCK)
             assert stamps == {provenance.UPSCALE_NON_AI: STARTED_UNDER}
+
+    def test_a_promoted_upscale_keeps_the_date_of_the_video_it_redid(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, _tmp, out = write_job(root, overrides, expected=100.0)
+            made = 1_600_000_000
+            os.utime(source, (made, made))
+
+            stack, _ = probes(is_running=False, duration=100.0)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert out.stat().st_mtime == made
 
     def test_an_encode_started_before_stamps_were_kept_files_one_that_says_so(self):
         with workspace_temp_dir() as root:

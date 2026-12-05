@@ -1,15 +1,13 @@
 from __future__ import annotations
 
 import logging
-import os
 import subprocess
-import time
 from pathlib import Path
 
 from util import lanes
 from util.ffprobe import has_sound
 from util.library_moves import move_its_records
-from util.media_files import retry_while_in_use
+from util.media_files import date_as_made, retry_while_in_use
 from util.sound import save_as_mp3
 
 log = logging.getLogger(__name__)
@@ -38,7 +36,7 @@ def take_the_place_of(original: Path, upscale: Path) -> bool:
     except OSError:
         log.warning("Could not retire %s; leaving it for the next run", original.name, exc_info=True)
         return False
-    os.utime(upscale, (time.time(), dated))
+    date_as_made(upscale, dated)
     move_its_records(original, upscale)
     _carry_its_sound(original, upscale)
     log.info("ENHANCED IN PLACE %s", upscale)
