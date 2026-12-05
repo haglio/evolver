@@ -133,7 +133,11 @@ def take_its_place(new: Path, old: Path) -> None:
         new.replace(old)
         return
     new.replace(old)
-    os.utime(old, (time.time(), dated + 1))
+    date_as_made(old, dated + 1)
+
+
+def date_as_made(video: Path, made: float) -> None:
+    os.utime(video, (time.time(), made))
 
 
 def file_size(path: Path) -> int:
