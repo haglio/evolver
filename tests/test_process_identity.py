@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtCore import QObject
 from PySide6.QtGui import QIcon, QImage
 from PySide6.QtWidgets import QWidget
 from shared_ui.palette import PREVIEW_INK
@@ -22,18 +21,18 @@ from tests.temp_helpers import override_config
 def claimed():
     claims: list[str] = []
     worn: list[tuple] = []
-    dressers: list[QObject] = []
+    claims_taken_back: list = []
     icon_before = QAPP.windowIcon()
 
     def claim():
-        dressers.append(process_identity.claim(QAPP))
+        claims_taken_back.append(process_identity.claim(QAPP))
         return claims, worn
 
     with patch("gui.process_identity.set_app_user_model_id", side_effect=claims.append), \
          patch("gui.process_identity.dress_window", side_effect=lambda *dressing: worn.append(dressing)):
         yield claim
-    for dresser in dressers:
-        QAPP.removeEventFilter(dresser)
+    for take_back in claims_taken_back:
+        take_back()
     QAPP.setWindowIcon(icon_before)
 
 
@@ -87,6 +86,14 @@ class TestEveryWindowOnTheTaskbar:
 
         middle_of_the_e = _drawn(QAPP.windowIcon()).pixelColor(128, 128)
         assert (middle_of_the_e.red(), middle_of_the_e.green(), middle_of_the_e.blue()) == PREVIEW_INK
+
+    def test_a_window_is_dressed_once_however_often_evolver_claims_its_identity(self, claimed, request):
+        _claims, worn = claimed()
+        claimed()
+
+        _shown(request, QWidget())
+
+        assert len(worn) == 1
 
     def test_what_a_window_holds_is_left_to_the_window(self, claimed, request):
         _claims, worn = claimed()
