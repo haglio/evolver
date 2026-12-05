@@ -23,7 +23,7 @@ from util import lanes, script_library
 from util import video_kind as recorded
 from util.library_reorganization import Left, Mark, Move, Plan, planned
 from util.media_files import is_finalized_video_file
-from util.versions import is_processed_stem
+from util.versions import is_processed_stem, sorted_stem_of
 
 NOTHING_PLANS_IT = "nothing plans a home for it"
 ORIGENERATORS_TO_PLACE = "only Origenerator knows the folder of the workflow that made it"
@@ -47,6 +47,7 @@ class AsItWas:
     ai_enhanced: Path
     made_by_origenerator: str
     made_for_genau: str | None = None
+    ai_enhanced_trash: Path | None = None
     vr_videos: Path | None = None
     pcloud_drives: Sequence[Path] = ()
     genau: GenauAsItWas | None = None
@@ -96,6 +97,8 @@ def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHER
     wanted, left = {}, []
     for found in chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere),
                        _vr_videos_placed(was, sizes)):
+        _sorted_into(found, wanted, left)
+    for found in _trashed_enhanced_placed(was, sizes, elsewhere, wanted):
         _sorted_into(found, wanted, left)
     ties = []
     for found in _cuts_placed(was, sizes, elsewhere, _VideosCutFrom.among(wanted), ties):
@@ -186,6 +189,28 @@ def _place_of_a_non_ai_video(video: Path, was: AsItWas, record: dict) -> Place |
     stage = library_layout.ENHANCED if is_processed_stem(video.stem) else library_layout.ORIGINALS
     return Place(stage, library_layout.VIDEOS, library_layout.FLAT, shape, library_layout.NON_AI,
                  category, video.relative_to(was.non_ai_videos).parts[0])
+
+
+ITS_ORIGINAL_IS_NOT_FOUND = "the video it was enhanced from is not found"
+
+
+def _trashed_enhanced_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere,
+                             wanted: Mapping[Move, None]) -> Iterator[Move | Left]:
+    if was.ai_enhanced_trash is None:
+        return
+    homes_of_originals = {}
+    for move in wanted:
+        if move.source.is_relative_to(was.ai_originals) and is_finalized_video_file(move.source):
+            homes_of_originals.setdefault(move.source.stem, []).append(move.home)
+    for trashed in sorted(file for file in sizes if file.is_relative_to(was.ai_enhanced_trash)
+                          and is_finalized_video_file(file) and not elsewhere.plans(file)):
+        match homes_of_originals.get(sorted_stem_of(trashed.stem), []):
+            case [home]:
+                yield from _with_what_is_kept_for_it(
+                    trashed, library_layout.filed_again(home, stage=library_layout.TRASH).with_name(trashed.name),
+                    was, sizes)
+            case _:
+                yield Left(trashed, ITS_ORIGINAL_IS_NOT_FOUND)
 
 
 def _vr_videos_placed(was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | Left]:
