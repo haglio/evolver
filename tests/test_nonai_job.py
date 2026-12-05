@@ -88,7 +88,7 @@ class TestAJobsFields(unittest.TestCase):
 
     def test_a_started_job_writes_the_keys_in_the_order_it_always_has(self):
         assert list(_started().fields()) == ["pid", "source", "tmp", "out", "expected_duration",
-                                             "started_at", "provenance"]
+                                             "started_at", "provenance", "process_started"]
 
     def test_one_started_on_request_is_marked_so_after_the_others(self):
         job = _started(on_request=True)
@@ -104,7 +104,7 @@ class TestAJobsFields(unittest.TestCase):
 
         assert list(job.fields()) == ["pid", "source", "tmp", "out", "expected_duration",
                                       "started_at", "suspended", "suspended_at",
-                                      "suspended_seconds", "provenance"]
+                                      "suspended_seconds", "provenance", "process_started"]
         assert not job.suspended
 
     def test_a_record_missing_a_field_reads_as_that_fields_nothing(self):
@@ -116,6 +116,11 @@ class TestAJobsFields(unittest.TestCase):
 
 
 class TestWhetherAJobIsRunning(unittest.TestCase):
+    def setUp(self):
+        same_process = patch("util.nonai_job.process_started", return_value=111)
+        same_process.start()
+        self.addCleanup(same_process.stop)
+
     def test_a_job_whose_process_is_alive_is_running(self):
         with process_alive(return_value=True) as alive:
             assert _started().is_running()
@@ -125,6 +130,18 @@ class TestWhetherAJobIsRunning(unittest.TestCase):
     def test_a_job_whose_process_has_ended_is_not(self):
         with process_alive(return_value=False):
             assert not _started().is_running()
+
+    def test_a_job_whose_number_another_process_now_holds_is_not(self):
+        job = _started()
+        with process_alive(return_value=True), \
+                patch("util.nonai_job.process_started", return_value=222) as started:
+            assert not job.is_running()
+
+        started.assert_called_once_with(4242)
+
+    def test_a_job_written_before_its_process_was_recorded_trusts_the_number(self):
+        with process_alive(return_value=True):
+            assert nonai_job.Job({"pid": 4242}).is_running()
 
     def test_a_job_with_no_process_is_not_and_asks_nothing(self):
         with process_alive(return_value=True) as alive:

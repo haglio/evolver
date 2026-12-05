@@ -8,6 +8,9 @@ from pathlib import Path
 from app_support import processes
 from app_support.file_channel import write_whole
 from app_support.json_store import read_json_or_empty
+from app_support.win32 import process_started
+
+from util import computer
 
 
 class Job:
@@ -20,7 +23,7 @@ class Job:
                 on_request: bool = False) -> Job:
         fields = {"pid": pid, "source": str(source), "tmp": str(tmp), "out": str(out),
                   "expected_duration": expected_duration, "started_at": started_at,
-                  "provenance": provenance}
+                  "provenance": provenance, "process_started": process_started(pid)}
         if on_request:
             fields["on_request"] = True
         return cls(fields)
@@ -31,7 +34,7 @@ class Job:
         return cls({"pid": pid, "source": str(source), "tmp": str(tmp), "out": str(out),
                     "expected_duration": expected_duration, "started_at": started_at,
                     "suspended": False, "suspended_at": 0.0, "suspended_seconds": 0.0,
-                    "provenance": provenance})
+                    "provenance": provenance, "process_started": process_started(pid)})
 
     def fields(self) -> dict:
         return dict(self._fields)
@@ -69,7 +72,13 @@ class Job:
         return bool(self._fields.get("on_request"))
 
     def is_running(self) -> bool:
-        return bool(self.pid) and processes.is_running(self.pid)
+        if not self.pid or not processes.is_running(self.pid):
+            return False
+        recorded = self._fields.get("process_started")
+        return recorded is None or process_started(self.pid) == recorded
+
+    def started_before_the_computer(self) -> bool:
+        return self._fields.get("started_at", time.time()) < computer.started_at()
 
     def active_runtime(self, *, now: float) -> float:
         suspended = self._fields.get("suspended_seconds", 0.0)
@@ -114,6 +123,16 @@ def attempts_of(path: Path, key: str) -> int:
 def bump_attempts(path: Path, key: str) -> None:
     attempts = read_json_or_empty(path)
     attempts[key] = attempts.get(key, 0) + 1
+    write_whole(path, json.dumps(attempts, indent=2))
+
+
+def take_back_attempt(path: Path, key: str) -> None:
+    attempts = read_json_or_empty(path)
+    if key not in attempts:
+        return
+    attempts[key] -= 1
+    if attempts[key] <= 0:
+        del attempts[key]
     write_whole(path, json.dumps(attempts, indent=2))
 
 
