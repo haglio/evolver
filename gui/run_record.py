@@ -47,6 +47,8 @@ class RunRecord:
             }
             if sr.skip_reason:
                 stage_dict["skip_reason"] = sr.skip_reason
+            if sr.ran_out_of_time:
+                stage_dict["ran_out_of_time"] = True
             stages.append(stage_dict)
 
         return cls(

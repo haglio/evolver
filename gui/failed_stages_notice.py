@@ -13,10 +13,10 @@ class FailedStagesNotice:
     def __init__(self, *, show: Callable[..., object] | None = None) -> None:
         self._show = show
         self._showing = False
+        self._failed_last_run: set[str] = set()
 
     def after_run(self, record: RunRecord) -> None:
-        failed = [stage_label(stage.get("name", "")) for stage in record.stages
-                  if stage.get("status") == "error"]
+        failed = [stage_label(name) for name in self._failed_for_him_to_see(record)]
         forget_errors(TITLE, except_for=failed)
         if not failed or self._showing:
             return
@@ -25,6 +25,14 @@ class FailedStagesNotice:
             (self._show or show_error)(TITLE, _message(failed, record), same_errors=failed)
         finally:
             self._showing = False
+
+
+    def _failed_for_him_to_see(self, record: RunRecord) -> list[str]:
+        failed_stages = [stage for stage in record.stages if stage.get("status") == "error"]
+        failed_last_run = self._failed_last_run
+        self._failed_last_run = {stage.get("name", "") for stage in failed_stages}
+        return [stage.get("name", "") for stage in failed_stages
+                if not stage.get("ran_out_of_time") or stage.get("name", "") in failed_last_run]
 
 
 def _message(failed: list[str], record: RunRecord) -> str:

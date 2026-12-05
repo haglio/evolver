@@ -11,6 +11,7 @@ from pathlib import Path
 from app_support.subprocess_utils import hidden_subprocess_kwargs, on_its_own_installs
 
 import config
+from util import out_of_time
 from util.origenerator_gallery import published
 from util.stage_result import StageResult
 
@@ -54,9 +55,13 @@ def _answer(name: str, checkout: Path | None, runner, *verb: str) -> dict | None
     if command is None:
         return None
     interpreter, *arguments = command
-    answered = runner([str(checkout / interpreter), *arguments, *verb], cwd=str(checkout),
-                      capture_output=True, text=True, timeout=_GIVEN_SECONDS[name],
-                      env=on_its_own_installs(), **hidden_subprocess_kwargs())
+    try:
+        answered = runner([str(checkout / interpreter), *arguments, *verb], cwd=str(checkout),
+                          capture_output=True, text=True, timeout=_GIVEN_SECONDS[name],
+                          env=on_its_own_installs(), **hidden_subprocess_kwargs())
+    except subprocess.TimeoutExpired:
+        out_of_time.note()
+        raise
     said, complained = answered.stdout.strip().splitlines(), answered.stderr.strip().splitlines()
     if not said:
         raise ValueError(complained[-1] if complained else "it answered nothing")
