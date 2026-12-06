@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from app_support.black_margins import Picture, picture_of
+from app_support.black_margins import ShownPart, shown_part_of
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 log = logging.getLogger(__name__)
@@ -27,12 +27,12 @@ MIN_SHARE_OF_THE_CLIP_AT_ONE_OFFSET = 0.25
 _POPCOUNT = np.array([i.bit_count() for i in range(256)], dtype=np.uint8)
 
 def sample_frames(video: Path, fps: float) -> np.ndarray:
-    filters = ",".join([f"fps={fps}", *_content_filters(picture_of(video))])
+    filters = ",".join([f"fps={fps}", *_content_filters(shown_part_of(video))])
     return _thumbnails(_decode(video, ["-i", str(video), "-an", "-vf", filters]))
 
 
 def frames_at(video: Path, seconds: Iterable[float]) -> np.ndarray:
-    filters = ",".join(_content_filters(picture_of(video)))
+    filters = ",".join(_content_filters(shown_part_of(video)))
     moments = [
         _thumbnails(_decode(video, ["-ss", f"{at:.3f}", "-i", str(video), "-an",
                                     "-frames:v", "1", "-vf", filters]))
@@ -41,8 +41,8 @@ def frames_at(video: Path, seconds: Iterable[float]) -> np.ndarray:
     return np.concatenate([_thumbnails(b""), *moments])
 
 
-def _content_filters(picture: Picture | None) -> list[str]:
-    bars = [] if picture is None else [picture.as_ffmpeg_crop]
+def _content_filters(shown: ShownPart | None) -> list[str]:
+    bars = [] if shown is None else [shown.as_ffmpeg_crop]
     # ffmpeg's area scaler averages whole source blocks: a 4K upscale shrinks like its 540p original.
     return [*bars, f"scale={SAMPLE_WIDTH}:{SAMPLE_HEIGHT}:flags=area"]
 
