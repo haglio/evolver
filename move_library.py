@@ -11,7 +11,7 @@ from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 
 import config
 from tasks import pcloud_stuck
-from util import lanes, library_as_it_was, library_reorganization
+from util import lanes, left_overs, library_as_it_was, library_reorganization
 
 CARRY_OUT = "--carry-out"
 PROVE = "--prove"
@@ -58,7 +58,7 @@ def _plan_file() -> Path:
 def _plan_of(was: library_as_it_was.AsItWas) -> library_reorganization.Plan:
     files_filed = library_reorganization.with_spare_copies_to_delete(library_as_it_was.plan_of(
         was, library_as_it_was.PlannedElsewhere.kept_in(_plan_file().with_name(ORIGENERATORS_PLAN))))
-    return library_as_it_was.with_generated_marks_into_records(files_filed, was)
+    return left_overs.filed(library_as_it_was.with_generated_marks_into_records(files_filed, was), was)
 
 
 class _Stopped(Exception):

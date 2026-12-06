@@ -32,13 +32,13 @@ def is_pclouds_conflicted_copy(path: Path) -> bool:
     return PCLOUDS_MARK_ON_A_CONFLICTED_COPY in path.name.lower()
 
 
-def _is_finished_video_name(path: Path) -> bool:
+def is_finished_video_name(path: Path) -> bool:
     return (path.suffix.lower() in config.VIDEO_EXTENSIONS
             and not is_partial_path(path) and not is_pclouds_conflicted_copy(path))
 
 
 def is_finalized_video_file(path: Path) -> bool:
-    return _is_finished_video_name(path) and path.is_file()
+    return is_finished_video_name(path) and path.is_file()
 
 
 def kept_by_another_app(path: Path) -> bool:
@@ -66,7 +66,7 @@ def _walked(root: Path):
 
 def library_videos(root: Path):
     for path in _walked(root):
-        if _is_finished_video_name(path):
+        if is_finished_video_name(path):
             yield path
 
 
@@ -112,7 +112,7 @@ def listed_videos(root: Path):
     for entry in entries:
         if entry.is_dir(follow_symlinks=False):
             yield from listed_videos(Path(entry.path))
-        elif entry.is_file(follow_symlinks=False) and _is_finished_video_name(Path(entry.name)):
+        elif entry.is_file(follow_symlinks=False) and is_finished_video_name(Path(entry.name)):
             yield Path(entry.path)
 
 
