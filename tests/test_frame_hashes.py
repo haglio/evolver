@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-from app_support.black_margins import Picture
+from app_support.black_margins import ShownPart
 
 from tests.product_sources import PROJECT_ROOT
 from util import frame_hashes as fh
@@ -52,7 +52,7 @@ class TestSampleFrames:
             stdout = b""
             stderr = b""
 
-        with patch.object(fh, "picture_of", lambda video: crop), \
+        with patch.object(fh, "shown_part_of", lambda video: crop), \
              patch.object(fh.subprocess, "run",
                           lambda command, **kwargs: seen.update(command=command) or _Finished()):
             fh.sample_frames(Path("scene.mp4"), 8.0)
@@ -60,7 +60,7 @@ class TestSampleFrames:
         return command[command.index("-vf") + 1]
 
     def test_the_bars_come_off_before_the_frame_is_scaled_down(self):
-        assert self._filters(Picture(1440, 1080, 240, 0)) == (
+        assert self._filters(ShownPart(1440, 1080, 240, 0)) == (
             f"fps=8.0,crop=1440:1080:240:0,scale={SAMPLE_WIDTH}:{SAMPLE_HEIGHT}:flags=area"
         )
 
@@ -70,7 +70,7 @@ class TestSampleFrames:
         )
 
     def _decoded(self, run):
-        with patch.object(fh, "picture_of", lambda video: None), \
+        with patch.object(fh, "shown_part_of", lambda video: None), \
              patch.object(fh.subprocess, "run", run), \
              patch.object(fh.log, "warning") as warning:
             frames = fh.sample_frames(Path("scene.mp4"), 8.0)
@@ -127,7 +127,7 @@ class TestFramesAt:
         class _Finished:
             stdout = bytes(SAMPLE_HEIGHT * SAMPLE_WIDTH)
 
-        with patch.object(fh, "picture_of", lambda video: Picture(1440, 1080, 240, 0)), \
+        with patch.object(fh, "shown_part_of", lambda video: ShownPart(1440, 1080, 240, 0)), \
              patch.object(fh.subprocess, "run",
                           lambda command, **kwargs: commands.append(command) or _Finished()):
             frames = fh.frames_at(Path("scene.mp4"), seconds)
@@ -153,7 +153,7 @@ class TestFramesAt:
         class _Nothing:
             stdout = b""
 
-        with patch.object(fh, "picture_of", lambda video: None), \
+        with patch.object(fh, "shown_part_of", lambda video: None), \
              patch.object(fh.subprocess, "run", lambda command, **kwargs: _Nothing()):
             assert len(fh.frames_at(Path("scene.mp4"), [1.0, 2.0])) == 0
 

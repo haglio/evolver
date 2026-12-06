@@ -1,23 +1,23 @@
 from __future__ import annotations
 
-from app_support.black_margins import Picture
+from app_support.black_margins import ShownPart
 from app_support.measured_margins import measured_margins_in
 
 from tasks import fit_videos
 from tests.temp_helpers import LaneLibrary, touch_video, workspace_temp_dir
 
 GENAU_SOURCE = "example-loop-clips"
-LETTERBOXED = Picture(1920, 800, 0, 140)
+LETTERBOXED = ShownPart(1920, 800, 0, 140)
 
 
 class _Measurer:
-    def __init__(self, picture: Picture | None = LETTERBOXED) -> None:
+    def __init__(self, shown: ShownPart | None = LETTERBOXED) -> None:
         self.measured: list[str] = []
-        self._picture = picture
+        self._shown = shown
 
     def __call__(self, video):
         self.measured.append(video.name)
-        return self._picture
+        return self._shown
 
 
 def test_a_non_ai_video_never_measured_has_its_margins_measured_and_recorded():

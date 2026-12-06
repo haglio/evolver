@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support.black_margins import Picture, picture_of
+from app_support.black_margins import ShownPart, shown_part_of
 from app_support.flick_folder import vr_flicks_in
 from app_support.measured_margins import measured_margins_in
 from app_support.vr_videos import is_vr_video
@@ -28,7 +28,7 @@ class FitVideosResult(StageResult):
     deferred: int = 0
 
 
-def run(measure: Callable[[Path], Picture | None] = picture_of,
+def run(measure: Callable[[Path], ShownPart | None] = shown_part_of,
         measurements_per_run: int = MEASUREMENTS_PER_RUN) -> FitVideosResult:
     log.info("=== Stage: measure black margins ===")
     result = FitVideosResult()
