@@ -221,7 +221,7 @@
     },
     {
       "id": "icon",
-      "thing": "the picture on a button of the main window or the tray menu",
+      "thing": "the small image on a button of the main window or a row of the tray menu",
       "screen": null,
       "his_word": "icon (2026-10-09, 2026-10-16)",
       "code_today": [

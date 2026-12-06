@@ -105,7 +105,7 @@ def _generated_fps_published_in(document: str) -> Fraction | None:
         return origenerator_gallery.generated_fps(checkout)
 
 
-_FABRICATED = {"video": "made-up:", "image_to_video": "made-up picture:",
+_FABRICATED = {"video": "made-up:", "image_to_video": "made-up image:",
                "text_to_video": "made-up words:", "image": "made-up still:"}
 
 
@@ -143,7 +143,7 @@ class TestHowASiteMadeAVideoIsReadFromOrigeneratorsWorkflowName(unittest.TestCas
             prefixes = origenerator_gallery.workflow_prefixes(checkout)
 
         assert (prefixes.made_from_words, prefixes.made_from_an_image) == (
-            "made-up words:", "made-up picture:")
+            "made-up words:", "made-up image:")
 
     def test_an_origenerator_that_publishes_none_says_nothing_about_how_a_video_was_made(self):
         with workspace_temp_dir() as checkout:
