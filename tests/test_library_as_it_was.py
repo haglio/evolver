@@ -78,7 +78,7 @@ def test_a_sites_enhanced_video_in_kinos_trash_goes_to_the_trash_where_its_origi
     assert {move for move in plan.moves if move.source in (trashed, funscript)} == {
         Move(trashed, tmp_path / "items/trash" / filed / "video one_topaz.mp4", "trash AI videos", 5),
         Move(funscript, tmp_path / "funscripts/trash" / filed / "video one.funscript", "funscripts", 5)}
-    assert plan.left == (Left(lost, library_as_it_was.ITS_ORIGINAL_IS_NOT_FOUND),)
+    assert plan.left == (Left(lost, library_as_it_was.ITS_ORIGINAL_HAS_NO_HOME_PLANNED),)
 
 
 def test_an_enhanced_non_ai_video_goes_among_the_enhanced_and_the_one_funscript_of_the_pair_moves_once(tmp_path):

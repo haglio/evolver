@@ -82,6 +82,14 @@ def test_what_origenerator_planned_is_counted_with_the_rest_and_a_file_it_names_
         {"originals AI images": 1}, {library_as_it_was.ORIGENERATOR_NAMES_NO_HOME: 1})
 
 
+def test_a_left_over_file_with_a_home_by_its_kind_is_counted_among_the_moves(library, tmp_path):
+    make_video(library.origenerator / "a_workflow/made_00001.png")
+
+    _code, said = _said()
+
+    assert (said["to move"], said["left where it is"]) == ({"kept in app_data": 1}, {})
+
+
 def test_asked_to_carry_out_it_moves_the_library_and_says_that_nothing_is_unproved(library, tmp_path):
     video = _a_full_video(library)
 

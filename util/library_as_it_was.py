@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import chain
 from pathlib import Path
@@ -55,6 +55,27 @@ class AsItWas:
     @property
     def filing(self) -> library_layout.Filing:
         return library_layout.Filing(self.library, reorganized=False)
+
+    @property
+    def scripts_tree(self) -> Path:
+        return funscript.scripts_tree_in(self.filing.records.parent)
+
+    @property
+    def generated_marks_tree(self) -> Path:
+        return funscript.generated_marks_tree_in(self.filing.records.parent)
+
+
+def homes_of_the_videos_moved(moves: Iterable[Move], *,
+                              from_folder: Path | None = None) -> dict[str, list[Path]]:
+    homes = {}
+    for move in moves:
+        if is_finalized_video_file(move.source) and (from_folder is None or move.source.is_relative_to(from_folder)):
+            homes.setdefault(move.source.stem, []).append(move.home)
+    return homes
+
+
+def in_the_trash_beside(home: Path, name: str) -> Path:
+    return library_layout.filed_again(home, stage=library_layout.TRASH).with_name(name)
 
 
 def library_as_shown_on_the_drive_of(folder: Path | None, library: Path, *,
@@ -131,7 +152,7 @@ def _planned_elsewhere(elsewhere: PlannedElsewhere, was: AsItWas, sizes: dict[Pa
         if file in sizes and is_finalized_video_file(file):
             yield from _with_what_is_kept_for_it(file, home, was, sizes)
         elif (size := _size_if_there(file)) is not None:
-            yield Move(file, home, _kind_filed_at(home, was.library), size)
+            yield Move(file, home, kind_filed_at(home, was.library), size)
 
 
 def _size_if_there(file: Path) -> int | None:
@@ -145,7 +166,7 @@ _KIND_KEPT_IN_A_TREE = {library_layout.METADATA: "records", library_layout.FUNSC
                         library_layout.AUDIO: "sounds"}
 
 
-def _kind_filed_at(home: Path, library: Path) -> str:
+def kind_filed_at(home: Path, library: Path) -> str:
     tree = home.relative_to(library).parts[0]
     if tree != library_layout.ITEMS:
         return _KIND_KEPT_IN_A_TREE.get(tree, f"kept in {tree}")
@@ -191,26 +212,21 @@ def _place_of_a_non_ai_video(video: Path, was: AsItWas, record: dict) -> Place |
                  category, video.relative_to(was.non_ai_videos).parts[0])
 
 
-ITS_ORIGINAL_IS_NOT_FOUND = "the video it was enhanced from is not found"
+ITS_ORIGINAL_HAS_NO_HOME_PLANNED = "the video it was enhanced from has no home planned"
 
 
 def _trashed_enhanced_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere,
                              wanted: Mapping[Move, None]) -> Iterator[Move | Left]:
     if was.ai_enhanced_trash is None:
         return
-    homes_of_originals = {}
-    for move in wanted:
-        if move.source.is_relative_to(was.ai_originals) and is_finalized_video_file(move.source):
-            homes_of_originals.setdefault(move.source.stem, []).append(move.home)
+    homes_of_originals = homes_of_the_videos_moved(wanted, from_folder=was.ai_originals)
     for trashed in sorted(file for file in sizes if file.is_relative_to(was.ai_enhanced_trash)
                           and is_finalized_video_file(file) and not elsewhere.plans(file)):
         match homes_of_originals.get(sorted_stem_of(trashed.stem), []):
             case [home]:
-                yield from _with_what_is_kept_for_it(
-                    trashed, library_layout.filed_again(home, stage=library_layout.TRASH).with_name(trashed.name),
-                    was, sizes)
+                yield from _with_what_is_kept_for_it(trashed, in_the_trash_beside(home, trashed.name), was, sizes)
             case _:
-                yield Left(trashed, ITS_ORIGINAL_IS_NOT_FOUND)
+                yield Left(trashed, ITS_ORIGINAL_HAS_NO_HOME_PLANNED)
 
 
 def _vr_videos_placed(was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | Left]:
@@ -227,12 +243,12 @@ def _vr_videos_placed(was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | L
                      vr_projection.filed_under(name, record), library_layout.NON_AI, category,
                      source).folder_in(was.library, library_layout.ITEMS) / name
         yield Move(vr.video, library_where_vr_is_kept / home.relative_to(was.library),
-                   _kind_filed_at(home, was.library), vr.video.stat().st_size)
+                   kind_filed_at(home, was.library), vr.video.stat().st_size)
         yield from _what_is_kept_for(vr.in_library, home, was, sizes)
 
 
 def _with_what_is_kept_for_it(video: Path, home: Path, was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move]:
-    yield Move(video, home, _kind_filed_at(home, was.library), sizes[video])
+    yield Move(video, home, kind_filed_at(home, was.library), sizes[video])
     yield from _what_is_kept_for(video, home, was, sizes)
 
 
@@ -242,7 +258,7 @@ def _what_is_kept_for(video: Path, home: Path, was: AsItWas, sizes: dict[Path, i
     for kept, its_home in ((was.filing.record_of(video), record_home),
                            (was.filing.script_of(video), funscript_home), (sound, sound_home)):
         if kept in sizes:
-            yield Move(kept, its_home, _kind_filed_at(its_home, was.library), sizes[kept])
+            yield Move(kept, its_home, kind_filed_at(its_home, was.library), sizes[kept])
 
 
 CUT_FROM_A_VIDEO_FOUND_BY_ITS_ID = "by its id"
@@ -310,14 +326,13 @@ def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhe
 
 
 def with_generated_marks_into_records(plan: Plan, was: AsItWas) -> Plan:
-    trees = was.filing.records.parent
-    scripts_tree, marks_tree = funscript.scripts_tree_in(trees), funscript.generated_marks_tree_in(trees)
     reorganized = library_layout.Filing(was.library, reorganized=True)
     unplanned = {stays.path for stays in plan.left if stays.why == NOTHING_PLANS_IT}
     marks = []
     for script, home in chain(((move.source, move.home) for move in plan.moves),
                               ((spare.source, spare.same_as) for spare in plan.spares)):
-        mark = funscript.generated_mark_of(script, scripts_tree=scripts_tree, marks_tree=marks_tree)
+        mark = funscript.generated_mark_of(script, scripts_tree=was.scripts_tree,
+                                          marks_tree=was.generated_marks_tree)
         if mark in unplanned:
             marks.append(Mark(mark, script_library.record_marked_for(home, reorganized), script_library.GENERATED))
     written = {mark.source for mark in marks}
