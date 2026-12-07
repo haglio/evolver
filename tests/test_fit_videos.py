@@ -67,7 +67,7 @@ def test_a_vr_video_is_never_measured_since_no_funestra_plays_it_flat():
     with workspace_temp_dir() as root:
         lib = LaneLibrary(root)
         with lib.config(GENAU_SOURCE, LIBRARY_ROOT=root):
-            touch_video(lib.non_ai / "bucket" / "video four_180_sbs.mp4")
+            touch_video(lib.genau_flicks / "VR" / "loop four_180_sbs.mp4")
             touch_video(lib.genau_flicks / "VR" / "loop three.mp4")
             measurer = _Measurer()
 
@@ -75,6 +75,19 @@ def test_a_vr_video_is_never_measured_since_no_funestra_plays_it_flat():
 
         assert measurer.measured == []
         assert (result.measured, result.vr) == (0, 2)
+
+
+def test_a_video_outside_the_vr_folders_is_measured_even_when_its_name_reads_like_a_vr_video():
+    with workspace_temp_dir() as root:
+        lib = LaneLibrary(root)
+        with lib.config(GENAU_SOURCE, LIBRARY_ROOT=root):
+            touch_video(lib.non_ai / "bucket" / "video nine_360p.mp4")
+            measurer = _Measurer()
+
+            result = fit_videos.run(measure=measurer)
+
+        assert measurer.measured == ["video nine_360p.mp4"]
+        assert (result.measured, result.vr) == (1, 0)
 
 
 def test_a_run_measures_no_more_videos_than_its_budget_and_leaves_the_rest_for_the_next():
