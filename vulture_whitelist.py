@@ -11,6 +11,9 @@ from __future__ import annotations
 # base implementation is called by name somewhere in the tree, so vulture
 # already sees them used and an entry would suppress nothing.
 _.drawFocus
+# Qt asks the table's delegate for the box a double-clicked Details cell opens in
+# (gui/main_window.py).
+_.createEditor
 # The drag-and-drop half of the same: Qt calls these on the widget the pointer
 # is over, and startDrag when a row is picked up (gui/queue_window.py).
 _.dropEvent

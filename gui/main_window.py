@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QItemDelegate,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -62,6 +63,11 @@ class _NoFocusRectDelegate(QItemDelegate):
 
     def drawFocus(self, painter, option, rect):
         pass
+
+    def createEditor(self, parent, option, index):
+        box = QLineEdit(parent)
+        box.setReadOnly(True)
+        return box
 
     def paint(self, painter, option, index):
         text = index.data(Qt.ItemDataRole.DisplayRole)
@@ -218,6 +224,7 @@ class RunDetailWidget(QWidget):
 
         details = details_of(stage.get("result"), stage.get("skip_reason"), stage_key, FLICK_WORDS)
         details_item = QTableWidgetItem(details)
+        details_item.setToolTip(as_rich_text(details))
         self._table.setItem(i, 4, details_item)
 
     def clear(self):

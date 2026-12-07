@@ -10,6 +10,7 @@ from PySide6.QtGui import QFont, QIcon, QPalette, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QToolBar,
     QToolButton,
@@ -63,6 +64,23 @@ class TestRunDetailRendering:
         widget.show_record(self._record())
         details = self._row_details(widget, STAGE_LABELS["metadata"])
         assert details == "0 prompts read, 58 failed to read"
+
+    def test_hovering_a_details_cell_shows_its_whole_text(self):
+        widget = RunDetailWidget()
+        widget.show_record(self._record())
+
+        row = _row_of(widget, STAGE_LABELS["metadata"])
+        assert widget._table.item(row, 4).toolTip() == as_rich_text("0 prompts read, 58 failed to read")
+
+    def test_double_clicking_a_details_cell_opens_it_to_copy_but_not_to_change(self):
+        widget = RunDetailWidget()
+        widget.show_record(self._record())
+        table = widget._table
+
+        table.editItem(table.item(_row_of(widget, STAGE_LABELS["metadata"]), 4))
+        [box] = table.findChildren(QLineEdit)
+
+        assert (box.isReadOnly(), box.text()) == (True, "0 prompts read, 58 failed to read")
 
     def test_the_stage_column_reads_the_stage_name_not_its_key(self):
         widget = RunDetailWidget()
