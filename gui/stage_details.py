@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from gui import hold_words
 from util import orientation, topaz
 
 NOTHING_TO_DO = "nothing to do"
@@ -383,7 +384,7 @@ def _summarize_nonai_upscale(result: dict[str, Any]) -> str:
             return f"{held_back} ({_whats_left(result)})"
         parts.append(held_back)
     elif result.get("start_deferred") and not result.get("in_flight"):
-        waiting = f"waiting ({result['start_deferred']})"
+        waiting = hold_words.said(result["start_deferred"])
         if not parts:
             return nothing_to_do([waiting, _whats_left(result)])
         parts.append(waiting)

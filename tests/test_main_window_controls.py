@@ -444,7 +444,7 @@ class TestNonAiUpscaleSummary:
 
     def test_an_idle_stage_says_why_nothing_is_running(self):
         summary = self._result(start_deferred="cooldown")
-        assert "cooldown" in summary
+        assert summary.startswith("nothing to do (waiting out the break Evolver takes after each enhancement, ")
 
     def test_always_reports_how_many_clips_are_left(self):
         assert "395 queued" in self._result()
@@ -477,7 +477,8 @@ class TestNonAiUpscaleSummary:
     def test_two_outcomes_of_one_run_read_as_a_list(self):
         summary = self._result(promoted="lagoon/1 clips/scene one.mp4", start_deferred="topaz_busy")
 
-        assert summary.startswith("finished lagoon/1 clips/scene one.mp4, waiting (topaz_busy), ")
+        assert summary.startswith("finished lagoon/1 clips/scene one.mp4, "
+                                  "waiting for another Topaz enhancement to finish, ")
 
     def test_a_run_that_started_nothing_says_so_first_and_how_far_along_in_parentheses(self):
         summary = self._result(pending=84, percent_complete=44, remaining_seconds=117_000.0)

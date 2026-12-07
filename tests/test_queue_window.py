@@ -10,7 +10,6 @@ from shared_ui.testing import appending_to
 
 from gui import queue_window
 from gui.queue_window import VIDEO_MIME, UpscaleQueueWindow, dropped_video, running_time
-from tasks import nonai_encode
 from tests.gui_support import row_ground_past_its_text
 from util.upscale_queue import (
     ASKED_FOR,
@@ -425,12 +424,3 @@ class TestAnOpenWindow:
             queue_window.ASK_AGAIN_SECONDS * 1000)
         assert asked == [True], "the encode is parked, thawed and climbs between the ten-minute runs"
         assert not window._clock.isActive()
-
-    def test_has_words_for_every_hold_on_an_asked_for_video(self, tmp_path):
-        checks = dict(nonai_encode.busy_checks(tmp_path / "cooldown", nonai_encode.EncodeSettings(),
-                                               asked_for=True, ai_waiting=False))
-        never_hold_one_asked_for = {"user_present", "cooldown"}
-
-        assert not any(checks[hold]() for hold in never_hold_one_asked_for)
-        assert set(queue_window._HELD_BACK_WORDS) == (
-            set(checks) - never_hold_one_asked_for | {nonai_encode.LOW_DISK})

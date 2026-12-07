@@ -16,6 +16,7 @@ from shared_ui.colors import BLUE
 from shared_ui.icons import qt_icon
 from shared_ui.spacing import MARGIN_STANDARD
 
+from gui import hold_words
 from gui.status_symbols import GRAY
 from util import upscale_queue
 from util.selection_highlight import SELECTION_HIGHLIGHT
@@ -43,14 +44,6 @@ _STATE_WORDS = {
     upscale_queue.ASKED_FOR: "Enhancing at your request",
     upscale_queue.STARTING: "Starting at your request",
     upscale_queue.FINISHING: "Done enhancing; Evolver's next run replaces the original with it",
-}
-
-_HELD_BACK_WORDS = {
-    "topaz_busy": "waiting for another Topaz enhancement to finish",
-    "low_ram": "waiting for memory to free up",
-    "ai_clips_waiting": "waiting for the newly downloaded AI videos, which go first",
-    "low_disk": "waiting for room on the drive",
-    "topaz_sign_in_expired": "waiting for you to sign in to the Topaz Video app",
 }
 
 _RUNS_NOW_TIP = ("Enhancing now, even while you're at the computer. "
@@ -326,7 +319,7 @@ def _queue_heading(rows: tuple) -> str:
 def _state_words(head: Head) -> str:
     words = _STATE_WORDS.get(head.state, head.state)
     if head.held_back:
-        return f"{words} — {_HELD_BACK_WORDS.get(head.held_back, head.held_back)}"
+        return f"{words} — {hold_words.said(head.held_back)}"
     if head.percent is not None:
         return f"{words} — {head.percent}% done"
     return words
