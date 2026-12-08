@@ -196,6 +196,47 @@ def test_a_vr_video_kept_only_in_pcloud_is_planned_where_pcloud_shows_the_librar
         (script, library / "funscripts/non_trash" / filed / "video one_180_lr.funscript")}, ())
 
 
+def _with_non_ai_videos_only_in_pcloud(tmp_path: Path) -> tuple[AsItWas, Path]:
+    library, drive = tmp_path / "this computer/library", tmp_path / "a pcloud drive"
+    in_pcloud = drive.joinpath(*library.parts[1:])
+    was = _as_it_was(library)
+    return replace(was, pcloud_drives=(drive,), kept_only_in_pcloud={
+        was.non_ai_videos: in_pcloud / was.non_ai_videos.relative_to(library)}), in_pcloud
+
+
+def test_a_non_ai_video_kept_only_in_pcloud_moves_within_pcloud_and_its_record_and_funscript_move_here(tmp_path):
+    was, in_pcloud = _with_non_ai_videos_only_in_pcloud(tmp_path)
+    as_the_library_names_it = was.non_ai_videos / "a source/3_done/video one.mp4"
+    video = make_video(was.kept_only_in_pcloud[was.non_ai_videos] / "a source/3_done/video one.mp4")
+    record = _recorded(was, as_the_library_names_it, kind=video_kind.FULL_LENGTH, shape="landscape")
+    script = make_video(was.filing.script_of(as_the_library_names_it))
+
+    plan = library_as_it_was.plan_of(was)
+
+    filed = "videos/2D/landscape/non_AI/full/a source"
+    assert (set(plan.moves), plan.left) == ({
+        Move(video, in_pcloud / "items/originals" / filed / "video one.mp4", "originals non_AI videos", 5),
+        Move(record, was.library / "metadata/originals" / filed / "video one.json", "records", record.stat().st_size),
+        Move(script, was.library / "funscripts/non_trash" / filed / "video one.funscript", "funscripts", 5)}, ())
+
+
+def test_the_folders_kept_only_in_pcloud_once_moved_are_the_highest_ones_nothing_kept_here_is_filed_under(tmp_path):
+    was, in_pcloud = _with_non_ai_videos_only_in_pcloud(tmp_path)
+    was = replace(was, vr_videos=in_pcloud / "videos/videos/VR")
+    make_video(was.kept_only_in_pcloud[was.non_ai_videos] / "a source/video one.mp4")
+    _recorded(was, was.non_ai_videos / "a source/video one.mp4", kind=video_kind.FULL_LENGTH, shape="landscape")
+    make_video(was.vr_videos / "a source/video two_180_lr.mp4")
+    _recorded(was, was.filing.items / "VR/a source/video two_180_lr.mp4", kind=video_kind.EXCERPT, shape="")
+    make_video(was.ai_originals / "a site/landscape/video three.mp4")
+
+    folders = library_as_it_was.folders_kept_only_in_pcloud_once_moved(library_as_it_was.plan_of(was), was)
+
+    assert folders == {
+        was.library / "items/originals/videos/2D/landscape/non_AI":
+            in_pcloud / "items/originals/videos/2D/landscape/non_AI",
+        was.library / "items/originals/videos/VR": in_pcloud / "items/originals/videos/VR"}
+
+
 def test_a_vr_video_whose_record_names_no_kind_stops_the_planning_too(tmp_path):
     was = replace(_as_it_was(tmp_path), vr_videos=tmp_path / "videos/videos/VR")
     make_video(was.vr_videos / "a source/video one.mp4")
@@ -289,6 +330,25 @@ def test_a_cut_whose_video_is_found_only_by_its_file_name_or_not_at_all_is_told_
         folder / "a source/cut one.mp4", folder / "other/cut two.mp4", folder / "other/cut three.mp4"}
     assert sorted(plan.ties) == [library_as_it_was.CUT_FROM_A_VIDEO_FOUND_BY_ITS_FILE_NAME,
                                  *[library_as_it_was.CUT_FROM_NO_VIDEO_FOUND] * 2]
+
+
+def test_a_cut_kept_only_in_pcloud_moves_within_pcloud_and_its_record_and_sound_move_here(tmp_path):
+    library, drive = tmp_path / "this computer/library", tmp_path / "a pcloud drive"
+    in_pcloud = drive.joinpath(*library.parts[1:])
+    was = _with_genau(library)
+    cuts = was.genau.flicks / "2D/non_AI"
+    was = replace(was, pcloud_drives=(drive,), kept_only_in_pcloud={cuts: in_pcloud / cuts.relative_to(library)})
+    cut = make_video(was.kept_only_in_pcloud[cuts] / "cut one.mp4")
+    record = _recorded(was, cuts / "cut one.mp4", kind=video_kind.EXCERPT, shape="portrait")
+    sound = make_video(was.genau.sounds / "cut one.mp3")
+
+    plan = library_as_it_was.plan_of(was)
+
+    filed = "flicks/2D/portrait/non_AI/genaumacher/other"
+    assert ({(move.source, move.home) for move in plan.moves}, plan.left) == ({
+        (cut, in_pcloud / "items/originals" / filed / "cut one.mp4"),
+        (record, library / "metadata/originals" / filed / "cut one.json"),
+        (sound, library / "audio/non_trash" / filed / "cut one.mp3")}, ())
 
 
 def test_a_cut_for_the_headset_goes_among_the_originals_of_the_projection_its_name_gives(tmp_path):

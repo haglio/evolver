@@ -133,6 +133,24 @@ def test_an_unfinished_encode_beside_a_non_ai_video_goes_to_the_items_trash_besi
         "trash non_AI videos", 5)
 
 
+def test_an_unfinished_encode_kept_only_in_pcloud_goes_to_the_trash_beside_its_video_within_pcloud(tmp_path):
+    library, drive = tmp_path / "this computer/library", tmp_path / "a pcloud drive"
+    in_pcloud = drive.joinpath(*library.parts[1:])
+    was = _as_it_was(library)
+    kept_in = in_pcloud / was.non_ai_videos.relative_to(library)
+    was = replace(was, pcloud_drives=(drive,), kept_only_in_pcloud={was.non_ai_videos: kept_in})
+    make_video(kept_in / "a source/video one.mp4")
+    write_sidecar(was.filing.record_of(was.non_ai_videos / "a source/video one.mp4"),
+                  {"video": {"type": video_kind.EXCERPT, "orientation": "portrait"}})
+    unfinished = make_video(kept_in / "a source/video one.partial.0123abcd")
+
+    plan = _filed(was)
+
+    assert _moved(plan, unfinished) == Move(
+        unfinished, in_pcloud / "items/trash/videos/2D/portrait/non_AI/clips/a source/video one.partial.0123abcd",
+        "trash non_AI videos", 5)
+
+
 def test_a_project_goes_to_the_app_data_of_the_tool_that_wrote_it_with_the_files_of_a_folder_only_it_wrote_in(
         tmp_path):
     was = _as_it_was(tmp_path)
