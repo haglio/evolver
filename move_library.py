@@ -19,6 +19,9 @@ NO_BATCH_SIZE = f"say how many files to move between waits for pCloud: {CARRY_OU
 IN_NEITHER_PLACE = "neither where it was nor in its home"
 FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME = 3
 ORIGENERATORS_PLAN = "origenerators_library_move_plan.json"
+FOLDERS_KEPT_ONLY_IN_PCLOUD = "folders kept only in pCloud once moved"
+THE_SETTINGS_DO_NOT_NAME_THEM = "the shared settings do not name every folder kept only in pCloud once moved"
+_PCLOUD, _ITS_FOLDERS = "pcloud", "folders"
 
 
 def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monotonic) -> int:
@@ -28,13 +31,15 @@ def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monot
         failed, told = _carried_out_in_batches(was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
     elif asked == [PROVE]:
         kept = library_reorganization.kept(_plan_file())
-        failed, told = _the_proof_reported(library_reorganization.unproved(kept), kept)
+        failed, told = _the_proof_reported(library_reorganization.unproved(kept), kept, was)
     else:
         plan = _plan_of(was)
-        radio = _the_radios_videos_filed_by(plan)
+        radio = _the_radios_videos_filed_by(plan, was)
         failed, told = False, {**plan.counts(), "wanting one home": library_reorganization.wanting_one_home(
             plan, was.library, folders_deep=FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME),
-            "radio's videos": {"to move": radio.files, "places": len(radio.places)}}
+            "radio's videos": {"to move": radio.files, "places": len(radio.places)},
+            "moved within pCloud": sum(not move.home.is_relative_to(was.library) for move in plan.moves),
+            FOLDERS_KEPT_ONLY_IN_PCLOUD: _told(library_as_it_was.folders_kept_only_in_pcloud_once_moved(plan, was))}
     print(json.dumps(told), file=out or sys.stdout)
     return 1 if failed else 0
 
@@ -46,9 +51,46 @@ def _the_library_as_it_was() -> library_as_it_was.AsItWas:
         made_by_origenerator=lanes.ORIGENERATOR_SOURCE,
         made_for_genau=lanes.genau_source(),
         vr_videos=lanes.where_vr_videos_are_kept(), pcloud_drives=where_pcloud_drive_shows_pcloud(),
+        kept_only_in_pcloud=_folders_kept_only_in_pcloud(),
         genau=library_as_it_was.GenauAsItWas(
             flicks=lanes.genau_flicks_dir(), sounds=config.GENAU_AUDIO_DIR, sessions=config.GENAUMACHER_SESSIONS_DIR,
             kept_among=config.GENAU_FLICK_WORDS[1]))
+
+
+class NoPcloudDriveShowsIt(Exception):
+    pass
+
+
+def _named_kept_only_in_pcloud() -> dict[str, str]:
+    return haglio_settings.load().get(_PCLOUD, {}).get(_ITS_FOLDERS, {})
+
+
+def _folders_kept_only_in_pcloud() -> dict[Path, Path]:
+    return {Path(here): _where_a_pcloud_drive_shows(in_pcloud)
+            for here, in_pcloud in _named_kept_only_in_pcloud().items()}
+
+
+def _where_a_pcloud_drive_shows(in_pcloud: str) -> Path:
+    for drive in where_pcloud_drive_shows_pcloud():
+        if drive.is_dir():
+            return drive.joinpath(*in_pcloud.strip("/").split("/"))
+    raise NoPcloudDriveShowsIt(in_pcloud)
+
+
+def _told(folders: dict[Path, Path]) -> list[list[str]]:
+    return sorted([str(here), str(in_pcloud)] for here, in_pcloud in folders.items())
+
+
+class _TheSettingsDoNotNameThem(Exception):
+    pass
+
+
+def _with_its_pcloud_folders_named_in_the_settings(plan: library_reorganization.Plan,
+                                                   was: library_as_it_was.AsItWas) -> library_reorganization.Plan:
+    folders = library_as_it_was.folders_kept_only_in_pcloud_once_moved(plan, was)
+    if not set(folders) <= set(map(Path, _named_kept_only_in_pcloud())):
+        raise _TheSettingsDoNotNameThem(_told(folders))
+    return plan
 
 
 def _plan_file() -> Path:
@@ -96,32 +138,38 @@ def _carried_out_in_batches(was: library_as_it_was.AsItWas, sizes: list[str], pc
 def _carried_out(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches) -> tuple[bool, dict]:
     try:
         unproved = library_reorganization.moved_and_proved(
-            _plan_file(), lambda: _with_the_radios_videos_in_one_place(_plan_of(was)), batches=batches,
+            _plan_file(), lambda: _with_its_pcloud_folders_named_in_the_settings(
+                _with_the_radios_videos_in_one_place(_plan_of(was), was), was), batches=batches,
             way_out=_plan_file().with_name("library_move_way_out"))
     except library_reorganization.SomethingIsLeft as left:
         return True, {"left where it is": left.counts}
     except library_folder_setting.FiledInSeveralPlaces as several:
         return True, {"refused": str(several)}
+    except _TheSettingsDoNotNameThem as unnamed:
+        return True, {"refused": THE_SETTINGS_DO_NOT_NAME_THEM, FOLDERS_KEPT_ONLY_IN_PCLOUD: unnamed.args[0]}
     kept = library_reorganization.kept(_plan_file())
     library_reorganization.make_every_folder(kept, was.library, projections=vr_projection.OF_VR_VIDEOS,
                                              flicks=was.genau.kept_among)
-    return _the_proof_reported(unproved, kept)
+    return _the_proof_reported(unproved, kept, was)
 
 
-def _the_radios_videos_filed_by(plan: library_reorganization.Plan) -> library_folder_setting.FiledByTheMove:
-    return library_folder_setting.filed_by_the_move(haglio_settings.load(), haglio_settings.RADIO_VIDEOS,
-                                                    ((move.source, move.home) for move in plan.moves))
+def _the_radios_videos_filed_by(plan: library_reorganization.Plan,
+                                was: library_as_it_was.AsItWas) -> library_folder_setting.FiledByTheMove:
+    return library_folder_setting.filed_by_the_move(
+        haglio_settings.load(), haglio_settings.RADIO_VIDEOS,
+        ((was.as_the_library_names(move.source), move.home) for move in plan.moves))
 
 
-def _with_the_radios_videos_in_one_place(plan: library_reorganization.Plan) -> library_reorganization.Plan:
-    _the_radios_videos_filed_by(plan).setting()
+def _with_the_radios_videos_in_one_place(plan: library_reorganization.Plan,
+                                         was: library_as_it_was.AsItWas) -> library_reorganization.Plan:
+    _the_radios_videos_filed_by(plan, was).setting()
     return plan
 
 
-def _the_proof_reported(unproved: list[library_reorganization.Left],
-                        kept: library_reorganization.Plan) -> tuple[bool, dict]:
+def _the_proof_reported(unproved: list[library_reorganization.Left], kept: library_reorganization.Plan,
+                        was: library_as_it_was.AsItWas) -> tuple[bool, dict]:
     if not unproved:
-        haglio_settings.say_the_library_is_reorganized(_the_radios_videos_filed_by(kept).setting())
+        haglio_settings.say_the_library_is_reorganized(_the_radios_videos_filed_by(kept, was).setting())
     return bool(unproved), {"not proved": dict(Counter(wrong.why for wrong in unproved))}
 
 
