@@ -266,6 +266,22 @@ def test_a_mark_file_becomes_a_field_of_its_record_and_the_mark_leaves_the_libra
     assert (mark.exists(), list((tmp_path / "way out").iterdir())) == (False, [])
 
 
+def test_a_moved_file_is_proved_by_where_it_is_and_its_size_without_being_opened(tmp_path, monkeypatch):
+    video = _file(tmp_path / "a pcloud drive/as it was/video one.mp4")
+    plan = library_reorganization.planned([_move(video, tmp_path / "a pcloud drive/items/originals/video one.mp4")])
+    library_reorganization.carry_out(plan)
+
+    def opened(*_asked, **_how):
+        raise AssertionError("the proof opened a file")
+
+    with monkeypatch.context() as nothing_opens:
+        nothing_opens.setattr("builtins.open", opened)
+        nothing_opens.setattr("os.open", opened)
+        unproved = library_reorganization.unproved(plan)
+
+    assert unproved == []
+
+
 def test_a_mark_still_there_or_a_record_that_does_not_say_what_the_mark_said_is_not_proved(tmp_path):
     mark, record, plan = _a_mark_and_its_record(tmp_path)
 

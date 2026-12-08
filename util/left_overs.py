@@ -15,7 +15,6 @@ from util.library_as_it_was import (
 )
 from util.library_reorganization import TWO_WANT_ONE_HOME, Left, Move, Plan, planned
 from util.media_files import (
-    is_finalized_video_file,
     is_finished_video_name,
     is_partial_path,
     partial_stem,
@@ -37,7 +36,7 @@ _STILLS = frozenset({".png", ".gif", ".jpg", ".jpeg", ".webp"})
 
 def filed(plan: Plan, was: AsItWas) -> Plan:
     unplanned = [stays.path for stays in plan.left if stays.why == NOTHING_PLANS_IT]
-    known = _Known(was, _Videos.of(plan, was.library), _Projects.among(unplanned, was.scripts_tree.parent / PROJECTS))
+    known = _Known(was, _Videos.of(plan, was), _Projects.among(unplanned, was.scripts_tree.parent / PROJECTS))
     moves, left = [], []
     for stays in plan.left:
         home = known.home_of(stays.path) if stays.why == NOTHING_PLANS_IT else None
@@ -46,7 +45,8 @@ def filed(plan: Plan, was: AsItWas) -> Plan:
         elif isinstance(home, str):
             left.append(Left(stays.path, home))
         else:
-            moves.append(Move(stays.path, home, kind_filed_at(home, was.library), stays.path.stat().st_size))
+            move = was.moved_where_it_is_kept(Move(stays.path, home, kind_filed_at(home, was.library), 0))
+            moves.append(replace(move, size=move.source.stat().st_size))
     taken = {move.home for move in plan.moves}
     homed = planned((move for move in moves if move.home not in taken),
                     [*left, *(Left(move.source, TWO_WANT_ONE_HOME) for move in moves if move.home in taken)])
@@ -61,9 +61,11 @@ class _Videos:
     library: Path
 
     @classmethod
-    def of(cls, plan: Plan, library: Path) -> _Videos:
-        return cls(homes_of_the_videos_moved(plan.moves), frozenset(stays.path.stem for stays in plan.left if is_finalized_video_file(stays.path)),
-                   library)
+    def of(cls, plan: Plan, was: AsItWas) -> _Videos:
+        homes = {stem: [was.as_the_library_names(home) for home in its_homes]
+                 for stem, its_homes in homes_of_the_videos_moved(plan.moves).items()}
+        return cls(homes, frozenset(stays.path.stem for stays in plan.left if is_finished_video_name(stays.path)),
+                   was.library)
 
     def trash_place_in(self, tree: str, file: Path) -> Path | str | None:
         named = _name_of_its_video(file)

@@ -22,7 +22,7 @@ from app_support.pcloud.places import library_in_pcloud
 from util import lanes, script_library
 from util import video_kind as recorded
 from util.library_reorganization import Left, Mark, Move, Plan, planned
-from util.media_files import is_finalized_video_file
+from util.media_files import is_finished_video_name
 from util.versions import is_processed_stem, sorted_stem_of
 
 NOTHING_PLANS_IT = "nothing plans a home for it"
@@ -51,6 +51,7 @@ class AsItWas:
     vr_videos: Path | None = None
     pcloud_drives: Sequence[Path] = ()
     genau: GenauAsItWas | None = None
+    kept_only_in_pcloud: Mapping[Path, Path] = field(default_factory=dict)
 
     @property
     def filing(self) -> library_layout.Filing:
@@ -64,12 +65,33 @@ class AsItWas:
     def generated_marks_tree(self) -> Path:
         return funscript.generated_marks_tree_in(self.filing.records.parent)
 
+    @property
+    def folders_kept_elsewhere(self) -> dict[Path, Path]:
+        vr = {} if self.vr_videos is None else {self.filing.items / lanes.VR_FOLDER: self.vr_videos}
+        return {**self.kept_only_in_pcloud, **vr}
+
+    def moved_where_it_is_kept(self, move: Move) -> Move:
+        for named, kept_in in self.folders_kept_elsewhere.items():
+            if move.source.is_relative_to(named):
+                its_library = library_as_shown_on_the_drive_of(
+                    kept_in, self.library, pcloud_drives=self.pcloud_drives) or self.library
+                return replace(move, source=kept_in / move.source.relative_to(named),
+                               home=its_library / move.home.relative_to(self.library))
+        return move
+
+    def as_the_library_names(self, file: Path) -> Path:
+        for named, kept_in in self.folders_kept_elsewhere.items():
+            if file.is_relative_to(kept_in):
+                return named / file.relative_to(kept_in)
+        shown_in = library_as_shown_on_the_drive_of(file, self.library, pcloud_drives=self.pcloud_drives)
+        return file if shown_in is None else self.library / file.relative_to(shown_in)
+
 
 def homes_of_the_videos_moved(moves: Iterable[Move], *,
                               from_folder: Path | None = None) -> dict[str, list[Path]]:
     homes = {}
     for move in moves:
-        if is_finalized_video_file(move.source) and (from_folder is None or move.source.is_relative_to(from_folder)):
+        if is_finished_video_name(move.source) and (from_folder is None or move.source.is_relative_to(from_folder)):
             homes.setdefault(move.source.stem, []).append(move.home)
     return homes
 
@@ -84,6 +106,21 @@ def library_as_shown_on_the_drive_of(folder: Path | None, library: Path, *,
         if folder is not None and folder.is_relative_to(drive):
             return drive.joinpath(*library_in_pcloud(library, pcloud_drives=pcloud_drives).strip("/").split("/"))
     return None
+
+
+def folders_kept_only_in_pcloud_once_moved(plan: Plan, was: AsItWas) -> dict[Path, Path]:
+    filed_under_here = {folder for move in plan.moves if move.home.is_relative_to(was.library)
+                        for folder in move.home.relative_to(was.library).parents}
+    folders = {}
+    for move in plan.moves:
+        shown_in = library_as_shown_on_the_drive_of(move.home, was.library, pcloud_drives=was.pcloud_drives)
+        if shown_in is None:
+            continue
+        folder = move.home.relative_to(shown_in).parent
+        while len(folder.parts) > 1 and folder.parent not in filed_under_here:
+            folder = folder.parent
+        folders[was.library / folder] = shown_in / folder
+    return folders
 
 
 ORIGENERATOR_NAMES_NO_HOME = "Origenerator names no home for it"
@@ -114,42 +151,51 @@ class RecordsNameNoKindOrNoShape(Exception):
 
 
 def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHERE) -> Plan:
-    sizes = _sizes_of_every_file_under(was.filing.records.parent)
-    wanted, left = {}, []
-    for found in chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere),
-                       _vr_videos_placed(was, sizes)):
-        _sorted_into(found, wanted, left)
-    for found in _trashed_enhanced_placed(was, sizes, elsewhere, wanted):
-        _sorted_into(found, wanted, left)
+    sizes = _sizes_of_every_file_under(was.filing.records.parent, was.kept_only_in_pcloud)
+    found = _Found(was)
+    found.take(chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere),
+                     _vr_videos_placed(was, sizes)))
+    found.take(_trashed_enhanced_placed(was, sizes, elsewhere, found.wanted))
     ties = []
-    for found in _cuts_placed(was, sizes, elsewhere, _VideosCutFrom.among(wanted), ties):
-        _sorted_into(found, wanted, left)
-    if unfiled := sum(stays.why == _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE for stays in left):
+    found.take(_cuts_placed(was, sizes, elsewhere, _VideosCutFrom.among(found.wanted), ties))
+    if unfiled := sum(stays.why == _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE for stays in found.left):
         raise RecordsNameNoKindOrNoShape(f"the records of {unfiled} non-AI videos name no kind or no shape")
-    spoken_for = {move.source for move in wanted} | {stays.path for stays in left}
-    return replace(planned(wanted, [*left, *(Left(file, NOTHING_PLANS_IT) for file in sizes if file not in spoken_for)]),
-                   ties=tuple(ties))
+    return replace(planned(found.wanted, [*found.left, *(
+        Left(file, NOTHING_PLANS_IT) for file in sizes if file not in found.spoken_for)]), ties=tuple(ties))
 
 
-def _sorted_into(found: Move | Left, wanted: dict[Move, None], left: list[Left]) -> None:
-    if isinstance(found, Left):
-        left.append(found)
-    else:
-        wanted[found] = None
+@dataclass
+class _Found:
+    was: AsItWas
+    wanted: dict[Move, None] = field(default_factory=dict)
+    left: list[Left] = field(default_factory=list)
+    spoken_for: set[Path] = field(default_factory=set)
+
+    def take(self, placed: Iterable[Move | Left]) -> None:
+        for one in placed:
+            if isinstance(one, Left):
+                self.left.append(one)
+                self.spoken_for.add(one.path)
+            else:
+                self.wanted[self.was.moved_where_it_is_kept(one)] = None
+                self.spoken_for.add(one.source)
 
 
-def _sizes_of_every_file_under(folder: Path) -> dict[Path, int]:
+def _sizes_of_every_file_under(folder: Path, kept_elsewhere: Mapping[Path, Path]) -> dict[Path, int]:
     sizes = {}
-    for parent, _folders, _names in os.walk(folder):
-        with os.scandir(parent) as entries:
-            sizes.update({Path(entry.path): entry.stat().st_size for entry in entries if entry.is_file()})
+    for named, kept_in in ((folder, folder), *kept_elsewhere.items()):
+        for parent, folders, _names in os.walk(kept_in):
+            folders[:] = [inside for inside in folders if Path(parent, inside) not in kept_elsewhere]
+            with os.scandir(parent) as entries:
+                sizes.update({named / Path(entry.path).relative_to(kept_in): entry.stat().st_size
+                              for entry in entries if entry.is_file()})
     return sizes
 
 
 def _planned_elsewhere(elsewhere: PlannedElsewhere, was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | Left]:
     yield from (Left(file, ORIGENERATOR_NAMES_NO_HOME) for file in elsewhere.with_no_home)
     for file, home in elsewhere.homes.items():
-        if file in sizes and is_finalized_video_file(file):
+        if file in sizes and is_finished_video_name(file):
             yield from _with_what_is_kept_for_it(file, home, was, sizes)
         elif (size := _size_if_there(file)) is not None:
             yield Move(file, home, kind_filed_at(home, was.library), size)
@@ -175,7 +221,7 @@ def kind_filed_at(home: Path, library: Path) -> str:
 
 
 def _placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere) -> Iterator[Move | Left]:
-    for video in (file for file in sizes if is_finalized_video_file(file) and not elsewhere.plans(file)):
+    for video in (file for file in sizes if is_finished_video_name(file) and not elsewhere.plans(file)):
         place = _place_of(video, was)
         if isinstance(place, Place):
             yield from _with_what_is_kept_for_it(
@@ -221,7 +267,7 @@ def _trashed_enhanced_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: Pl
         return
     homes_of_originals = homes_of_the_videos_moved(wanted, from_folder=was.ai_originals)
     for trashed in sorted(file for file in sizes if file.is_relative_to(was.ai_enhanced_trash)
-                          and is_finalized_video_file(file) and not elsewhere.plans(file)):
+                          and is_finished_video_name(file) and not elsewhere.plans(file)):
         match homes_of_originals.get(sorted_stem_of(trashed.stem), []):
             case [home]:
                 yield from _with_what_is_kept_for_it(trashed, in_the_trash_beside(home, trashed.name), was, sizes)
@@ -230,20 +276,17 @@ def _trashed_enhanced_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: Pl
 
 
 def _vr_videos_placed(was: AsItWas, sizes: dict[Path, int]) -> Iterator[Move | Left]:
-    library_where_vr_is_kept = library_as_shown_on_the_drive_of(
-        was.vr_videos, was.library, pcloud_drives=was.pcloud_drives) or was.library
     for vr in lanes.vr_videos_kept_in(was.vr_videos, was.filing.items):
         record = read_json_or_empty(was.filing.record_of(vr.in_library))
         category = _CATEGORY_OF_A_KIND.get(recorded.kind_of(record))
         source, *_folders_inside_it, name = vr.video.relative_to(was.vr_videos).parts
         if category is None:
-            yield Left(vr.video, _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE)
+            yield Left(vr.in_library, _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE)
             continue
         home = Place(library_layout.ORIGINALS, library_layout.VIDEOS, library_layout.VR,
                      vr_projection.filed_under(name, record), library_layout.NON_AI, category,
                      source).folder_in(was.library, library_layout.ITEMS) / name
-        yield Move(vr.video, library_where_vr_is_kept / home.relative_to(was.library),
-                   kind_filed_at(home, was.library), vr.video.stat().st_size)
+        yield Move(vr.in_library, home, kind_filed_at(home, was.library), vr.video.stat().st_size)
         yield from _what_is_kept_for(vr.in_library, home, was, sizes)
 
 
@@ -302,7 +345,7 @@ def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhe
         return
     for kept_in, stage in ((was.genau.flicks, None),
                            (flick_folder.trash_folder_beside(was.genau.flicks), library_layout.TRASH)):
-        for cut in sorted(file for file in sizes if file.is_relative_to(kept_in) and is_finalized_video_file(file)
+        for cut in sorted(file for file in sizes if file.is_relative_to(kept_in) and is_finished_video_name(file)
                           and not elsewhere.plans(file)):
             if cut.is_relative_to(flick_folder.ai_flicks_in(kept_in)):
                 yield Left(cut, ORIGENERATORS_TO_PLACE)
