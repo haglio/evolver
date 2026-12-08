@@ -147,17 +147,6 @@ def file_size(path: Path) -> int:
         return 0
 
 
-def unique_path(path: Path) -> Path:
-    if not path.exists():
-        return path
-    number = 2
-    while True:
-        candidate = path.with_name(f"{path.stem} ({number}){path.suffix}")
-        if not candidate.exists():
-            return candidate
-        number += 1
-
-
 def path_key(path: str | Path) -> str:
     return str(path).strip().lower()
 

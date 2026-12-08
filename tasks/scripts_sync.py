@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
 
+from app_support.free_names import first_free_path
+
 import config
 from tasks.script_versions import (
     VersionCopies,
@@ -23,7 +25,6 @@ from util.media_files import (
     library_videos,
     reachable,
     remove_empty_dirs,
-    unique_path,
 )
 from util.script_library import (
     carry_mark,
@@ -308,7 +309,7 @@ def _shown(script_path: Path, trees: Trees) -> str:
 
 
 def _park(script_path: Path, trees: Trees) -> str:
-    dest = unique_path(trees.unmatched / script_path.name)
+    dest = first_free_path(trees.unmatched / script_path.name)
     try:
         trees.unmatched.mkdir(parents=True, exist_ok=True)
         shutil.move(str(script_path), str(dest))
