@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from app_support import funscript, haglio_settings, video_kind
 from app_support.json_store import read_json_or_empty
+from app_support.pcloud.places import library_in_pcloud
 
 import move_library
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
@@ -64,7 +65,8 @@ def test_asked_for_nothing_it_tells_the_plan_in_counts_and_touches_no_file(libra
                                 "cuts tied to the video they were cut from": {},
                                 "spare copies to delete": {}, "marks to write into records": {},
                                 "left where it is": {"nothing plans a home for it": 1},
-                                "wanting one home": {}, "radio's videos": {"to move": 0, "places": 0}})
+                                "wanting one home": {}, "radio's videos": {"to move": 0, "places": 0},
+                                "moved within pCloud": 0, "folders kept only in pCloud once moved": []})
     assert sorted(tmp_path.rglob("*")) == there_before
     assert (video.exists(), stray.exists()) == (True, True)
 
@@ -260,6 +262,73 @@ def test_genaus_cuts_are_planned_from_its_folder_with_their_sounds_and_told_by_h
     assert (code, said["to move"], said["cuts tied to the video they were cut from"]) == (
         0, {"originals non_AI flicks": 1, "records": 1, "sounds": 1}, {"not at all": 1})
     assert cut.exists()
+
+
+@pytest.fixture
+def non_ai_videos_only_in_pcloud(library, tmp_path, monkeypatch):
+    drive = tmp_path / "a pcloud drive"
+    monkeypatch.setattr(move_library, "where_pcloud_drive_shows_pcloud", lambda: (drive,))
+    in_pcloud = drive.joinpath(*(tmp_path / "library").parts[1:])
+    _name_kept_only_in_pcloud(library.non_ai, tmp_path)
+    write_sidecar(library.metadata / "2D/non_AI/a source/video one.json",
+                  {"video": {"type": video_kind.FULL_LENGTH, "orientation": "landscape"}})
+    make_video(in_pcloud / "videos/videos/2D/non_AI/a source/video one.mp4")
+    return in_pcloud
+
+
+def _name_kept_only_in_pcloud(folder: Path, tmp_path) -> None:
+    settings = Path(haglio_settings.settings_file())
+    named = read_json_or_empty(settings).get("pcloud", {}).get("folders", {})
+    write_sidecar(settings, {**haglio_settings.EXAMPLE, "library_root": str(tmp_path / "library"), "pcloud": {
+        "folders": {**named, str(folder): library_in_pcloud(folder, pcloud_drives=())}}})
+
+
+_FILED_ONLY_IN_PCLOUD = "items"
+
+
+def test_asked_for_nothing_it_lists_the_folders_kept_only_in_pcloud_once_moved_and_counts_what_moves_within_it(
+        library, tmp_path, non_ai_videos_only_in_pcloud):
+    _code, said = _said()
+
+    assert (said["to move"], said["moved within pCloud"], said["folders kept only in pCloud once moved"]) == (
+        {"originals non_AI videos": 1, "records": 1}, 1,
+        [[str(tmp_path / "library" / _FILED_ONLY_IN_PCLOUD), str(non_ai_videos_only_in_pcloud / _FILED_ONLY_IN_PCLOUD)]])
+
+
+def test_asked_to_carry_out_before_the_settings_name_the_folders_kept_only_in_pcloud_it_refuses_and_moves_nothing(
+        library, tmp_path, non_ai_videos_only_in_pcloud):
+    video = non_ai_videos_only_in_pcloud / "videos/videos/2D/non_AI/a source/video one.mp4"
+
+    code, said = _said(*IN_BATCHES_OF_A_HUNDRED)
+
+    assert (code, said["refused"], said["folders kept only in pCloud once moved"], video.is_file()) == (
+        1, move_library.THE_SETTINGS_DO_NOT_NAME_THEM,
+        [[str(tmp_path / "library" / _FILED_ONLY_IN_PCLOUD), str(non_ai_videos_only_in_pcloud / _FILED_ONLY_IN_PCLOUD)]],
+        True)
+
+
+def test_carried_out_once_the_settings_name_them_a_video_kept_only_in_pcloud_moves_within_pcloud_and_is_proved(
+        library, tmp_path, non_ai_videos_only_in_pcloud):
+    _name_kept_only_in_pcloud(tmp_path / "library" / _FILED_ONLY_IN_PCLOUD, tmp_path)
+
+    code, said = _said(*IN_BATCHES_OF_A_HUNDRED)
+
+    filed = "videos/2D/landscape/non_AI/full/a source"
+    assert (code, said["not proved"]) == (0, {})
+    assert (non_ai_videos_only_in_pcloud / "items/originals" / filed / "video one.mp4").is_file()
+    assert (tmp_path / "library/metadata/originals" / filed / "video one.json").is_file()
+    assert not (tmp_path / "library/items/originals" / filed / "video one.mp4").exists()
+
+
+def test_the_radios_videos_kept_only_in_pcloud_are_counted_by_the_folder_the_library_names_them_in(
+        library, non_ai_videos_only_in_pcloud):
+    settings = Path(haglio_settings.settings_file())
+    write_sidecar(settings, {**read_json_or_empty(settings),
+                             haglio_settings.RADIO_VIDEOS: "videos/videos/2D/non_AI/a source"})
+
+    _code, said = _said()
+
+    assert said["radio's videos"] == {"to move": 1, "places": 1}
 
 
 def _radio_clips(library: LaneLibrary, tmp_path, *shapes: str) -> list[Path]:
