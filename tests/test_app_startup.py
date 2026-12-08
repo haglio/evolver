@@ -9,11 +9,11 @@ from unittest.mock import MagicMock, Mock, call, patch
 import pytest
 from app_support import haglio_settings
 from app_support.testing import start_again_stand_in, update_waiting_for
-from PySide6.QtCore import QEvent, QPoint
-from PySide6.QtGui import QColor, QHelpEvent
+from PySide6.QtCore import QEvent
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QToolTip
 from shared_ui.palette import BLUE
-from shared_ui.testing import questions_answered
+from shared_ui.testing import hover, questions_answered
 from shared_ui.tooltip_shape import shaped
 
 import config
@@ -90,7 +90,7 @@ class TestAppStartup:
         request.addfinalizer(label.close)
         request.addfinalizer(QToolTip.hideText)
 
-        QAPP.sendEvent(label, QHelpEvent(QEvent.Type.ToolTip, QPoint(2, 2), label.mapToGlobal(QPoint(2, 2))))
+        hover(label)
 
         assert QToolTip.text() == shaped("word " * 40)
 
