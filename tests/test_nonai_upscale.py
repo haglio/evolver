@@ -7,7 +7,7 @@ import time
 import unittest
 import unittest.mock
 
-from app_support import funscript
+from app_support import funscript, video_probe
 
 import config
 from tasks import nonai_encode, nonai_files, nonai_upscale
@@ -260,6 +260,54 @@ class TestStartGuards(unittest.TestCase):
 
             assert result.started == "lagoon/0 unsorted/a.mp4"
             assert result.start_deferred == ""
+
+
+def no_answer_to_whoever_listens_for_one(answered):
+    def probe(file, prober=video_probe.BEHIND_HIM):
+        if prober.says_no_answer:
+            raise video_probe.NoAnswer(str(file))
+        return answered
+    return unittest.mock.Mock(side_effect=probe)
+
+
+def asked_listening_for_no_answer(probe) -> int:
+    return sum(1 for call in probe.call_args_list if call.args[1:] and call.args[1].says_no_answer)
+
+
+class TestAStartPCloudNeverAnswersAbout(unittest.TestCase):
+    def test_lists_no_video_as_never_enhanced_and_tries_no_other_this_run(self):
+        for unanswered in ("duration", "orientation", "videoai"):
+            with self.subTest(unanswered=unanswered), workspace_temp_dir() as root:
+                overrides = library_overrides(root)
+                make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+                make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
+
+                stack, mocks = probes()
+                mocks[unanswered].side_effect = no_answer_to_whoever_listens_for_one(
+                    mocks[unanswered].return_value).side_effect
+                with override_config(**overrides), stack:
+                    result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
+
+                assert (result.started, result.start_deferred) == ("", "no_answer")
+                mocks["popen"].assert_not_called()
+                assert asked_listening_for_no_answer(mocks[unanswered]) == 1
+                assert not overrides["NONAI_SKIP_LIST"].exists()
+                assert not overrides["NONAI_ATTEMPTS_FILE"].exists()
+
+    def test_the_video_you_asked_for_stays_asked_for(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
+            ask_for(overrides, "lagoon/0 unsorted/b.mp4")
+
+            stack, mocks = probes(idle_seconds=5.0)
+            mocks["duration"].side_effect = no_answer_to_whoever_listens_for_one(100.0).side_effect
+            with override_config(**overrides), stack:
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, take_requests=True))
+
+            assert (result.started, result.start_deferred) == ("", "no_answer")
+            assert request_of(overrides) == nonai_job.Request("lagoon/0 unsorted/b.mp4", held_back="no_answer")
+            assert not overrides["NONAI_SKIP_LIST"].exists()
 
 
 class TestRunStartsWhatYouAskedFor(unittest.TestCase):
@@ -1384,6 +1432,52 @@ class TestAnArchiveThatCannotBeReached(unittest.TestCase):
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
             assert f"WARNING:tasks.nonai_upscale:The enhancement of {source} is finished and waits until {archive} can be reached to take the original." in logged.output
+
+
+class TestALengthCheckPCloudNeverAnswered(unittest.TestCase):
+    def test_keeps_the_encode_and_spends_no_try(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, tmp, out = write_job(root, overrides, expected=100.0)
+            overrides["NONAI_ATTEMPTS_FILE"].write_text(
+                json.dumps({"lagoon/0 unsorted/busy.mp4": nonai_encode.EncodeSettings().max_attempts}),
+                encoding="utf-8")
+
+            stack, mocks = probes(is_running=False)
+            mocks["duration"].side_effect = no_answer_to_whoever_listens_for_one(None).side_effect
+            with override_config(**overrides), stack:
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (result.failed, result.promoted) == ("", "")
+            assert (result.in_flight, result.no_answer) == ("lagoon/0 unsorted/busy.mp4", True)
+            assert (source.exists(), tmp.exists(), out.exists()) == (True, True, False)
+            assert overrides["NONAI_JOB_STATE_FILE"].exists()
+            assert not overrides["NONAI_SKIP_LIST"].exists()
+
+    def test_an_encode_adopted_while_pcloud_gave_no_answer_about_its_original_is_measured_at_the_end(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            write_job(root, overrides, expected=0.0)
+
+            stack, _ = probes(is_running=False, duration=100.0)
+            with override_config(**overrides), stack:
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (result.promoted, result.failed) == ("lagoon/0 unsorted/busy.mp4", "")
+
+    def test_the_next_run_that_hears_its_length_promotes_it(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            write_job(root, overrides, expected=100.0)
+
+            stack, mocks = probes(is_running=False, duration=100.0)
+            with override_config(**overrides), stack:
+                mocks["duration"].side_effect = no_answer_to_whoever_listens_for_one(100.0).side_effect
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+                mocks["duration"].side_effect = None
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert result.promoted == "lagoon/0 unsorted/busy.mp4"
 
 
 class TestPromotionCarriesTheRecord(unittest.TestCase):

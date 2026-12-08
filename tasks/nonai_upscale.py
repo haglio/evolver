@@ -6,6 +6,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support import video_probe
+
 import config
 from tasks import nonai_encode, nonai_progress, nonai_request
 from tasks.nonai_encode import EncodeSettings, StartAttempt
@@ -46,6 +48,7 @@ class NonAiUpscaleResult(StageResult):
     deferred_low_disk: bool = False
     on_request: bool = False
     unreachable_archive: str = ""
+    no_answer: bool = False
 
     @property
     def ok(self) -> bool:
@@ -66,6 +69,7 @@ class Supervision:
     failed: str = ""
     deferred_low_disk: bool = False
     unreachable_archive: str = ""
+    no_answer: bool = False
 
 
 @dataclass(frozen=True)
@@ -73,6 +77,7 @@ class Conclusion:
     promoted: str = ""
     failed: str = ""
     unreachable_archive: str = ""
+    no_answer: bool = False
 
 
 @dataclass(frozen=True)
@@ -111,6 +116,7 @@ def run(mode: RunMode | None = None, files: StageFiles | None = None,
             result.failed = supervised.failed
             result.deferred_low_disk = supervised.deferred_low_disk
             result.unreachable_archive = supervised.unreachable_archive
+            result.no_answer = supervised.no_answer
             result.on_request = bool(result.in_flight and job.on_request)
 
         by_bucket = videos_by_bucket()
@@ -225,9 +231,10 @@ def _supervise(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings, 
         nonai_encode.terminate_ffmpeg(
             job.pid, f"it exceeded the {settings.max_runtime_hours}h runtime cap")
     conclusion = _conclude(job, files, settings)
-    if conclusion.unreachable_archive:
+    if conclusion.unreachable_archive or conclusion.no_answer:
         return Supervision(in_flight=queue_key(source),
-                           unreachable_archive=conclusion.unreachable_archive)
+                           unreachable_archive=conclusion.unreachable_archive,
+                           no_answer=conclusion.no_answer)
     nonai_job.clear_job(files.job)
     return Supervision(promoted=conclusion.promoted, failed=conclusion.failed)
 
@@ -236,8 +243,13 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
     source = job.source
     tmp = job.tmp
     out = job.out
-    expected = job.expected_duration
-    actual = ffprobe.duration_seconds(tmp) if tmp.is_file() else None
+    try:
+        expected = job.expected_duration or ffprobe.duration_seconds(source, ffprobe.ANSWERING)
+        actual = ffprobe.duration_seconds(tmp, ffprobe.ANSWERING) if tmp.is_file() else None
+    except video_probe.NoAnswer as unanswered:
+        log.warning("pCloud gave no answer about the length of %s, so Evolver's next run checks "
+                    "it again.", unanswered)
+        return Conclusion(no_answer=True)
     finished = actual and expected and actual >= settings.died_partway_below * expected
     archive = config.NONAI_RETIRED_ROOT
     if finished and archive is not None and not reachable(archive):
@@ -267,7 +279,7 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         nonai_job.take_back_attempt(files.attempts, queue_key(source))
         return Conclusion()
     log.error("Non-AI enhancement did not complete (%s): output covers %s of expected %.1fs.",
-              source, f"{actual:.1f}s" if actual else "none", expected)
+              source, f"{actual:.1f}s" if actual else "none", expected or 0.0)
     nonai_encode.delete_tmp(tmp)
     if nonai_job.attempts_of(files.attempts, queue_key(source)) >= settings.max_attempts:
         add_to_skip_list(files.skip_list, source,
@@ -294,6 +306,9 @@ def _start_next_queued_video(files: StageFiles, settings: EncodeSettings,
         return StartAttempt(deferred=busy)
 
     for queued_video in queued:
-        if nonai_encode.start(queued_video, files):
-            return StartAttempt(started=queue_key(queued_video.path))
+        try:
+            if nonai_encode.start(queued_video, files):
+                return StartAttempt(started=queue_key(queued_video.path))
+        except video_probe.NoAnswer:
+            return nonai_encode.waits_for_pcloud(queued_video.path)
     return StartAttempt()
