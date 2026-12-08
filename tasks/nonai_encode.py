@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 _LOG_WARNINGS_AND_PROGRESS_ONLY = ("-loglevel", "warning", "-stats")
 
 LOW_DISK = "low_disk"
+NO_ANSWER = "no_answer"
 ASKED_FOR = "it is the video asked for now"
 
 
@@ -154,11 +155,16 @@ def launch(source: Path, tmp: Path, orient: str) -> int:
     return proc.pid
 
 
+def waits_for_pcloud(source: Path) -> StartAttempt:
+    log.warning("pCloud gave no answer about %s, so Evolver's next run tries it again.", source)
+    return StartAttempt(deferred=NO_ANSWER)
+
+
 def start(queued_video: QueuedVideo, files: StageFiles, *, on_request: bool = False) -> bool:
     source = queued_video.path
-    expected_duration = ffprobe.duration_seconds(source)
-    orient = ffprobe.orientation_of(source)
-    if ffprobe.videoai_tag(source):
+    expected_duration = ffprobe.duration_seconds(source, ffprobe.ANSWERING)
+    orient = ffprobe.orientation_of(source, ffprobe.ANSWERING)
+    if ffprobe.videoai_tag(source, ffprobe.ANSWERING):
         add_to_skip_list(files.skip_list, source,
                              "already carries a Topaz videoai tag")
         return False

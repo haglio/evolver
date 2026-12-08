@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 
+from app_support import video_probe
+
 from tasks import nonai_encode, nonai_queue
 from tasks.nonai_encode import EncodeSettings, StartAttempt
 from tasks.nonai_files import StageFiles, run_poll_and_window_lock
@@ -64,8 +66,13 @@ def start_requested(request: nonai_job.Request, files: StageFiles, settings: Enc
     queued_video = next((queued_video for queued_video in queued
                          if queue_key(queued_video.path) == request.video), None)
     nonai_job.clear_request(files.request)
-    if queued_video is None or not nonai_encode.start(queued_video, files, on_request=True):
-        return StartAttempt()
+    try:
+        if queued_video is None or not nonai_encode.start(queued_video, files, on_request=True):
+            return StartAttempt()
+    except video_probe.NoAnswer:
+        nonai_job.save_request(files.request,
+                               nonai_job.Request(request.video, held_back=nonai_encode.NO_ANSWER))
+        return nonai_encode.waits_for_pcloud(queued_video.path)
     return StartAttempt(started=request.video)
 
 
