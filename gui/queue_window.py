@@ -51,6 +51,7 @@ _HELD_BACK_WORDS = {
     "ai_clips_waiting": "waiting for the newly downloaded AI videos, which go first",
     "low_disk": "waiting for room on the drive",
     "topaz_sign_in_expired": "waiting for you to sign in to the Topaz Video app",
+    "no_answer": "waiting for pCloud to answer",
 }
 
 _RUNS_NOW_TIP = ("Enhancing now, even while you're at the computer. "

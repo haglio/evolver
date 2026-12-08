@@ -421,6 +421,11 @@ class TestNonAiUpscaleSummary:
             "finished lagoon/1 clips/scene one.mp4, waiting until Q:/archive can be reached "
             "to take the original, ")
 
+    def test_an_encode_whose_length_pcloud_never_answered_about_says_what_it_waits_for(self):
+        summary = self._result(in_flight="lagoon/1 clips/scene one.mp4", no_answer=True)
+        assert summary.startswith(
+            "encoded lagoon/1 clips/scene one.mp4, waiting for pCloud to answer how long it is, ")
+
     def test_a_died_encode_names_what_failed(self):
         summary = self._result(failed="lagoon/1 clips/Scene Five 1.mp4",
                                start_deferred="cooldown", pending=399)
