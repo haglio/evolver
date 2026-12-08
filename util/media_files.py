@@ -5,7 +5,7 @@ import logging
 import os
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from app_support.file_channel import retried_while_held
@@ -160,10 +160,19 @@ def child_dirs(root: Path):
 
 
 def remove_empty_dirs(root: Path) -> None:
-    for path in sorted(root.rglob("*"), reverse=True):
-        if path.is_dir():
-            with contextlib.suppress(OSError):
-                path.rmdir()
+    for folder in sorted(_folders_inside(root), reverse=True):
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+
+
+def _folders_inside(root: Path) -> Iterator[Path]:
+    for parent, folders, _names in os.walk(root):
+        folders[:] = [name for name in folders if not _leads_elsewhere(Path(parent, name))]
+        yield from (Path(parent, name) for name in folders)
+
+
+def _leads_elsewhere(folder: Path) -> bool:
+    return folder.is_junction() or folder.is_symlink()
 
 
 def remove_partial_files(root: Path, logger: logging.Logger, *, keep: Path | None = None) -> int:
