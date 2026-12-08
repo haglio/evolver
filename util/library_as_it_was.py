@@ -100,11 +100,15 @@ def in_the_trash_beside(home: Path, name: str) -> Path:
     return library_layout.filed_again(home, stage=library_layout.TRASH).with_name(name)
 
 
+def shown_on_a_pcloud_drive(drive: Path, in_pcloud: str) -> Path:
+    return drive.joinpath(*in_pcloud.strip("/").split("/"))
+
+
 def library_as_shown_on_the_drive_of(folder: Path | None, library: Path, *,
                                      pcloud_drives: Sequence[Path]) -> Path | None:
     for drive in pcloud_drives:
         if folder is not None and folder.is_relative_to(drive):
-            return drive.joinpath(*library_in_pcloud(library, pcloud_drives=pcloud_drives).strip("/").split("/"))
+            return shown_on_a_pcloud_drive(drive, library_in_pcloud(library, pcloud_drives=pcloud_drives))
     return None
 
 

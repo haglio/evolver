@@ -73,7 +73,7 @@ def _folders_kept_only_in_pcloud() -> dict[Path, Path]:
 def _where_a_pcloud_drive_shows(in_pcloud: str) -> Path:
     for drive in where_pcloud_drive_shows_pcloud():
         if drive.is_dir():
-            return drive.joinpath(*in_pcloud.strip("/").split("/"))
+            return library_as_it_was.shown_on_a_pcloud_drive(drive, in_pcloud)
     raise NoPcloudDriveShowsIt(in_pcloud)
 
 
