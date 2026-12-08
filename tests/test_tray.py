@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from PySide6.QtCore import QPoint
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QSystemTrayIcon
+from PySide6.QtWidgets import QSystemTrayIcon, QWidget
 from shared_ui.chrome import menu_rules
 from shared_ui.colors import BG_TERTIARY, BLUE, TEXT_PRIMARY, TOGGLE_OFF, TOGGLE_ON
 from shared_ui.spacing import MARGIN_STANDARD
@@ -13,7 +13,7 @@ from shared_ui.toggle_switch import ToggleSwitch
 from gui.schedule_state import ScheduleStatus
 from gui.switches import MenuWithSwitches
 from gui.tray import EvolverTray
-from tests.gui_support import QAPP
+from tests.gui_support import QAPP, close_for_good
 
 
 class TestTrayMenu:
@@ -36,7 +36,12 @@ class TestTrayMenu:
         assert tray.commands()["review_trash"] == tray.review_trash_action.triggered
 
 
+def _handle_what_earlier_windows_left_waiting() -> None:
+    QAPP.processEvents()
+
+
 def _row_as_drawn(menu, action, *, under_the_pointer=False):
+    _handle_what_earlier_windows_left_waiting()
     menu.popup(QPoint(0, 0))
     try:
         if under_the_pointer:
@@ -45,6 +50,13 @@ def _row_as_drawn(menu, action, *, under_the_pointer=False):
         return menu.grab(menu.actionGeometry(action)).toImage()
     finally:
         menu.hide()
+
+
+def _a_window_opened_and_closed() -> QWidget:
+    window = QWidget()
+    window.show()
+    window.close()
+    return window
 
 
 def _the_upscale_non_ai_row(tray):
@@ -95,6 +107,17 @@ class TestUpscaleNonAiWearsASwitch:
         tray = EvolverTray()
         tray.set_nonai_enabled(True)
         row = _row_as_drawn(tray.contextMenu(), tray.nonai_action, under_the_pointer=True)
+        assert _columns_wearing(row, BG_TERTIARY) == []
+
+    def test_the_row_under_the_pointer_is_drawn_so_after_earlier_windows_opened_and_closed_unhandled(self):
+        still_alive = _a_window_opened_and_closed()
+        _a_window_opened_and_closed()
+        tray = EvolverTray()
+        tray.set_nonai_enabled(True)
+
+        row = _row_as_drawn(tray.contextMenu(), tray.nonai_action, under_the_pointer=True)
+
+        close_for_good(still_alive)
         assert _columns_wearing(row, BG_TERTIARY) == []
 
     def test_its_switch_keeps_its_shape_on_the_row_under_the_pointer(self):

@@ -13,7 +13,7 @@ from shared_ui.preview import Preview
 import config
 from gui import process_identity
 from gui.process_identity import APP_MODEL_ID
-from tests.gui_support import QAPP
+from tests.gui_support import QAPP, close_for_good
 from tests.temp_helpers import override_config
 
 
@@ -38,7 +38,7 @@ def claimed():
 
 def _shown(request, window: QWidget) -> QWidget:
     window.show()
-    request.addfinalizer(window.close)
+    request.addfinalizer(lambda: close_for_good(window))
     return window
 
 
