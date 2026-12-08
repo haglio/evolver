@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import _winapi
 import contextlib
 import inspect
 import logging
@@ -186,6 +187,20 @@ class TestRemoveEmptyDirs(unittest.TestCase):
 
             assert not (root / "a").exists()
             assert nonempty_sub.exists()
+
+
+def test_removing_empty_folders_leaves_a_junction_and_the_folder_it_leads_to_as_they_were(tmp_path):
+    kept_elsewhere = tmp_path / "another drive/videos"
+    (kept_elsewhere / "an empty folder").mkdir(parents=True)
+    junction = tmp_path / "library/videos"
+    junction.parent.mkdir()
+    _winapi.CreateJunction(str(kept_elsewhere), str(junction))
+    (tmp_path / "library/an empty folder").mkdir()
+
+    remove_empty_dirs(tmp_path / "library")
+
+    assert (junction.is_junction(), (kept_elsewhere / "an empty folder").is_dir(),
+            (tmp_path / "library/an empty folder").exists()) == (True, True, False)
 
 
 class TestRemovePartialFiles(unittest.TestCase):
