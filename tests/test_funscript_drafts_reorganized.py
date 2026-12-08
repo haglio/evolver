@@ -18,7 +18,7 @@ class _Goblin:
         self.sent: list[str] = []
 
     def start(self, command: list[str], log: Path) -> int:
-        self.sent = command[command.index("draft") + 1:command.index("--out")]
+        self.sent = [Path(video).name for video in command[command.index("draft") + 1:command.index("--out")]]
         return 1001
 
 
@@ -52,7 +52,7 @@ def test_each_video_kept_to_play_is_sent_once_through_its_enhanced_version_where
 
     result = _drafted(library, goblin)
 
-    assert sorted(goblin.sent) == sorted([str(enhanced), str(never_enhanced)])
+    assert sorted(goblin.sent) == sorted([enhanced.name, never_enhanced.name])
     assert result.started == 2
 
 
