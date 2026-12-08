@@ -49,6 +49,12 @@ def build_evolver_app(owner):
     return app
 
 
+def close_for_good(window) -> None:
+    window.close()
+    window.deleteLater()
+    QAPP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 def _unhook_session_end_unless_a_test_already_did(app) -> None:
     with contextlib.suppress(TypeError):
         app._app.commitDataRequest.disconnect(app._on_session_end)
@@ -64,6 +70,4 @@ def retire_without_quitting_the_shared_application(app) -> None:
     app._tray.hide()
     app._tray.setParent(None)
     app._tray.deleteLater()
-    app._window.close()
-    app._window.deleteLater()
-    QAPP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    close_for_good(app._window)
