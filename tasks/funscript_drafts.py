@@ -99,23 +99,41 @@ class Goblin:
 @dataclass(frozen=True)
 class Drafting:
     drafts: Path
-    flattened: Path
+    copies: Path
     replaced: Path
     log: Path
     record: Path
 
     @classmethod
     def kept_in(cls, folder: Path) -> Drafting:
-        return cls(drafts=folder / "funscript_drafts", flattened=folder / "funscript_drafts_flat",
+        return cls(drafts=folder / "funscript_drafts", copies=folder / "funscript_drafts_copies",
                    replaced=folder / "funscript_drafts_replaced", log=folder / "funscript_drafts.log",
                    record=folder / "funscript_drafts.json")
 
     def command_for(self, goblin: Goblin, batch: list[Waiting]) -> list[str]:
         if batch[0].is_vr:
-            flat = self.flattened / f"{batch[0].video.stem}.mp4"
+            flat = self.copies / f"{batch[0].video.stem}.mp4"
             return [str(goblin.python), str(vr_draft.__file__), str(batch[0].video), str(flat), "--",
                     *goblin.draft_command([flat], self.drafts)]
-        return goblin.draft_command([waiting.video for waiting in batch], self.drafts)
+        return goblin.draft_command([self._copy_of(waiting.video) for waiting in batch], self.drafts)
+
+    def copied(self, batch: list[Waiting]) -> list[Waiting]:
+        if not batch or batch[0].is_vr:
+            return batch
+        self.copies.mkdir(parents=True, exist_ok=True)
+        return [waiting for waiting in batch if self._copied(waiting.video)]
+
+    def _copied(self, video: Path) -> bool:
+        try:
+            shutil.copyfile(video, self._copy_of(video))
+        except OSError:
+            log.warning("Could not copy %s for GoblinScript; it waits for the next run", video.name,
+                        exc_info=True)
+            return False
+        return True
+
+    def _copy_of(self, video: Path) -> Path:
+        return self.copies / video.name
 
     def read(self) -> dict:
         return read_json_or_empty(self.record)
@@ -187,7 +205,7 @@ def run(*, library: Library, goblin: Goblin, drafting: Drafting,
     nothing_usable = set(record.get(_NOTHING_USABLE, ()))
     looked_over = _looked_over(library)
     waiting = [one for one in looked_over.waiting if _key(one.script) not in nothing_usable]
-    batch = _next_batch(waiting, max_items)
+    batch = drafting.copied(_next_batch(waiting, max_items))
     if batch:
         pid = start(drafting.command_for(goblin, batch), drafting.log)
         record[_BATCH] = {"pid": pid, "videos": [str(one.video) for one in batch],
@@ -241,7 +259,7 @@ def _take_in_the_finished_batch(library: Library, goblin: Goblin, drafting: Draf
 
 def _clear_the_batch_away(goblin: Goblin, drafting: Drafting) -> None:
     shutil.rmtree(drafting.drafts, ignore_errors=True)
-    shutil.rmtree(drafting.flattened, ignore_errors=True)
+    shutil.rmtree(drafting.copies, ignore_errors=True)
     shutil.rmtree(goblin.project, ignore_errors=True)
 
 
