@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 import pytest
 from app_support.testing import no_wait_for_a_held_file
-from app_support.video_names import strip_uniquifier
 
 import config
 from tests.temp_helpers import a_drive_that_is_not_there, override_config, workspace_temp_dir
@@ -28,7 +27,6 @@ from util.media_files import (
     remove_partial_files,
     retry_while_in_use,
     take_its_place,
-    unique_path,
 )
 
 _IN_USE = PermissionError(32, "The process cannot access the file")
@@ -173,34 +171,6 @@ class TestChildDirs(unittest.TestCase):
     def test_a_root_that_is_not_there_yields_nothing(self):
         with workspace_temp_dir() as root:
             assert list(child_dirs(root / "nope")) == []
-
-
-class TestTheUniquifier(unittest.TestCase):
-    def test_a_free_name_is_left_alone(self):
-        with workspace_temp_dir() as root:
-            assert unique_path(root / "clip.mp4") == root / "clip.mp4"
-
-    def test_a_file_put_there_by_hand_is_never_overwritten(self):
-        with workspace_temp_dir() as root:
-            (root / "clip.mp4").write_bytes(b"one")
-            (root / "clip (2).mp4").write_bytes(b"two")
-
-            assert unique_path(root / "clip.mp4") == root / "clip (3).mp4"
-
-    def test_the_suffix_survives_and_the_number_goes_before_it(self):
-        with workspace_temp_dir() as root:
-            (root / "clip one.mkv").write_bytes(b"one")
-
-            assert unique_path(root / "clip one.mkv") == root / "clip one (2).mkv"
-
-    def test_the_number_appended_is_the_one_app_supports_reading_takes_off(self):
-        with workspace_temp_dir() as root:
-            (root / "clip.mp4").write_bytes(b"one")
-
-            taken = unique_path(root / "clip.mp4")
-
-            assert strip_uniquifier(taken.stem) == "clip"
-
 
 
 class TestRemoveEmptyDirs(unittest.TestCase):
