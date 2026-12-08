@@ -433,4 +433,4 @@ class TestAnOpenWindow:
 
         assert not any(checks[hold]() for hold in never_hold_one_asked_for)
         assert set(queue_window._HELD_BACK_WORDS) == (
-            set(checks) - never_hold_one_asked_for | {nonai_encode.LOW_DISK})
+            set(checks) - never_hold_one_asked_for | {nonai_encode.LOW_DISK, nonai_encode.NO_ANSWER})
