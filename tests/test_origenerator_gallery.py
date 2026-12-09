@@ -58,7 +58,7 @@ def _generated_fps_of(root: Path, video: Path, workflow: str) -> Fraction | None
         return origenerator_gallery.generated_fps(checkout, video)
 
 
-_READS_PCLOUDS_OWN_DATABASE = frozenset({"tasks/pcloud_stuck.py"})
+_READS_PCLOUDS_OWN_DATABASE = frozenset({"tasks/pcloud_place.py", "tasks/pcloud_stuck.py"})
 
 
 def _connects_to_sqlite(node: ast.AST) -> bool:
