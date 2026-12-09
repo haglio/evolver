@@ -79,8 +79,7 @@ class _Videos:
             case [home, *_set_apart_or_filed_elsewhere]:
                 if tree == library_layout.ITEMS:
                     return in_the_trash_beside(home, file.name)
-                return replace(library_layout.place_filed_at(home), stage=library_layout.TRASH).folder_in(
-                    self.library, tree) / file.name
+                return _in_the_trash_of(library_layout.place_filed_at(home), self.library, tree, file.name)
 
 
 @dataclass(frozen=True)
@@ -160,9 +159,8 @@ class _Known:
         if file.is_relative_to(self.was.non_ai_videos):
             return self.videos.trash_place_in(library_layout.ITEMS, file)
         if (of_an_ai_video := place_of_an_ai_video_kept_at(file, self.was)) is not None:
-            return self.videos.trash_place_in(library_layout.ITEMS, file) or replace(
-                of_an_ai_video, stage=library_layout.TRASH).folder_in(
-                self.was.library, library_layout.ITEMS) / file.name
+            return self.videos.trash_place_in(library_layout.ITEMS, file) or _in_the_trash_of(
+                of_an_ai_video, self.was.library, library_layout.ITEMS, file.name)
         genau = self.was.genau
         if genau is None or genau.flicks is None or not file.is_relative_to(genau.flicks.parent):
             return None
@@ -225,6 +223,10 @@ def _kind_of_a_non_ai_videos_mark(file: Path, was: AsItWas) -> tuple[str, str] |
 
 def _in_the_trash(was: AsItWas, tree: str, file: Path, intelligence: str, category: str, subcategory: str, *,
                   kept_among: str = library_layout.VIDEOS) -> Path:
-    return Place(library_layout.TRASH, kept_among, library_layout.FLAT,
-                 library_layout.UNSPECIFIED_GEOMETRY, intelligence, category, subcategory).folder_in(
-        was.library, tree) / file.name
+    return _in_the_trash_of(Place(library_layout.TRASH, kept_among, library_layout.FLAT,
+                                  library_layout.UNSPECIFIED_GEOMETRY, intelligence, category, subcategory),
+                            was.library, tree, file.name)
+
+
+def _in_the_trash_of(place: Place, library: Path, tree: str, name: str) -> Path:
+    return replace(place, stage=library_layout.TRASH).folder_in(library, tree) / name
