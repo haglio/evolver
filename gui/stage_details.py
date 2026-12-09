@@ -368,13 +368,8 @@ def _summarize_nonai_upscale(result: dict[str, Any]) -> str:
     asked_for = " at your request" if result.get("on_request") else ""
     if result.get("started"):
         parts.append(f"started {result['started']}{asked_for}")
-    if result.get("unreachable_archive"):
-        parts.append(f"finished {result['in_flight']}, waiting until "
-                     f"{result['unreachable_archive']} can be reached to take the original")
-    elif result.get("no_answer"):
-        parts.append(f"encoded {result['in_flight']}, waiting for pCloud to answer how long it is")
-    elif result.get("in_flight"):
-        parts.append(f"encoding {result['in_flight']} ({_encode_state(result)})")
+    if result.get("in_flight"):
+        parts.append(_the_video_in_hand(result))
     if result.get("promoted"):
         parts.append(f"finished {result['promoted']}")
     if result.get("stopped"):
@@ -395,6 +390,17 @@ def _summarize_nonai_upscale(result: dict[str, Any]) -> str:
         return nothing_to_do([_whats_left(result)])
     parts.append(_whats_left(result))
     return ", ".join(parts)
+
+
+def _the_video_in_hand(result: dict[str, Any]) -> str:
+    video = result["in_flight"]
+    if result.get("unreachable_archive"):
+        return f"finished {video}, waiting until {result['unreachable_archive']} can be reached to take the original"
+    if result.get("no_answer"):
+        return f"encoded {video}, waiting for pCloud to answer how long it is"
+    if result.get("waiting_for_upload"):
+        return f"encoded {video}, waiting for pCloud to upload it"
+    return f"encoding {video} ({_encode_state(result)})"
 
 
 def _whats_left(result: dict[str, Any]) -> str:

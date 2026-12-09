@@ -84,7 +84,7 @@ class TestStageRegistry(unittest.TestCase):
         for result_type, functions, table_keys in (
             (ScriptsSyncResult, ("_summarize_scripts_sync",), scripts_keys),
             (NonAiUpscaleResult,
-             ("_summarize_nonai_upscale", "_whats_left", "_encode_state"),
+             ("_summarize_nonai_upscale", "_the_video_in_hand", "_whats_left", "_encode_state"),
              set()),
         ):
             with self.subTest(result=result_type.__name__):
