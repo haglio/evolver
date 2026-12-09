@@ -213,11 +213,11 @@ def _planned_elsewhere(elsewhere: PlannedElsewhere, was: AsItWas, sizes: dict[Pa
     for file, home in elsewhere.homes.items():
         if file in sizes and is_finished_video_name(file):
             yield from _with_what_is_kept_for_it(file, home, was, sizes)
-        elif (size := _size_if_there(file)) is not None:
+        elif (size := size_if_there(file)) is not None:
             yield Move(file, home, kind_filed_at(home, was.library), size)
 
 
-def _size_if_there(file: Path) -> int | None:
+def size_if_there(file: Path) -> int | None:
     try:
         return file.stat().st_size
     except FileNotFoundError:
