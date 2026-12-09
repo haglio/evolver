@@ -158,6 +158,19 @@ def test_an_unfinished_encode_beside_a_non_ai_video_goes_to_the_items_trash_besi
         "trash non_AI videos", 5)
 
 
+def test_a_left_over_file_gone_since_the_library_was_read_is_neither_moved_nor_left(tmp_path):
+    was = _as_it_was(tmp_path)
+    video = make_video(was.non_ai_videos / "a source/video one.mp4")
+    write_sidecar(was.filing.record_of(video), {"video": {"type": video_kind.EXCERPT, "orientation": "portrait"}})
+    unfinished = make_video(was.non_ai_videos / "a source/video one.partial.0123abcd")
+    read = library_as_it_was.plan_of(was, library_as_it_was.NOTHING_PLANNED_ELSEWHERE)
+    unfinished.unlink()
+
+    plan = left_overs.filed(read, was)
+
+    assert unfinished not in {move.source for move in plan.moves} | {stays.path for stays in plan.left}
+
+
 def test_what_belongs_to_a_name_two_videos_have_goes_to_the_trash_beside_the_first_of_them(tmp_path):
     was = _as_it_was(tmp_path)
     first, second = (make_video(was.non_ai_videos / source / "video one.mp4") for source in ("a source", "b source"))

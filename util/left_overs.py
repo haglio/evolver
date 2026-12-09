@@ -13,6 +13,7 @@ from util.library_as_it_was import (
     homes_of_the_videos_moved,
     in_the_trash_beside,
     place_of_an_ai_video_kept_at,
+    size_if_there,
 )
 from util.library_reorganization import TWO_WANT_ONE_HOME, Left, Move, Plan, kind_filed_at, planned
 from util.media_files import (
@@ -48,7 +49,8 @@ def filed(plan: Plan, was: AsItWas) -> Plan:
             left.append(Left(stays.path, home))
         else:
             move = was.moved_where_it_is_kept(Move(stays.path, home, kind_filed_at(home, was.library), 0))
-            moves.append(replace(move, size=move.source.stat().st_size))
+            if (size := size_if_there(move.source)) is not None:
+                moves.append(replace(move, size=size))
     taken = {move.home for move in plan.moves}
     homed = planned((move for move in moves if move.home not in taken),
                     [*left, *(Left(move.source, TWO_WANT_ONE_HOME) for move in moves if move.home in taken)])
