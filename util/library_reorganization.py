@@ -6,12 +6,13 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
-from itertools import chain, count
+from itertools import chain
 from pathlib import Path
 from types import MappingProxyType
 
 from app_support import library_layout
 from app_support.file_channel import write_whole
+from app_support.free_names import first_free_path
 from app_support.json_store import locked_update, read_json_or_empty
 
 TWO_WANT_ONE_HOME = "another file wants the same home"
@@ -145,8 +146,7 @@ class _Homes:
 
     def set_apart_in_the_trash(self, move: Move) -> Move:
         trashed = library_layout.filed_again(move.home, stage=library_layout.TRASH) or move.home
-        free = next(named for named in chain([trashed], (
-            trashed.with_stem(f"{trashed.stem} ({number})") for number in count(2))) if named not in self.taken)
+        free = first_free_path(trashed, taken=self.taken.__contains__)
         return replace(move, home=free, kind=_kind_once_filed_again(move, free))
 
 
