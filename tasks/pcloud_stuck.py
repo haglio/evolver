@@ -169,7 +169,9 @@ class TheApp(Protocol):
 
 
 class Pcloud:
-    _EXE = Path(r"C:\Program Files\pCloud Drive\pCloud.exe")
+    def __init__(self, exe: Path = Path(r"C:\Program Files\pCloud Drive\pCloud.exe")):
+        self._exe = exe
+
     _IMAGE = "pCloud.exe"
     _DRIVE_WAIT_S = 60.0
     _SECONDS_GIVEN_TO_SEE_A_CHANGE = 30.0
@@ -188,13 +190,13 @@ class Pcloud:
             self._start()
 
     def start_if_stopped(self) -> bool:
-        if self._pid() is not None:
+        if not self._exe.is_file() or self._pid() is not None:
             return False
         self._start()
         return True
 
     def _start(self) -> None:
-        subprocess.Popen(["explorer.exe", str(self._EXE)], **hidden_subprocess_kwargs())
+        subprocess.Popen(["explorer.exe", str(self._exe)], **hidden_subprocess_kwargs())
         self._wait_for_its_drive()
 
     def _wait_for_its_drive(self) -> None:
