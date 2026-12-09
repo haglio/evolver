@@ -3,19 +3,18 @@ from __future__ import annotations
 import logging
 import shutil
 import sqlite3
-import subprocess
 import time
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, closing, contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from app_support import processes
-from app_support.subprocess_utils import hidden_subprocess_kwargs
+from app_support.pcloud import running
+from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 from app_support.threading_utils import wait_until
 
-from tasks.pcloud_place import THE_TOP_OF_THE_DRIVE, Place, pclouds_drive, read_only
+from tasks.pcloud_place import THE_TOP_OF_THE_DRIVE, Place, read_only
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -142,45 +141,29 @@ class TheApp(Protocol):
     def start_if_stopped(self) -> bool: ...
 
 
-class Pcloud:
-    def __init__(self, exe: Path = Path(r"C:\Program Files\pCloud Drive\pCloud.exe")):
-        self._exe = exe
-
-    _IMAGE = "pCloud.exe"
+class Pcloud(running.Pcloud):
     _DRIVE_WAIT_S = 60.0
     _SECONDS_GIVEN_TO_SEE_A_CHANGE = 30.0
 
-    @contextmanager
-    def stopped(self) -> Iterator[None]:
-        pid = self._pid()
-        if pid is None:
-            raise RuntimeError("pCloud is not running")
-        if not processes.terminate(pid):
-            raise RuntimeError("pCloud could not be stopped")
-        processes.wait_for_end(pid)
-        try:
-            yield
-        finally:
-            self._start()
+    def __init__(self, exe: Path = running.PCLOUD_EXE, *, popen: Callable[..., object] | None = None,
+                 wait_for_the_drive: Callable[..., bool] = running.wait_for_the_drive,
+                 bring_up: Callable[..., bool] = running.bring_up_pcloud,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        super().__init__(exe, popen=popen)
+        self._wait_for_the_drive, self._bring_up, self._clock = wait_for_the_drive, bring_up, clock
+
+    def start(self) -> None:
+        super().start()
+        deadline = self._clock() + self._DRIVE_WAIT_S
+        if not self._wait_for_the_drive(canceled=lambda: self._clock() > deadline):
+            log.warning("pCloud's drive was not back %d seconds after pCloud was started again",
+                        self._DRIVE_WAIT_S)
 
     def start_if_stopped(self) -> bool:
-        if not self._exe.is_file() or self._pid() is not None:
-            return False
-        self._start()
-        return True
-
-    def _start(self) -> None:
-        subprocess.Popen(["explorer.exe", str(self._exe)], **hidden_subprocess_kwargs())
-        self._wait_for_its_drive()
-
-    def _wait_for_its_drive(self) -> None:
-        deadline = time.monotonic() + self._DRIVE_WAIT_S
-        while pclouds_drive() is None:
-            if time.monotonic() > deadline:
-                log.warning("pCloud's drive was not back %d seconds after pCloud was started again",
-                            self._DRIVE_WAIT_S)
-                return
-            time.sleep(0.5)
+        started: list[bool] = []
+        self._bring_up(where_pcloud_drive_shows_pcloud(), app=self, log=log.info,
+                       on_starting=lambda: started.append(True), canceled=lambda: True)
+        return bool(started)
 
     def wait_until_caught_up(self, *, sleep: Callable[[float], None] = time.sleep) -> None:
         place = Place.on_this_computer()
@@ -188,11 +171,6 @@ class Pcloud:
             return
         sleep(self._SECONDS_GIVEN_TO_SEE_A_CHANGE)
         wait_until(lambda: _caught_up(place), interval=self._SECONDS_GIVEN_TO_SEE_A_CHANGE, sleep=sleep)
-
-    def _pid(self) -> int | None:
-        return next((process.pid for process in processes.running()
-                     if process.name.lower() == self._IMAGE.lower()), None)
-
 
 def _working_on_something(db: sqlite3.Connection) -> bool:
     return db.execute("select 1 from task where inprogress != ? limit 1", (GAVE_UP,)).fetchone() is not None
