@@ -8,6 +8,8 @@ from pathlib import Path
 
 from app_support import processes
 
+import local_state
+
 LONGEST_RUN_SECONDS = 60 * 60
 
 
@@ -28,6 +30,10 @@ def held(lock: Path) -> Iterator[None]:
         yield
     finally:
         lock.unlink(missing_ok=True)
+
+
+def the_pipelines_turn_held_in(state: Path):
+    return held(local_state.pipeline_lock_in(state))
 
 
 def _claim(lock: Path) -> bool:

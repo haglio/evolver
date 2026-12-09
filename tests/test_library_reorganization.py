@@ -377,3 +377,69 @@ def test_what_was_staged_is_written_down_outside_the_library_before_it_is_staged
     assert written_down_at_the_first_wait[0] == 3
     assert library_reorganization.staged(staged_file)[:2] == [
         (first, tmp_path / "library/items" / first.name), (second, tmp_path / "library/items" / second.name)]
+
+
+def test_the_switch_passes_over_what_is_staged_moves_the_rest_and_proves_it_with_the_old_names_still_there(tmp_path):
+    videos, plan = _four_videos_and_their_plan(tmp_path)
+    library_reorganization.stage(library_reorganization.planned(plan.moves[:2]), tmp_path / "state/staged.json")
+
+    unproved = library_reorganization.moved_and_proved(
+        tmp_path / "state/plan.json", lambda: plan, part=library_reorganization.THE_SWITCH)
+
+    assert (unproved, [video.exists() for video in videos]) == ([], [True, True, False, False])
+    assert all((tmp_path / "library/items" / video.name).is_file() for video in videos)
+    assert [wrong.why for wrong in library_reorganization.unproved(plan)] == [library_reorganization.NOT_IN_ITS_HOME] * 2
+
+
+def test_the_cleanup_takes_the_old_name_of_each_staged_file_out_of_the_library_and_deletes_the_spare_copies(tmp_path):
+    videos, plan = _four_videos_and_their_plan(tmp_path)
+    spare = _file(tmp_path / "library/as it was/a copy of video 1.mp4")
+    plan = replace(plan, spares=(library_reorganization.Spare(spare, plan.moves[0].home, "videos"),))
+    plan_file, way_out = tmp_path / "state/plan.json", tmp_path / "state/way out"
+    library_reorganization.stage(plan, tmp_path / "state/staged.json")
+    switched = library_reorganization.moved_and_proved(plan_file, lambda: plan, part=library_reorganization.THE_SWITCH)
+    there_after_the_switch = [file.exists() for file in (*videos, spare)]
+    waits = []
+
+    unproved = library_reorganization.moved_and_proved(
+        plan_file, None, part=library_reorganization.THE_CLEANUP, way_out=way_out,
+        batches=library_reorganization.Batches(of=2, then=waits.append))
+
+    assert (switched, there_after_the_switch, unproved, len(waits)) == ([], [True] * 5, [], 3)
+    assert sorted(file.name for file in (tmp_path / "library").rglob("*.mp4")) == [video.name for video in videos]
+    assert (list((tmp_path / "library/as it was").iterdir()), list(way_out.iterdir())) == ([], [])
+
+
+def test_a_staged_library_carried_out_whole_ends_with_each_file_in_its_home_alone(tmp_path):
+    videos, plan = _four_videos_and_their_plan(tmp_path)
+    library_reorganization.stage(library_reorganization.planned(plan.moves[:2]), tmp_path / "state/staged.json")
+
+    library_reorganization.carry_out(plan, way_out=tmp_path / "state/way out")
+
+    assert library_reorganization.unproved(plan) == []
+    assert sorted(file.name for file in (tmp_path / "library").rglob("*.mp4")) == [video.name for video in videos]
+
+
+def test_planned_anew_a_staged_home_that_is_no_longer_its_files_home_leaves_the_library_and_a_last_name_is_kept(
+        tmp_path):
+    (still, deleted, replaced, trashed), plan = _four_videos_and_their_plan(tmp_path)
+    staged_file, plan_file = tmp_path / "state/staged.json", tmp_path / "state/plan.json"
+    library_reorganization.stage(plan, staged_file)
+    deleted.unlink()
+    replaced.unlink()
+    _file(replaced, b"made again")
+    in_the_trash = trashed.rename(tmp_path / "library/as it was/trash of video 4.mp4")
+    planned_now = library_reorganization.planned([
+        plan.moves[0], _move(replaced, plan.moves[2].home),
+        _move(in_the_trash, tmp_path / "library/items/trash" / trashed.name)])
+
+    unproved = library_reorganization.moved_and_proved(
+        plan_file, lambda: planned_now, part=library_reorganization.THE_SWITCH, way_out=tmp_path / "state/way out",
+        staging=library_reorganization.Staging(staged_file, set_aside=tmp_path / "state/set aside"))
+
+    assert (unproved, library_reorganization.staged(staged_file)) == ([], [(still, plan.moves[0].home)])
+    assert {file.relative_to(tmp_path / "library/items").as_posix(): file.read_bytes()
+            for file in (tmp_path / "library/items").rglob("*.mp4")} == {
+        still.name: b"made up", replaced.name: b"made again", f"trash/{trashed.name}": b"made up"}
+    assert (sorted(file.name for file in (tmp_path / "state/set aside").iterdir()),
+            list((tmp_path / "state/way out").iterdir())) == ([deleted.name, replaced.name], [])

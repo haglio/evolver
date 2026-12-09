@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from itertools import chain
 from pathlib import Path
@@ -184,11 +184,39 @@ class Batches:
 WITHOUT_STOPPING = Batches(of=sys.maxsize, then=lambda _plan: None)
 
 
+def _files_moved(plan: Plan, rename: Callable[[Path, Path], None], _way_out: Path | None) -> Iterator[bool]:
+    return (_moved(move, rename) for move in plan.moves)
+
+
+def _old_names_of_staged_files_removed(plan: Plan, _rename: Callable[[Path, Path], None],
+                                       way_out: Path | None) -> Iterator[bool]:
+    return (_its_old_name_removed(move, way_out) for move in plan.moves)
+
+
+def _spares_deleted(plan: Plan, _rename: Callable[[Path, Path], None], way_out: Path | None) -> Iterator[bool]:
+    return (_deleted_through(way_out, spare) for spare in plan.spares)
+
+
+def _marks_written_into_records(plan: Plan, _rename: Callable[[Path, Path], None],
+                                way_out: Path | None) -> Iterator[bool]:
+    return (_written_into_its_record(mark, way_out) for mark in plan.marks)
+
+
+@dataclass(frozen=True)
+class Part:
+    steps: tuple[Callable[[Plan, Callable[[Path, Path], None], Path | None], Iterator[bool]], ...]
+    cleans_up: bool
+
+
+THE_WHOLE_MOVE = Part((_files_moved, _old_names_of_staged_files_removed, _spares_deleted,
+                       _marks_written_into_records), cleans_up=True)
+THE_SWITCH = Part((_files_moved, _marks_written_into_records), cleans_up=False)
+THE_CLEANUP = Part((_old_names_of_staged_files_removed, _spares_deleted), cleans_up=True)
+
+
 def carry_out(plan: Plan, *, rename: Callable[[Path, Path], None] = Path.rename,
-              batches: Batches = WITHOUT_STOPPING, way_out: Path | None = None) -> None:
-    _in_batches(chain((_moved(move, rename) for move in plan.moves),
-                      (_deleted_through(way_out, spare) for spare in plan.spares),
-                      (_written_into_its_record(mark, way_out) for mark in plan.marks)), batches, plan)
+              batches: Batches = WITHOUT_STOPPING, way_out: Path | None = None, part: Part = THE_WHOLE_MOVE) -> None:
+    _in_batches(chain.from_iterable(step(plan, rename, way_out) for step in part.steps), batches, plan)
 
 
 def _in_batches(each_did: Iterable[bool], batches: Batches, plan: Plan) -> int:
@@ -221,6 +249,35 @@ def _write_down_as_staged(staged_file: Path, pairs: Iterable[tuple[Path, Path]])
     write_whole(staged_file, json.dumps([[str(source), str(home)] for source, home in pairs]))
 
 
+@dataclass(frozen=True)
+class Staging:
+    staged_file: Path
+    set_aside: Path
+
+
+def _unstaged_where_no_longer_planned(plan: Plan, staging: Staging, way_out: Path) -> None:
+    planned = {(move.source, move.home) for move in plan.moves}
+    written_down = staged(staging.staged_file)
+    still = [pair for pair in written_down if pair in planned and _are_one_file(*pair)]
+    rightly_staged = {home for _source, home in still}
+    for _source, home in written_down:
+        if home not in rightly_staged and home.exists():
+            _leaves_the_library(home, way_out, staging.set_aside)
+    _write_down_as_staged(staging.staged_file, still)
+
+
+def _leaves_the_library(home: Path, way_out: Path, set_aside: Path) -> None:
+    if home.stat().st_nlink > 1:
+        _leaves_the_library_and_is_deleted(home, way_out)
+    else:
+        set_aside.mkdir(parents=True, exist_ok=True)
+        home.replace(first_free_path(set_aside / home.name))
+
+
+def _are_one_file(source: Path, home: Path) -> bool:
+    return source.exists() and home.exists() and source.samefile(home)
+
+
 def _linked_into_its_home(move: Move) -> bool:
     move.home.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -237,6 +294,13 @@ def _moved(move: Move, rename: Callable[[Path, Path], None]) -> bool:
         raise HomeIsTaken(move.home)
     move.home.parent.mkdir(parents=True, exist_ok=True)
     rename(move.source, move.home)
+    return True
+
+
+def _its_old_name_removed(move: Move, way_out: Path) -> bool:
+    if not _are_one_file(move.source, move.home):
+        return False
+    _leaves_the_library_and_is_deleted(move.source, way_out)
     return True
 
 
@@ -267,14 +331,15 @@ def in_neither_place(plan: Plan) -> list[Move]:
 
 
 def _already_home(move: Move) -> bool:
-    return move.home.exists() and not move.source.exists()
+    return move.home.exists() and (not move.source.exists() or _are_one_file(move.source, move.home))
 
 
-def unproved(plan: Plan) -> list[Left]:
+def unproved(plan: Plan, *, cleaned_up: bool = True) -> list[Left]:
     a_mark_is_written_into = {mark.record for mark in plan.marks}
-    return [*(Left(move.home, wrong) for move in plan.moves
-              if (wrong := _wrong_with(move, has_grown=move.home in a_mark_is_written_into)) is not None),
-            *(Left(spare.source, A_SPARE_COPY_IS_STILL_THERE) for spare in plan.spares if spare.source.exists()),
+    return [*(Left(move.home, wrong) for move in plan.moves if (wrong := _wrong_with(
+                move, has_grown=move.home in a_mark_is_written_into, cleaned_up=cleaned_up)) is not None),
+            *(Left(spare.source, A_SPARE_COPY_IS_STILL_THERE) for spare in plan.spares
+              if cleaned_up and spare.source.exists()),
             *(_unproved_of(mark) for mark in plan.marks if _unproved_of(mark) is not None)]
 
 
@@ -286,24 +351,27 @@ def _unproved_of(mark: Mark) -> Left | None:
     return None
 
 
-def _wrong_with(move: Move, *, has_grown: bool) -> str | None:
-    if move.source.exists() or not move.home.is_file():
+def _wrong_with(move: Move, *, has_grown: bool, cleaned_up: bool) -> str | None:
+    if not move.home.is_file() or (move.source.exists() and (cleaned_up or not move.source.samefile(move.home))):
         return NOT_IN_ITS_HOME
     return None if has_grown or move.home.stat().st_size == move.size else NOT_THE_SIZE_IT_WAS
 
 
 def moved_and_proved(plan_file: Path, plan_anew: Callable[[], Plan], *, batches: Batches = WITHOUT_STOPPING,
-                     way_out: Path | None = None) -> list[Left]:
+                     way_out: Path | None = None, part: Part = THE_WHOLE_MOVE,
+                     staging: Staging | None = None) -> list[Left]:
     if not plan_file.exists():
-        _keep_if_it_leaves_nothing(plan_anew(), plan_file)
+        _keep_if_it_leaves_nothing(plan_anew(), plan_file, staging, way_out)
     plan = kept(plan_file)
-    carry_out(plan, batches=batches, way_out=way_out)
-    return unproved(plan)
+    carry_out(plan, batches=batches, way_out=way_out, part=part)
+    return unproved(plan, cleaned_up=part.cleans_up)
 
 
-def _keep_if_it_leaves_nothing(plan: Plan, plan_file: Path) -> None:
+def _keep_if_it_leaves_nothing(plan: Plan, plan_file: Path, staging: Staging | None, way_out: Path | None) -> None:
     if plan.left:
         raise SomethingIsLeft(plan.counts()["left where it is"])
+    if staging is not None:
+        _unstaged_where_no_longer_planned(plan, staging, way_out)
     keep(plan, plan_file)
 
 
