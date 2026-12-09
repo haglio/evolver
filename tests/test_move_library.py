@@ -381,3 +381,29 @@ def test_asked_to_carry_out_a_plan_that_files_the_radios_videos_in_two_places_it
     assert (code, said["refused"]) == (1, "the move files what ambient_audio_dir names in 2 places")
     assert all(clip.exists() for clip in clips)
     assert not haglio_settings.library_is_reorganized()
+
+
+_HOME_OF_THE_FULL_VIDEO = "library/items/originals/videos/2D/landscape/non_AI/full/a source/video one.mp4"
+
+
+def test_asked_to_stage_it_gives_each_item_its_home_as_well_and_leaves_the_library_as_the_apps_know_it(
+        library, tmp_path):
+    video = _a_full_video(library)
+    pcloud = StandInForPcloud()
+
+    code, said = _said(move_library.STAGE, "100", pcloud=pcloud)
+
+    assert (code, said, pcloud.waited_for) == (0, {"staged": 1, "seconds each batch took": [7]}, 1)
+    assert video.samefile(tmp_path / _HOME_OF_THE_FULL_VIDEO)
+    assert ((library.metadata / "2D/non_AI/a source/video one.json").exists(),
+            (tmp_path / "evolver's own state/library_move_plan.json").exists(),
+            haglio_settings.library_is_reorganized()) == (True, False, False)
+
+
+def test_staged_a_library_is_planned_as_it_was_before_and_staging_again_stages_nothing_more(library):
+    _a_full_video(library)
+    planned_before = _said()
+    _said(move_library.STAGE, "100")
+
+    assert (_said(), _said(move_library.STAGE, "100")) == (
+        planned_before, (0, {"staged": 0, "seconds each batch took": []}))
