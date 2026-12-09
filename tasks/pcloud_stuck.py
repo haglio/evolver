@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import ctypes
 import logging
-import os
 import shutil
 import sqlite3
 import subprocess
@@ -17,6 +15,7 @@ from app_support import processes
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 from app_support.threading_utils import wait_until
 
+from tasks.pcloud_place import Place, pclouds_drive, read_only
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -138,30 +137,6 @@ class PcloudStuckResult(StageResult):
         return self.left > 0
 
 
-@dataclass(frozen=True)
-class Place:
-    database: Path
-    drive: Path
-
-    @classmethod
-    def on_this_computer(cls) -> Place | None:
-        database = Path(os.environ.get("LOCALAPPDATA", "")) / "pCloud" / "data.db"
-        drive = _pclouds_drive()
-        return cls(database, drive) if database.is_file() and drive is not None else None
-
-
-_PCLOUDS_DRIVE_LABEL = "pCloud Drive"
-
-
-def _pclouds_drive() -> Path | None:
-    for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
-        label = ctypes.create_unicode_buffer(261)
-        if ctypes.windll.kernel32.GetVolumeInformationW(f"{letter}:\\", label, 261, None, None, None, None, 0) \
-                and label.value == _PCLOUDS_DRIVE_LABEL:
-            return Path(f"{letter}:\\")
-    return None
-
-
 class TheApp(Protocol):
     def stopped(self) -> AbstractContextManager[None]: ...
 
@@ -201,7 +176,7 @@ class Pcloud:
 
     def _wait_for_its_drive(self) -> None:
         deadline = time.monotonic() + self._DRIVE_WAIT_S
-        while _pclouds_drive() is None:
+        while pclouds_drive() is None:
             if time.monotonic() > deadline:
                 log.warning("pCloud's drive was not back %d seconds after pCloud was started again",
                             self._DRIVE_WAIT_S)
@@ -220,16 +195,12 @@ class Pcloud:
                      if process.name.lower() == self._IMAGE.lower()), None)
 
 
-def _read_only(database: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"{database.as_uri()}?mode=ro&immutable=1", uri=True)
-
-
 def _working_on_something(db: sqlite3.Connection) -> bool:
     return db.execute("select 1 from task where inprogress != ? limit 1", (GAVE_UP,)).fetchone() is not None
 
 
 def _caught_up(place: Place) -> bool:
-    with closing(_read_only(place.database)) as db:
+    with closing(read_only(place.database)) as db:
         return not _working_on_something(db)
 
 
@@ -258,7 +229,7 @@ def run(*, place: Place | None = None, app: TheApp | None = None) -> PcloudStuck
     place = place or Place.on_this_computer()
     if place is None:
         return result
-    with closing(_read_only(place.database)) as db:
+    with closing(read_only(place.database)) as db:
         found = plan(db, drive=place.drive)
         busy = _working_on_something(db)
     result.left = len(found.left)
