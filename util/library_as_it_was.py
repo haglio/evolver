@@ -249,10 +249,14 @@ def place_of_an_ai_video_kept_at(video: Path, was: AsItWas) -> Place | None:
     return None
 
 
+def _in_no_folder_of_origenerators(stage: str, item_type: str, shape: str) -> Place:
+    return Place(stage, item_type, library_layout.FLAT, shape, library_layout.AI, library_layout.ORIGENERATOR,
+                 IN_NO_FOLDER)
+
+
 def _place_of_an_ai_video(stage: str, shape: str, source: str, was: AsItWas) -> Place:
     if source in (was.made_by_origenerator, was.made_for_genau):
-        return Place(stage, library_layout.VIDEOS, library_layout.FLAT, shape, library_layout.AI,
-                     library_layout.ORIGENERATOR, IN_NO_FOLDER)
+        return _in_no_folder_of_origenerators(stage, library_layout.VIDEOS, shape)
     return Place(stage, library_layout.VIDEOS, library_layout.FLAT, shape, library_layout.AI,
                  library_layout.EXTERNAL_SITE, source)
 
@@ -380,8 +384,8 @@ def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhe
 
 def _home_of_a_cut_a_model_made(cut: Path, stage: str | None, shape: str, was: AsItWas) -> Path:
     among = library_layout.ENHANCED if is_processed_stem(cut.stem) else library_layout.ORIGINALS
-    return Place(stage or among, was.genau.kept_among, library_layout.FLAT, shape, library_layout.AI,
-                 library_layout.ORIGENERATOR, IN_NO_FOLDER).folder_in(was.library, library_layout.ITEMS) / cut.name
+    return _in_no_folder_of_origenerators(stage or among, was.genau.kept_among, shape).folder_in(
+        was.library, library_layout.ITEMS) / cut.name
 
 
 def with_generated_marks_into_records(plan: Plan, was: AsItWas) -> Plan:
