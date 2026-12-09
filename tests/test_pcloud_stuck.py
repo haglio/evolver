@@ -74,9 +74,17 @@ class FakePcloud:
 
 
 class StandInForTheApp:
-    def __init__(self):
-        self.running = True
+    def __init__(self, *, running: bool = True):
+        self.running = running
         self.stops = 0
+        self.starts = 0
+
+    def start_if_stopped(self) -> bool:
+        if self.running:
+            return False
+        self.running = True
+        self.starts += 1
+        return True
 
     @contextmanager
     def stopped(self):
@@ -337,3 +345,14 @@ def test_on_a_computer_without_pcloud_there_is_nothing_to_wait_for(monkeypatch):
     pcloud_stuck.Pcloud().wait_until_caught_up(sleep=slept.append)
 
     assert slept == []
+
+
+def test_a_run_that_finds_pcloud_stopped_starts_it(pcloud):
+    stopped_app = StandInForTheApp(running=False)
+    result = run_it(pcloud, stopped_app)
+    assert (stopped_app.running, stopped_app.starts, result.started) == (True, 1, 1)
+
+
+def test_a_run_that_finds_pcloud_running_leaves_it_running(pcloud, app):
+    result = run_it(pcloud, app)
+    assert (app.starts, app.stops, result.started) == (0, 0, 0)

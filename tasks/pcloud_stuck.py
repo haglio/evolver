@@ -131,6 +131,7 @@ class PcloudStuckResult(StageResult):
     dropped: int = 0
     retried: int = 0
     left: int = 0
+    started: int = 0
 
     @property
     def needs_an_eye(self) -> bool:
@@ -164,6 +165,8 @@ def _pclouds_drive() -> Path | None:
 class TheApp(Protocol):
     def stopped(self) -> AbstractContextManager[None]: ...
 
+    def start_if_stopped(self) -> bool: ...
+
 
 class Pcloud:
     _EXE = Path(r"C:\Program Files\pCloud Drive\pCloud.exe")
@@ -182,8 +185,17 @@ class Pcloud:
         try:
             yield
         finally:
-            subprocess.Popen(["explorer.exe", str(self._EXE)], **hidden_subprocess_kwargs())
-            self._wait_for_its_drive()
+            self._start()
+
+    def start_if_stopped(self) -> bool:
+        if self._pid() is not None:
+            return False
+        self._start()
+        return True
+
+    def _start(self) -> None:
+        subprocess.Popen(["explorer.exe", str(self._EXE)], **hidden_subprocess_kwargs())
+        self._wait_for_its_drive()
 
     def _wait_for_its_drive(self) -> None:
         deadline = time.monotonic() + self._DRIVE_WAIT_S
@@ -237,8 +249,11 @@ def _take_off_the_list(db: sqlite3.Connection, found: Plan) -> None:
 
 
 def run(*, place: Place | None = None, app: TheApp | None = None) -> PcloudStuckResult:
+    app = app or Pcloud()
+    result = PcloudStuckResult(started=int(app.start_if_stopped()))
+    if result.started:
+        log.info("pCloud was not running, so it was started")
     place = place or Place.on_this_computer()
-    result = PcloudStuckResult()
     if place is None:
         return result
     with closing(_read_only(place.database)) as db:
@@ -247,7 +262,7 @@ def run(*, place: Place | None = None, app: TheApp | None = None) -> PcloudStuck
     result.left = len(found.left)
     result.deleted_in_cloud = sum(_delete_through_the_drive(path) for path in found.delete_in_cloud)
     if not found.delete_in_cloud and not busy and (found.drop or found.retry):
-        with (app or Pcloud()).stopped(), closing(sqlite3.connect(place.database)) as db:
+        with app.stopped(), closing(sqlite3.connect(place.database)) as db:
             again = plan(db, drive=place.drive)
             _take_off_the_list(db, again)
             result.dropped, result.retried = len(again.drop), len(again.retry)

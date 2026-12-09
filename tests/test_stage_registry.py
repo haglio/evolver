@@ -91,8 +91,12 @@ class TestStageRegistry(unittest.TestCase):
                 shown = _keys_read_in_any_branch_of(functions) | table_keys
                 assert sorted(shown) == sorted(field.name for field in dataclasses.fields(result_type))
 
-    def test_stray_files_run_first(self):
-        assert ALL_STAGES[0] == "strays", (
+    def test_pcloud_runs_first(self):
+        assert ALL_STAGES[0] == "pcloud_stuck", (
+            "it starts pCloud when pCloud is not running, and every later stage needs pCloud's drive")
+
+    def test_stray_files_run_straight_after_pcloud(self):
+        assert ALL_STAGES[1] == "strays", (
             "every later stage finds videos by their extension and funscripts under the script "
             "tree, so a name strays repairs or a script it moves is invisible to them until it runs")
 
