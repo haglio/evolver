@@ -313,18 +313,35 @@ def test_a_finished_batch_gives_each_upscale_its_draft_marked_as_made_by_goblins
     assert not (goblin_home / "GoblinTrainingGrounds" / "projects" / "evolver").exists()
 
 
-def test_a_draft_with_very_little_movement_is_placed_as_a_flat_funscript(library, goblin_home, tmp_path):
+def test_a_draft_with_very_little_movement_is_remembered_and_gets_no_funscript(library, goblin_home, tmp_path):
     upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
     barely = [{"at": at, "pos": 50 + at % 2} for at in range(0, 60_000, 500)]
     _finish(fake, tmp_path, goblin_home, {"video one_topaz": barely})
 
-    _drafted(goblin_home, tmp_path, fake)
+    taken_in = _drafted(goblin_home, tmp_path, fake)
+    later = _drafted(goblin_home, tmp_path, fake)
 
-    script = funscript.read(_script_for(library, upscale))
-    assert script["actions"] == [{"at": 0, "pos": 0}, {"at": 59_500, "pos": 0}]
-    assert script["metadata"]["creator"] == "GoblinScript v0.6.0"
+    assert not _script_for(library, upscale).exists()
+    assert (taken_in.made, taken_in.nothing_usable) == (0, 1)
+    assert (len(fake.started), later.nothing_usable) == (1, 1)
+
+
+def test_a_flat_funscript_goblinscript_left_is_deleted_and_its_video_remembered(library, goblin_home, tmp_path):
+    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+    script = _script_for(library, upscale)
+    funscript.write(script, {"actions": [{"at": 0, "pos": 0}, {"at": 9_000, "pos": 0}],
+                             "metadata": {"creator": "GoblinScript v0.6.0"}})
+    mark_generated(script)
+    fake = FakeGoblin()
+
+    first = _drafted(goblin_home, tmp_path, fake)
+    later = _drafted(goblin_home, tmp_path, fake)
+
+    assert not script.exists()
+    assert not is_marked_generated(script)
+    assert (fake.started, first.nothing_usable, later.nothing_usable) == ([], 1, 1)
 
 
 def test_a_run_while_its_batch_is_still_drafting_leaves_that_batch_alone(library, goblin_home, tmp_path):

@@ -20,6 +20,7 @@ from tasks import vr_draft
 from util import lanes
 from util.media_files import library_videos
 from util.script_library import (
+    delete_script,
     made_by_goblinscript,
     mark_generated,
     script_path_for_video,
@@ -39,7 +40,6 @@ HOLD_OFF_AFTER_A_FAILURE_SECONDS = 60 * 60
 DRAFTS_PER_RUN = 60
 BARELY_MOVING_TRAVEL_PER_SECOND = 20.0
 BARELY_MOVING_SPREAD = 15
-HELD_FLAT_NOTE = "Flat: GoblinScript found very little movement in this video."
 
 _BATCH = "batch"
 _NOTHING_USABLE = "nothing_usable"
@@ -204,6 +204,11 @@ def run(*, library: Library, goblin: Goblin, drafting: Drafting,
                                      failed_batches=1)
     nothing_usable = set(record.get(_NOTHING_USABLE, ()))
     looked_over = _looked_over(library)
+    for script in looked_over.flat:
+        _keep_what_it_replaces(script, drafting)
+        delete_script(script)
+        nothing_usable.add(_key(script))
+    record[_NOTHING_USABLE] = sorted(nothing_usable)
     waiting = [one for one in looked_over.waiting if _key(one.script) not in nothing_usable]
     batch = drafting.copied(_next_batch(waiting, max_items))
     if batch:
@@ -247,7 +252,7 @@ def _take_in_the_finished_batch(library: Library, goblin: Goblin, drafting: Draf
     settled = _Settled(library)
     for video, script in zip(map(Path, batch["videos"]), map(Path, batch["scripts"]), strict=True):
         draft = funscript.read(drafting.drafts / f"{video.stem}{funscript.EXTENSION}")
-        if len(funscript.actions_of(draft)) < _FEWEST_ACTIONS_OF_A_USABLE_DRAFT:
+        if not _usable(draft):
             nothing_usable.append(_key(script))
         elif (batch.get("vr") or video.is_file()) and not settled.script(script):
             _keep_what_it_replaces(script, drafting)
@@ -278,8 +283,12 @@ def _place(script: Path, draft: dict) -> None:
     metadata = draft.get(funscript.METADATA)
     metadata = metadata if isinstance(metadata, dict) else {}
     placed = {**draft, funscript.METADATA: {**metadata, "creator": CREATOR}}
-    funscript.write(script, _held_flat(placed) if _barely_moves(placed) else placed)
+    funscript.write(script, placed)
     mark_generated(script)
+
+
+def _usable(draft: dict) -> bool:
+    return len(funscript.actions_of(draft)) >= _FEWEST_ACTIONS_OF_A_USABLE_DRAFT and not _barely_moves(draft)
 
 
 def _barely_moves(draft: dict) -> bool:
@@ -291,15 +300,10 @@ def _barely_moves(draft: dict) -> bool:
     return travel_per_second < BARELY_MOVING_TRAVEL_PER_SECOND or spread < BARELY_MOVING_SPREAD
 
 
-def _held_flat(draft: dict) -> dict:
-    end = max(1000, *(action["at"] for action in funscript.actions_of(draft)))
-    metadata = {**draft[funscript.METADATA], "description": HELD_FLAT_NOTE}
-    return {**draft, funscript.METADATA: metadata, funscript.ACTIONS: [{"at": 0, "pos": 0}, {"at": end, "pos": 0}]}
-
-
 class _Settled:
     def __init__(self, library: Library) -> None:
         self._origenerators = library.origenerator_scripts
+        self.flat: dict[Path, None] = {}
         self._twin = {}
         for ai in lanes.ai_videos():
             self._twin[ai.upscale] = ai.video
@@ -310,11 +314,21 @@ class _Settled:
         return any(self.script(script_path_for_video(one)) for one in (video, twin) if one is not None)
 
     def script(self, script: Path) -> bool:
-        return script.is_file() and not self._written_by_no_person_and_not_by_goblinscript(script)
+        if not script.is_file() or self._written_by_no_person_and_not_by_goblinscript(script):
+            return False
+        if _held_flat_by_goblinscript(script):
+            self.flat[script] = None
+            return False
+        return True
 
     def _written_by_no_person_and_not_by_goblinscript(self, script: Path) -> bool:
         return (written_by_no_person(script, origenerator_scripts=self._origenerators)
                 and not made_by_goblinscript(script))
+
+
+def _held_flat_by_goblinscript(script: Path) -> bool:
+    return made_by_goblinscript(script) and len({action["pos"] for action in
+                                                 funscript.actions_of(funscript.read(script))}) <= 1
 
 
 def _sorted_videos_not_yet_upscaled(library: Library) -> list[Path]:
@@ -354,6 +368,7 @@ def _actions_in(row: dict) -> set[str]:
 class _LookedOver:
     waiting: list[Waiting]
     already_scripted: int
+    flat: tuple[Path, ...] = ()
 
 
 def _looked_over(library: Library) -> _LookedOver:
@@ -370,7 +385,7 @@ def _looked_over(library: Library) -> _LookedOver:
           if not settled.script(script_path_for_video(vr.in_library))]
     already_scripted = (len(videos) - len(in_the_library) + origenerators_own.already_scripted
                         + len(vr_videos) - len(vr))
-    return _LookedOver([*waiting, *vr], already_scripted)
+    return _LookedOver([*waiting, *vr], already_scripted, tuple(settled.flat))
 
 
 def _flat_videos(library: Library) -> list[Path]:
