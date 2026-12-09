@@ -6,17 +6,30 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from app_support import haglio_settings, library_folder_setting, library_layout, vr_projection
+from app_support import (
+    haglio_settings,
+    library_folder_setting,
+    library_layout,
+    production_update,
+    vr_projection,
+)
 from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 
 import config
 from tasks import pcloud_stuck
-from util import lanes, left_overs, library_as_it_was, library_reorganization
+from util import lanes, left_overs, library_as_it_was, library_reorganization, run_lock
 
 CARRY_OUT = "--carry-out"
 STAGE = "--stage"
+SWITCH = "--switch"
+FINISH = "--finish"
+_PARTS = {CARRY_OUT: library_reorganization.THE_WHOLE_MOVE, SWITCH: library_reorganization.THE_SWITCH}
 PROVE = "--prove"
 NO_BATCH_SIZE = "say how many files go between waits for pCloud: <files> [<batches to stop after>]"
+THE_SWITCH_HAS_BEGUN = "the switch has begun, so nothing more is staged"
+THE_APPS_ARE_NOT_SWITCHED_YET = "the apps are not switched to the reorganized library yet"
+AN_APP_THAT_USES_THE_LIBRARY_IS_RUNNING = "an app that uses the library is running"
+_APPS_THAT_USE_THE_LIBRARY = ("fun_time", "origenerator", "genaumacher", "scripture")
 IN_NEITHER_PLACE = "neither where it was nor in its home"
 ORIGENERATORS_PLAN = "origenerators_library_move_plan.json"
 FOLDERS_KEPT_ONLY_IN_PCLOUD = "folders kept only in pCloud once moved"
@@ -24,13 +37,27 @@ THE_SETTINGS_DO_NOT_NAME_THEM = "the shared settings do not name every folder ke
 _PCLOUD, _ITS_FOLDERS = "pcloud", "folders"
 
 
-def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monotonic) -> int:
+def apps_that_use_the_library_running() -> list[str]:
+    return sorted({process.exe for process in production_update.running_from(
+        [_where_the_apps_are_kept() / app / ".venv" for app in _APPS_THAT_USE_THE_LIBRARY])})
+
+
+def _where_the_apps_are_kept() -> Path:
+    return Path(sys.prefix).parent.parent
+
+
+def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monotonic,
+         apps_running=apps_that_use_the_library_running) -> int:
     asked = sys.argv[1:] if argv is None else argv
     was = _the_library_as_it_was()
-    if asked[:1] == [CARRY_OUT]:
-        failed, told = _in_batches(_carried_out, was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
+    if asked[:1] in ([CARRY_OUT], [SWITCH]):
+        failed, told = _in_batches(
+            lambda was, batches: _carried_out_with_the_apps_closed(was, batches, _PARTS[asked[0]], apps_running),
+            was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
     elif asked[:1] == [STAGE]:
         failed, told = _in_batches(_staged, was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
+    elif asked[:1] == [FINISH]:
+        failed, told = _in_batches(_finished, was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
     elif asked == [PROVE]:
         kept = library_reorganization.kept(_plan_file())
         failed, told = _the_proof_reported(library_reorganization.unproved(kept), kept, was)
@@ -142,18 +169,39 @@ def _staged_file() -> Path:
 
 
 def _staged(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches) -> tuple[bool, dict]:
+    if _plan_file().exists():
+        return True, {"refused": THE_SWITCH_HAS_BEGUN}
     items = was.library / library_layout.ITEMS
     return False, {"staged": library_reorganization.stage(
         _plan_of(was), _staged_file(), batches=batches,
         can_be_staged=lambda move: move.home.is_relative_to(items) and move.source.is_relative_to(was.library))}
 
 
-def _carried_out(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches) -> tuple[bool, dict]:
+def _finished(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches) -> tuple[bool, dict]:
+    if not (haglio_settings.library_is_reorganized() and _plan_file().exists()):
+        return True, {"refused": THE_APPS_ARE_NOT_SWITCHED_YET}
+    return _carried_out(was, batches, library_reorganization.THE_CLEANUP)
+
+
+def _carried_out_with_the_apps_closed(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches,
+                                      part: library_reorganization.Part, apps_running) -> tuple[bool, dict]:
+    try:
+        with run_lock.the_pipelines_turn_held_in(_plan_file().parent):
+            if running := apps_running():
+                return True, {"refused": AN_APP_THAT_USES_THE_LIBRARY_IS_RUNNING, "running": running}
+            return _carried_out(was, batches, part)
+    except run_lock.Busy:
+        return True, {"refused": AN_APP_THAT_USES_THE_LIBRARY_IS_RUNNING, "running": ["Evolver's pipeline"]}
+
+
+def _carried_out(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches,
+                 part: library_reorganization.Part) -> tuple[bool, dict]:
     try:
         unproved = library_reorganization.moved_and_proved(
             _plan_file(), lambda: _with_its_pcloud_folders_named_in_the_settings(
-                _with_the_radios_videos_in_one_place(_plan_of(was), was), was), batches=batches,
-            way_out=_plan_file().with_name("library_move_way_out"))
+                _with_the_radios_videos_in_one_place(_plan_of(was), was), was), batches=batches, part=part,
+            way_out=_plan_file().with_name("library_move_way_out"), staging=library_reorganization.Staging(
+                _staged_file(), set_aside=_plan_file().with_name("library_move_set_aside")))
     except library_reorganization.SomethingIsLeft as left:
         return True, {"left where it is": left.counts}
     except library_folder_setting.FiledInSeveralPlaces as several:

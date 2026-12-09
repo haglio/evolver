@@ -6,20 +6,22 @@ import json
 from pathlib import Path
 
 import pytest
-from app_support import funscript, haglio_settings, video_kind
+from app_support import funscript, haglio_settings, processes, video_kind
 from app_support.json_store import read_json_or_empty
 from app_support.pcloud.places import library_in_pcloud
 
+import config
 import move_library
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
-from util import library_as_it_was, library_reorganization
+from util import library_as_it_was, library_reorganization, run_lock
 
 
 @pytest.fixture
 def library(tmp_path, monkeypatch):
     monkeypatch.setenv(haglio_settings.SETTINGS_ENV, str(tmp_path / "made-up settings/settings.json"))
     made_up = LaneLibrary(tmp_path / "library")
-    with made_up.config(LIBRARY_ROOT=tmp_path / "library", LOCAL_STATE_DIR=tmp_path / "evolver's own state"):
+    with made_up.config(LIBRARY_ROOT=tmp_path / "library", LOCAL_STATE_DIR=tmp_path / "evolver's own state",
+                        PIPELINE_LOCK_FILE=tmp_path / "evolver's own state/pipeline.lock"):
         yield made_up
 
 
@@ -37,10 +39,10 @@ class StandInForPcloud:
             self.cuts_short.write_bytes(b"")
 
 
-def _said(*argv: str, pcloud: StandInForPcloud | None = None) -> tuple[int, dict]:
+def _said(*argv: str, pcloud: StandInForPcloud | None = None, apps_running=list) -> tuple[int, dict]:
     said = io.StringIO()
     code = move_library.main(list(argv), out=said, pcloud=pcloud or StandInForPcloud(),
-                             now=itertools.count(step=7).__next__)
+                             now=itertools.count(step=7).__next__, apps_running=apps_running)
     return code, json.loads(said.getvalue())
 
 
@@ -407,3 +409,96 @@ def test_staged_a_library_is_planned_as_it_was_before_and_staging_again_stages_n
 
     assert (_said(), _said(move_library.STAGE, "100")) == (
         planned_before, (0, {"staged": 0, "seconds each batch took": []}))
+
+
+def test_asked_to_switch_a_staged_library_it_moves_what_was_not_staged_and_says_the_library_is_reorganized(
+        library, tmp_path):
+    video = _a_full_video(library)
+    _said(move_library.STAGE, "100")
+
+    code, said = _said(move_library.SWITCH, "100")
+
+    assert (code, said) == (0, {"not proved": {}, "seconds each batch took": [7]})
+    assert (video.samefile(tmp_path / _HOME_OF_THE_FULL_VIDEO),
+            (library.metadata / "2D/non_AI/a source/video one.json").exists(),
+            haglio_settings.library_is_reorganized()) == (True, False, True)
+
+
+@pytest.mark.parametrize("command", [move_library.SWITCH, move_library.CARRY_OUT])
+def test_asked_to_move_files_the_apps_use_while_one_of_those_apps_runs_it_refuses_and_moves_nothing(library, command):
+    video = _a_full_video(library)
+
+    code, said = _said(command, "100", apps_running=lambda: ["a made-up app"])
+
+    assert (code, said) == (1, {"refused": move_library.AN_APP_THAT_USES_THE_LIBRARY_IS_RUNNING,
+                                "running": ["a made-up app"], "seconds each batch took": []})
+    assert video.exists()
+
+
+def test_asked_to_switch_while_evolvers_pipeline_runs_it_refuses_and_moves_nothing(library):
+    video = _a_full_video(library)
+
+    with run_lock.held(config.PIPELINE_LOCK_FILE):
+        code, said = _said(move_library.SWITCH, "100")
+
+    assert (code, said, video.exists()) == (1, {
+        "refused": move_library.AN_APP_THAT_USES_THE_LIBRARY_IS_RUNNING, "running": ["Evolver's pipeline"],
+        "seconds each batch took": []}, True)
+
+
+def test_the_apps_it_looks_for_are_his_programs_running_out_of_the_venvs_of_the_apps_that_use_the_library(
+        monkeypatch):
+    asked_about = []
+
+    def one_of_his_running(venvs):
+        asked_about.extend(venv.parent.name for venv in venvs)
+        return [processes.Process(pid=1, ppid=0, name="python.exe", exe="a made-up app.exe", cmdline="", started=0.0)]
+
+    monkeypatch.setattr(move_library.production_update, "running_from", one_of_his_running)
+
+    assert (move_library.apps_that_use_the_library_running(), asked_about) == (
+        ["a made-up app.exe"], ["fun_time", "origenerator", "genaumacher", "scripture"])
+
+
+def test_asked_to_finish_before_the_apps_were_switched_it_refuses_and_removes_nothing(library):
+    video = _a_full_video(library)
+    _said(move_library.STAGE, "100")
+
+    code, said = _said(move_library.FINISH, "100")
+
+    assert (code, said, video.exists()) == (
+        1, {"refused": move_library.THE_APPS_ARE_NOT_SWITCHED_YET, "seconds each batch took": []}, True)
+
+
+def test_asked_to_finish_once_switched_it_removes_each_old_name_even_while_an_app_runs_and_then_the_proof_passes(
+        library, tmp_path):
+    video = _a_full_video(library)
+    _said(move_library.STAGE, "100")
+    _said(move_library.SWITCH, "100")
+    proved_before = _said(move_library.PROVE)
+
+    finished = _said(move_library.FINISH, "100", apps_running=lambda: ["a made-up app"])
+
+    assert (proved_before, finished) == ((1, {"not proved": {library_reorganization.NOT_IN_ITS_HOME: 1}}),
+                                         (0, {"not proved": {}, "seconds each batch took": [7]}))
+    assert (video.exists(), (tmp_path / _HOME_OF_THE_FULL_VIDEO).is_file(), _said(move_library.PROVE)) == (
+        False, True, (0, {"not proved": {}}))
+
+
+def test_asked_to_stage_once_the_switch_has_begun_it_refuses(library):
+    _a_full_video(library)
+    _said(move_library.SWITCH, "100")
+
+    assert _said(move_library.STAGE, "100") == (
+        1, {"refused": move_library.THE_SWITCH_HAS_BEGUN, "seconds each batch took": []})
+
+
+def test_finishing_and_proving_leave_the_radios_setting_naming_the_place_the_switch_filed_its_videos_in(
+        library, tmp_path):
+    _radio_clips(library, tmp_path, "landscape", "landscape")
+    for command in (move_library.STAGE, move_library.SWITCH, move_library.FINISH):
+        _said(command, "100")
+    _said(move_library.PROVE)
+
+    assert haglio_settings.load()[haglio_settings.RADIO_VIDEOS] == \
+        "items/originals/videos/2D/landscape/non_AI/clips/a source"
