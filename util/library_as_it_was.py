@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import chain
 from pathlib import Path
@@ -19,14 +19,22 @@ from app_support.json_store import read_json_or_empty
 from app_support.library_layout import Place
 from app_support.pcloud.places import library_in_pcloud
 
-from util import lanes, script_library
+from util import ffprobe, lanes, script_library
 from util import video_kind as recorded
-from util.library_reorganization import Left, Mark, Move, Plan, planned
+from util.library_reorganization import (
+    KIND_KEPT_IN_A_TREE,
+    Left,
+    Mark,
+    Move,
+    Plan,
+    kind_filed_at,
+    planned,
+)
 from util.media_files import is_finished_video_name
 from util.versions import is_processed_stem, sorted_stem_of
 
 NOTHING_PLANS_IT = "nothing plans a home for it"
-ORIGENERATORS_TO_PLACE = "only Origenerator knows the folder of the workflow that made it"
+IN_NO_FOLDER = "other"
 
 _CATEGORY_OF_A_KIND = {video_kind.FULL_LENGTH: library_layout.FULL, video_kind.EXCERPT: library_layout.CLIPS}
 
@@ -78,6 +86,9 @@ class AsItWas:
                 return replace(move, source=kept_in / move.source.relative_to(named),
                                home=its_library / move.home.relative_to(self.library))
         return move
+
+    def where_it_is_kept(self, file: Path) -> Path:
+        return self.moved_where_it_is_kept(Move(file, self.library, "", 0)).source
 
     def as_the_library_names(self, file: Path) -> Path:
         for named, kept_in in self.folders_kept_elsewhere.items():
@@ -154,14 +165,15 @@ class RecordsNameNoKindOrNoShape(Exception):
     pass
 
 
-def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHERE) -> Plan:
+def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHERE, *,
+            shape_measured: Callable[[Path], str] = ffprobe.orientation_of) -> Plan:
     sizes = _sizes_of_every_file_under(was.filing.records.parent, was.kept_only_in_pcloud)
     found = _Found(was)
     found.take(chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere),
                      _vr_videos_placed(was, sizes)))
     found.take(_trashed_enhanced_placed(was, sizes, elsewhere, found.wanted))
     ties = []
-    found.take(_cuts_placed(was, sizes, elsewhere, _VideosCutFrom.among(found.wanted), ties))
+    found.take(_cuts_placed(was, sizes, elsewhere, _VideosCutFrom.among(found.wanted), ties, shape_measured))
     if unfiled := sum(stays.why == _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE for stays in found.left):
         raise RecordsNameNoKindOrNoShape(f"the records of {unfiled} non-AI videos name no kind or no shape")
     return replace(planned(found.wanted, [*found.left, *(
@@ -212,18 +224,6 @@ def _size_if_there(file: Path) -> int | None:
         return None
 
 
-_KIND_KEPT_IN_A_TREE = {library_layout.METADATA: "records", library_layout.FUNSCRIPTS: "funscripts",
-                        library_layout.AUDIO: "sounds"}
-
-
-def kind_filed_at(home: Path, library: Path) -> str:
-    tree = home.relative_to(library).parts[0]
-    if tree != library_layout.ITEMS:
-        return _KIND_KEPT_IN_A_TREE.get(tree, f"kept in {tree}")
-    place = library_layout.place_filed_at(home)
-    return f"{place.stage} {place.intelligence} {place.item_type}"
-
-
 def _placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere) -> Iterator[Move | Left]:
     for video in (file for file in sizes if is_finished_video_name(file) and not elsewhere.plans(file)):
         place = _place_of(video, was)
@@ -237,6 +237,10 @@ def _placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere) -
 def _place_of(video: Path, was: AsItWas) -> Place | str | None:
     if video.is_relative_to(was.non_ai_videos):
         return _place_of_a_non_ai_video(video, was, read_json_or_empty(was.filing.record_of(video)))
+    return place_of_an_ai_video_kept_at(video, was)
+
+
+def place_of_an_ai_video_kept_at(video: Path, was: AsItWas) -> Place | None:
     for kept_in, stage, source_comes_first in ((was.ai_originals, library_layout.ORIGINALS, True),
                                                (was.ai_enhanced, library_layout.ENHANCED, False)):
         if video.is_relative_to(kept_in) and len(folders := video.relative_to(kept_in).parts[:-1]) == 2:
@@ -245,9 +249,10 @@ def _place_of(video: Path, was: AsItWas) -> Place | str | None:
     return None
 
 
-def _place_of_an_ai_video(stage: str, shape: str, source: str, was: AsItWas) -> Place | str:
+def _place_of_an_ai_video(stage: str, shape: str, source: str, was: AsItWas) -> Place:
     if source in (was.made_by_origenerator, was.made_for_genau):
-        return ORIGENERATORS_TO_PLACE
+        return Place(stage, library_layout.VIDEOS, library_layout.FLAT, shape, library_layout.AI,
+                     library_layout.ORIGENERATOR, IN_NO_FOLDER)
     return Place(stage, library_layout.VIDEOS, library_layout.FLAT, shape, library_layout.AI,
                  library_layout.EXTERNAL_SITE, source)
 
@@ -322,7 +327,7 @@ class _VideosCutFrom:
     @classmethod
     def among(cls, wanted: Mapping[Move, None]) -> _VideosCutFrom:
         by_id, by_name = {}, {}
-        for move in (move for move in wanted if move.kind == _KIND_KEPT_IN_A_TREE[library_layout.METADATA]):
+        for move in (move for move in wanted if move.kind == KIND_KEPT_IN_A_TREE[library_layout.METADATA]):
             filed = library_layout.place_filed_at(move.home)
             by_name.setdefault(move.source.stem, set()).add(filed)
             if (given := video_ids.recorded_id(read_json_or_empty(move.source))) is not None:
@@ -344,7 +349,7 @@ def _is_a_cut(home: Path, was: AsItWas) -> bool:
 
 
 def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere, videos: _VideosCutFrom,
-                 ties: list[str]) -> Iterator[Move | Left]:
+                 ties: list[str], shape_measured: Callable[[Path], str]) -> Iterator[Move | Left]:
     if was.genau is None or was.genau.flicks is None:
         return
     for kept_in, stage in ((was.genau.flicks, None),
@@ -352,7 +357,8 @@ def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhe
         for cut in sorted(file for file in sizes if file.is_relative_to(kept_in) and is_finished_video_name(file)
                           and not elsewhere.plans(file)):
             if cut.is_relative_to(flick_folder.ai_flicks_in(kept_in)):
-                yield Left(cut, ORIGENERATORS_TO_PLACE)
+                yield from _with_what_is_kept_for_it(cut, _home_of_a_cut_a_model_made(
+                    cut, stage, shape_measured(was.where_it_is_kept(cut)), was), was, sizes)
                 continue
             vr = cut.is_relative_to(flick_folder.vr_flicks_in(kept_in))
             if not vr and not cut.is_relative_to(flick_folder.non_ai_flicks_in(kept_in)):
@@ -370,6 +376,12 @@ def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhe
                 place = place.enhanced()
             yield from _with_what_is_kept_for_it(cut, place.folder_in(was.library, library_layout.ITEMS) / cut.name,
                                                  was, sizes)
+
+
+def _home_of_a_cut_a_model_made(cut: Path, stage: str | None, shape: str, was: AsItWas) -> Path:
+    among = library_layout.ENHANCED if is_processed_stem(cut.stem) else library_layout.ORIGINALS
+    return Place(stage or among, was.genau.kept_among, library_layout.FLAT, shape, library_layout.AI,
+                 library_layout.ORIGENERATOR, IN_NO_FOLDER).folder_in(was.library, library_layout.ITEMS) / cut.name
 
 
 def with_generated_marks_into_records(plan: Plan, was: AsItWas) -> Plan:
