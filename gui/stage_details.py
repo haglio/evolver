@@ -268,6 +268,8 @@ SENTENCES: dict[str, Sentence] = {
                "group of videos with the same size"),
     )),
     "pcloud_stuck": Sentence((
+        Count("started", "times pCloud was started because it was not running",
+              "time pCloud was started because it was not running", kind=DONE),
         Count("deleted_in_cloud", "deletions finished in the cloud", "deletion finished in the cloud", kind=DONE),
         Count("dropped", "changes with nothing left to do taken off pCloud's list",
               "change with nothing left to do taken off pCloud's list", kind=DONE),

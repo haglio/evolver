@@ -215,6 +215,13 @@ def _only_until_the_library_is_reorganized(work: Callable[[], StageResult],
 
 SECTIONS: tuple[Section, ...] = (
     Section("Housekeeping", (
+        Stage("pcloud_stuck", "Clear stuck pCloud changes",
+              "Start pCloud if it is not running, since every later stage needs its drive, then finish or clear each change pCloud gave up syncing after six tries -- a deletion it never made "
+              "in the cloud, an upload it never finished -- so no new file saved under that name becomes a "
+              "conflicted copy; pCloud stops for a few seconds while its list is cleared, and only when it "
+              "has nothing else to sync",
+              (0xFF, 0x77, 0x00), run=lambda _: pcloud_stuck.run(),
+              moves_no_videos=True),
         Stage("strays", "Handle stray files",
               "Fix a video whose file name has no dot before its extension, move a funscript found among the videos to its place in the scripts folder -- marking one Origenerator handed over as a script no person wrote -- and report any other file there that is not a video",
               (0x0A, 0x12, 0x2C), run=lambda _: stray_files.run()),
@@ -226,13 +233,6 @@ SECTIONS: tuple[Section, ...] = (
               "once the same video with its audio has reached Kino or Genau, so the video plays only with "
               "its audio",
               (0x00, 0x00, 0x6C), run=lambda _: unsent_videos.run(reorganized_items=_reorganized_items())),
-        Stage("pcloud_stuck", "Clear stuck pCloud changes",
-              "Finish or clear each change pCloud gave up syncing after six tries -- a deletion it never made "
-              "in the cloud, an upload it never finished -- so no new file saved under that name becomes a "
-              "conflicted copy; pCloud stops for a few seconds while its list is cleared, and only when it "
-              "has nothing else to sync",
-              (0xFF, 0x77, 0x00), run=lambda _: pcloud_stuck.run(),
-              moves_no_videos=True),
         Stage("watch_weights", "Update weights",
               "Add up the completions, skips and locks Fun Time and Warm Gun recorded for each library video and save the total, as the weight both apps shuffle by, in Origenerator's gallery for an AI video and on its sidecar for any other, and mark the phone's favorites in the same places",
               (0xB5, 0xE6, 0x1D),
