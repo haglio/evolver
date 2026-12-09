@@ -219,10 +219,11 @@ def test_a_change_it_cannot_judge_is_counted_for_a_look(pcloud, app):
     assert result.needs_an_eye
 
 
-def test_a_computer_without_pcloud_has_nothing_to_clear(monkeypatch, tmp_path):
+def test_a_computer_without_pcloud_has_nothing_to_clear_or_start(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     assert pcloud_stuck.Place.on_this_computer() is None
-    assert pcloud_stuck.run() == pcloud_stuck.PcloudStuckResult()
+    not_installed = pcloud_stuck.Pcloud(exe=tmp_path / "pCloud.exe")
+    assert pcloud_stuck.run(app=not_installed) == pcloud_stuck.PcloudStuckResult()
 
 
 def test_pclouds_database_and_drive_are_found_where_pcloud_keeps_them(monkeypatch, tmp_path):
