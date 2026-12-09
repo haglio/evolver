@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import os
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +18,35 @@ class Place:
         database = Path(os.environ.get("LOCALAPPDATA", "")) / "pCloud" / "data.db"
         drive = pclouds_drive()
         return cls(database, drive) if database.is_file() and drive is not None else None
+
+    def in_the_cloud(self, path: Path) -> bool:
+        try:
+            *folders, name = path.resolve().relative_to(self.drive.resolve()).parts
+        except ValueError:
+            return True
+        with closing(read_only(self.database)) as db:
+            parent: int | None = THE_TOP_OF_THE_DRIVE
+            for folder in folders:
+                parent = _child_folder(db, parent, folder)
+                if parent is None:
+                    return False
+            listed = db.execute("select size from file where parentfolderid = ? and name = ?",
+                                (parent, name)).fetchone()
+            return listed is not None and listed[0] == path.stat().st_size
+
+
+THE_TOP_OF_THE_DRIVE = 0
+
+
+def in_the_cloud(path: Path) -> bool:
+    place = Place.on_this_computer()
+    return place is None or place.in_the_cloud(path)
+
+
+def _child_folder(db: sqlite3.Connection, parent: int, name: str) -> int | None:
+    found = db.execute("select id from folder where parentfolderid = ? and name = ? and id != ?",
+                       (parent, name, parent)).fetchone()
+    return None if found is None else found[0]
 
 
 _PCLOUDS_DRIVE_LABEL = "pCloud Drive"

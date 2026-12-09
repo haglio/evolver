@@ -71,6 +71,13 @@ class Job:
     def on_request(self) -> bool:
         return bool(self._fields.get("on_request"))
 
+    @property
+    def written(self) -> bool:
+        return bool(self._fields.get("written"))
+
+    def mark_written(self) -> None:
+        self._fields["written"] = True
+
     def is_running(self) -> bool:
         if not self.pid or not processes.is_running(self.pid):
             return False

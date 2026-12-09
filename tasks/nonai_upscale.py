@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -9,7 +10,7 @@ from pathlib import Path
 from app_support import video_probe
 
 import config
-from tasks import nonai_encode, nonai_progress, nonai_request
+from tasks import nonai_encode, nonai_progress, nonai_request, pcloud_place
 from tasks.nonai_encode import EncodeSettings, StartAttempt
 from tasks.nonai_files import StageFiles, run_poll_and_window_lock
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, listed_videos, queue_key
@@ -49,6 +50,7 @@ class NonAiUpscaleResult(StageResult):
     on_request: bool = False
     unreachable_archive: str = ""
     no_answer: bool = False
+    waiting_for_upload: bool = False
 
     @property
     def ok(self) -> bool:
@@ -70,6 +72,7 @@ class Supervision:
     deferred_low_disk: bool = False
     unreachable_archive: str = ""
     no_answer: bool = False
+    waiting_for_upload: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,7 @@ class Conclusion:
     failed: str = ""
     unreachable_archive: str = ""
     no_answer: bool = False
+    waiting_for_upload: bool = False
 
 
 @dataclass(frozen=True)
@@ -108,15 +112,8 @@ def run(mode: RunMode | None = None, files: StageFiles | None = None,
         if job is not None:
             supervised = _supervise(job, files, settings, stop=mode.stop,
                                     presence_managed=mode.presence_managed)
-            result.in_flight = supervised.in_flight
-            result.in_flight_percent = supervised.in_flight_percent
-            result.suspended = supervised.suspended
-            result.stopped = result.stopped or supervised.stopped
-            result.promoted = supervised.promoted
-            result.failed = supervised.failed
-            result.deferred_low_disk = supervised.deferred_low_disk
-            result.unreachable_archive = supervised.unreachable_archive
-            result.no_answer = supervised.no_answer
+            result = dataclasses.replace(result, **_what_supervision_found(
+                supervised, stopped_for_a_request=result.stopped))
             result.on_request = bool(result.in_flight and job.on_request)
 
         by_bucket = videos_by_bucket()
@@ -155,6 +152,12 @@ def run(mode: RunMode | None = None, files: StageFiles | None = None,
         result.unmeasured_videos,
     )
     return result
+
+
+def _what_supervision_found(supervised: Supervision, *, stopped_for_a_request: str) -> dict:
+    found = dataclasses.asdict(supervised)
+    found["stopped"] = stopped_for_a_request or supervised.stopped
+    return found
 
 
 def throttle_to_presence(*, job_file: Path | None = None,
@@ -231,15 +234,18 @@ def _supervise(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings, 
         nonai_encode.terminate_ffmpeg(
             job.pid, f"it exceeded the {settings.max_runtime_hours}h runtime cap")
     conclusion = _conclude(job, files, settings)
-    if conclusion.unreachable_archive or conclusion.no_answer:
+    if conclusion.unreachable_archive or conclusion.no_answer or conclusion.waiting_for_upload:
         return Supervision(in_flight=queue_key(source),
                            unreachable_archive=conclusion.unreachable_archive,
-                           no_answer=conclusion.no_answer)
+                           no_answer=conclusion.no_answer,
+                           waiting_for_upload=conclusion.waiting_for_upload)
     nonai_job.clear_job(files.job)
     return Supervision(promoted=conclusion.promoted, failed=conclusion.failed)
 
 
 def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -> Conclusion:
+    if job.written:
+        return _file_away_once_uploaded(job, files)
     source = job.source
     tmp = job.tmp
     out = job.out
@@ -251,11 +257,6 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
                     "it again.", unanswered)
         return Conclusion(no_answer=True)
     finished = actual and expected and actual >= settings.died_partway_below * expected
-    archive = config.NONAI_RETIRED_ROOT
-    if finished and archive is not None and not reachable(archive):
-        log.warning("The enhancement of %s is finished and waits until %s can be reached to take "
-                    "the original.", source, archive)
-        return Conclusion(unreachable_archive=str(archive))
 
     nonai_job.stamp_encode_ended(files.cooldown)
     if finished:
@@ -263,15 +264,9 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         made = source.stat().st_mtime
         tmp.replace(out)
         date_as_made(out, made)
-        carry_metadata(source, out)
-        carry_funscript(source, out)
-        stamp = job.provenance or nonai_encode.unrecorded_start()
-        sidecar.update(sidecar.sidecar_path(out), lambda current: provenance.recorded(
-            current, provenance.UPSCALE_NON_AI, stamp))
-        retire_original(source, archive_root=archive)
-        nonai_job.clear_attempts(files.attempts, queue_key(source))
-        log.info("Promoted finished non-AI enhancement: %s", out)
-        return Conclusion(promoted=queue_key(source))
+        job.mark_written()
+        nonai_job.save_job(files.job, job)
+        return _file_away_once_uploaded(job, files)
 
     if job.started_before_the_computer():
         log.info("The computer restarted partway through enhancing %s, so it starts again.", source)
@@ -286,6 +281,36 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
                              f"failed {settings.max_attempts} attempts")
         nonai_job.clear_attempts(files.attempts, queue_key(source))
     return Conclusion(failed=queue_key(source))
+
+
+def _file_away_once_uploaded(job: nonai_job.Job, files: StageFiles) -> Conclusion:
+    source = job.source
+    out = job.out
+    if not out.is_file():
+        if not out.parent.is_dir():
+            return Conclusion(waiting_for_upload=True)
+        log.warning("pCloud lost the enhanced video %s before uploading it, so %s waits to be "
+                    "enhanced again.", out, source)
+        nonai_job.take_back_attempt(files.attempts, queue_key(source))
+        return Conclusion()
+    if not pcloud_place.in_the_cloud(out):
+        log.info("The enhanced video %s waits for pCloud to upload it before %s is filed away.",
+                 out, source)
+        return Conclusion(waiting_for_upload=True)
+    archive = config.NONAI_RETIRED_ROOT
+    if archive is not None and not reachable(archive):
+        log.warning("The enhancement of %s is finished and waits until %s can be reached to take "
+                    "the original.", source, archive)
+        return Conclusion(unreachable_archive=str(archive))
+    carry_metadata(source, out)
+    carry_funscript(source, out)
+    stamp = job.provenance or nonai_encode.unrecorded_start()
+    sidecar.update(sidecar.sidecar_path(out), lambda current: provenance.recorded(
+        current, provenance.UPSCALE_NON_AI, stamp))
+    retire_original(source, archive_root=archive)
+    nonai_job.clear_attempts(files.attempts, queue_key(source))
+    log.info("Promoted finished non-AI enhancement: %s", out)
+    return Conclusion(promoted=queue_key(source))
 
 
 def _sweep_orphaned_partials(keep: Path | None) -> None:

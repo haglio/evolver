@@ -15,7 +15,7 @@ from app_support import processes
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 from app_support.threading_utils import wait_until
 
-from tasks.pcloud_place import Place, pclouds_drive, read_only
+from tasks.pcloud_place import THE_TOP_OF_THE_DRIVE, Place, pclouds_drive, read_only
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -26,7 +26,6 @@ FOLDER_DELETION = 9
 FOLDER_RENAME = 13
 FILE_RENAME = 15
 GAVE_UP = 4
-THE_TOP_OF_THE_DRIVE = 0
 
 
 @dataclass(frozen=True)
