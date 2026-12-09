@@ -17,7 +17,6 @@ CARRY_OUT = "--carry-out"
 PROVE = "--prove"
 NO_BATCH_SIZE = f"say how many files to move between waits for pCloud: {CARRY_OUT} <files> [<batches to stop after>]"
 IN_NEITHER_PLACE = "neither where it was nor in its home"
-FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME = 3
 ORIGENERATORS_PLAN = "origenerators_library_move_plan.json"
 FOLDERS_KEPT_ONLY_IN_PCLOUD = "folders kept only in pCloud once moved"
 THE_SETTINGS_DO_NOT_NAME_THEM = "the shared settings do not name every folder kept only in pCloud once moved"
@@ -35,9 +34,8 @@ def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monot
     else:
         plan = _plan_of(was)
         radio = _the_radios_videos_filed_by(plan, was)
-        failed, told = False, {**plan.counts(), "wanting one home": library_reorganization.wanting_one_home(
-            plan, was.library, folders_deep=FOLDERS_TOLD_OF_WHAT_WANTS_ONE_HOME),
-            "radio's videos": {"to move": radio.files, "places": len(radio.places)},
+        failed, told = False, {
+            **plan.counts(), "radio's videos": {"to move": radio.files, "places": len(radio.places)},
             "moved within pCloud": sum(not move.home.is_relative_to(was.library) for move in plan.moves),
             FOLDERS_KEPT_ONLY_IN_PCLOUD: _told(library_as_it_was.folders_kept_only_in_pcloud_once_moved(plan, was))}
     print(json.dumps(told), file=out or sys.stdout)
@@ -98,9 +96,10 @@ def _plan_file() -> Path:
 
 
 def _plan_of(was: library_as_it_was.AsItWas) -> library_reorganization.Plan:
-    files_filed = library_reorganization.with_spare_copies_to_delete(library_as_it_was.plan_of(
+    files_filed = library_reorganization.with_one_file_in_each_home(library_as_it_was.plan_of(
         was, library_as_it_was.PlannedElsewhere.kept_in(_plan_file().with_name(ORIGENERATORS_PLAN))))
-    return left_overs.filed(library_as_it_was.with_generated_marks_into_records(files_filed, was), was)
+    return library_reorganization.with_one_file_in_each_home(
+        left_overs.filed(library_as_it_was.with_generated_marks_into_records(files_filed, was), was))
 
 
 class _Stopped(Exception):

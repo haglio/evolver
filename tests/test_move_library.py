@@ -65,7 +65,8 @@ def test_asked_for_nothing_it_tells_the_plan_in_counts_and_touches_no_file(libra
                                 "cuts tied to the video they were cut from": {},
                                 "spare copies to delete": {}, "marks to write into records": {},
                                 "left where it is": {"nothing plans a home for it": 1},
-                                "wanting one home": {}, "radio's videos": {"to move": 0, "places": 0},
+                                "staying where it is": {},
+                                "radio's videos": {"to move": 0, "places": 0},
                                 "moved within pCloud": 0, "folders kept only in pCloud once moved": []})
     assert sorted(tmp_path.rglob("*")) == there_before
     assert (video.exists(), stray.exists()) == (True, True)
@@ -90,6 +91,15 @@ def test_a_left_over_file_with_a_home_by_its_kind_is_counted_among_the_moves(lib
     _code, said = _said()
 
     assert (said["to move"], said["left where it is"]) == ({"kept in app_data": 1}, {})
+
+
+def test_left_over_files_that_differ_and_want_one_home_are_both_counted_among_the_moves(library, tmp_path):
+    for folder, holds in (("videos/scripts/origenerator", b"one"), ("videos/videos/origenerator", b"another")):
+        make_video(tmp_path / "library" / folder / "a_workflow/made_00001.funscript").write_bytes(holds)
+
+    _code, said = _said()
+
+    assert (said["to move"], said["left where it is"]) == ({"funscripts": 2}, {})
 
 
 def test_asked_to_carry_out_it_moves_the_library_and_says_that_nothing_is_unproved(library, tmp_path):

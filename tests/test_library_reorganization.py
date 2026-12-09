@@ -115,7 +115,8 @@ def test_a_plan_is_told_in_counts_of_each_kind_moved_and_each_reason_left(tmp_pa
     assert replace(plan, ties=("by its id", "not at all", "by its id")).counts() == {
         "to move": {"videos": 2, "records": 1}, "cuts tied to the video they were cut from": {"by its id": 2,
                                                                                             "not at all": 1},
-        "spare copies to delete": {}, "marks to write into records": {}, "left where it is": {"made-up reason": 1}}
+        "spare copies to delete": {}, "marks to write into records": {}, "left where it is": {"made-up reason": 1},
+        "staying where it is": {}}
 
 
 def test_moving_keeps_its_plan_outside_then_moves_and_proves_every_file(tmp_path):
@@ -183,19 +184,6 @@ def test_every_folder_of_the_layout_is_made_for_each_subcategory_the_plan_files_
             if folder.is_dir() and not any(folder.iterdir()) and folder.name != "as it was"} == {8}
 
 
-def test_what_wants_one_home_is_counted_by_kind_by_the_folders_it_came_from_and_by_whether_it_holds_the_same(tmp_path):
-    library = tmp_path / "library"
-    same_one, same_two = _file(library / "a/b/c/one.json", b"same"), _file(library / "d/e/f/one.json", b"same")
-    apart_one, apart_two = _file(library / "a/b/c/two.txt", b"one"), _file(library / "d/e/g/two.txt", b"another")
-    plan = library_reorganization.planned([
-        Move(same_one, library / "home/one.json", "records", 4), Move(same_two, library / "home/one.json", "records", 4),
-        Move(apart_one, library / "home/two.txt", "scripts", 3), Move(apart_two, library / "home/two.txt", "scripts", 7)])
-
-    assert library_reorganization.wanting_one_home(plan, library, folders_deep=2) == {
-        "records": {"homes": 1, "holding the same": 1, "from": {"a/b + d/e": 1}},
-        "scripts": {"homes": 1, "holding the same": 0, "from": {"a/b + d/e": 1}}}
-
-
 def test_a_file_that_is_neither_where_it_was_nor_in_its_home_is_found(tmp_path):
     here, moved, gone = (_file(tmp_path / "as it was" / name) for name in ("here.mp4", "moved.mp4", "gone.mp4"))
     plan = library_reorganization.planned(_move(video, tmp_path / "items" / video.name) for video in (here, moved, gone))
@@ -205,9 +193,12 @@ def test_a_file_that_is_neither_where_it_was_nor_in_its_home_is_found(tmp_path):
     assert [move.source for move in library_reorganization.in_neither_place(plan)] == [gone]
 
 
+_A_PLACE = "videos/2D/portrait/AI/origenerator/a_workflow"
+
+
 def _two_funscripts_wanting_one_home(tmp_path, holds: tuple[bytes, bytes]):
     kept, spare = (_file(tmp_path / "library" / folder / "one.funscript", held) for folder, held in zip("ab", holds, strict=True))
-    home = tmp_path / "library/home/one.funscript"
+    home = tmp_path / "library/funscripts/non_trash" / _A_PLACE / "one.funscript"
     return kept, spare, home, library_reorganization.planned(
         [Move(kept, home, "funscripts", len(holds[0])), Move(spare, home, "funscripts", len(holds[1]))])
 
@@ -218,26 +209,68 @@ def test_of_files_wanting_one_home_and_holding_the_same_one_goes_home_and_the_sp
     waits = []
 
     unproved = library_reorganization.moved_and_proved(
-        plan_file, lambda: library_reorganization.with_spare_copies_to_delete(wanting),
+        plan_file, lambda: library_reorganization.with_one_file_in_each_home(wanting),
         batches=library_reorganization.Batches(of=1, then=waits.append), way_out=tmp_path / "outside the library/out")
 
     assert library_reorganization.kept(plan_file).counts() == {
         "to move": {"funscripts": 1}, "cuts tied to the video they were cut from": {},
         "spare copies to delete": {"funscripts": 1},
-        "marks to write into records": {}, "left where it is": {}}
+        "marks to write into records": {}, "left where it is": {}, "staying where it is": {}}
     assert (unproved, len(waits)) == ([], 2)
     assert list(tmp_path.rglob("*.funscript")) == [home]
 
 
-def test_files_wanting_one_home_that_differ_are_still_left_where_they_are(tmp_path):
-    _kept, _spare, _home, wanting = _two_funscripts_wanting_one_home(tmp_path, (b"one", b"another"))
+def test_of_files_wanting_one_home_that_differ_the_first_goes_home_and_the_other_to_the_trash_of_the_same_place(
+        tmp_path):
+    first, other, home, wanting = _two_funscripts_wanting_one_home(tmp_path, (b"one", b"another"))
 
-    assert library_reorganization.with_spare_copies_to_delete(wanting) == wanting
+    plan = library_reorganization.with_one_file_in_each_home(wanting)
+
+    assert plan == library_reorganization.Plan(left=(), moves=(Move(first, home, "funscripts", 3), Move(
+        other, tmp_path / "library/funscripts/trash" / _A_PLACE / "one.funscript", "funscripts", 7)))
+
+
+def test_each_differing_file_wanting_one_home_gets_a_name_of_its_own_in_the_trash_and_a_copy_of_one_is_its_spare(
+        tmp_path):
+    library = tmp_path / "library"
+    held = (b"first", b"second", b"third", b"second", b"fourth")
+    files = [_file(library / "as it was" / str(number) / "one.mp4", holds) for number, holds in enumerate(held)]
+    alone = _file(library / "as it was/trashed/one.mp4")
+    home = library / "items/originals" / _A_PLACE / "one.mp4"
+    trash = library / "items/trash" / _A_PLACE
+    kind = "originals AI videos"
+
+    plan = library_reorganization.with_one_file_in_each_home(library_reorganization.planned(
+        [Move(alone, trash / "one.mp4", "trash AI videos", 7), *(Move(file, home, kind, 5) for file in files)]))
+
+    assert {(move.source, move.home, move.kind) for move in plan.moves} == {
+        (alone, trash / "one.mp4", "trash AI videos"), (files[0], home, kind),
+        (files[1], trash / "one (2).mp4", "trash AI videos"), (files[2], trash / "one (3).mp4", "trash AI videos"),
+        (files[4], trash / "one (4).mp4", "trash AI videos")}
+    assert plan.spares == (library_reorganization.Spare(files[3], trash / "one (2).mp4", kind),)
+    assert (plan.left, plan.wanting_one_home) == ((), ())
+
+
+def test_a_file_wanting_a_home_another_already_has_is_set_apart_and_one_wanting_a_home_outside_the_layout_is_numbered(
+        tmp_path):
+    library = tmp_path / "library"
+    has_it, wants_it = _file(library / "a/one.funscript", b"has it"), _file(library / "b/one.funscript", b"wants it")
+    lists = [_file(library / folder / "list.txt", folder.encode()) for folder in "cd"]
+    home = library / "funscripts/non_trash" / _A_PLACE / "one.funscript"
+    settled = library_reorganization.planned([Move(has_it, home, "funscripts", 6)])
+
+    plan = library_reorganization.with_one_file_in_each_home(replace(
+        settled, wanting_one_home=(Move(wants_it, home, "funscripts", 8), *(
+            Move(file, library / "app_data/a tool/list.txt", "kept in app_data", 1) for file in lists))))
+
+    assert {(move.source, move.home) for move in plan.moves} == {
+        (has_it, home), (wants_it, library / "funscripts/trash" / _A_PLACE / "one.funscript"),
+        (lists[0], library / "app_data/a tool/list.txt"), (lists[1], library / "app_data/a tool/list (2).txt")}
 
 
 def test_a_spare_copy_that_no_longer_holds_the_same_when_its_turn_comes_stops_the_move_and_is_kept(tmp_path):
     _kept, spare, _home, wanting = _two_funscripts_wanting_one_home(tmp_path, (b"same", b"same"))
-    plan = library_reorganization.with_spare_copies_to_delete(wanting)
+    plan = library_reorganization.with_one_file_in_each_home(wanting)
     spare.write_bytes(b"changed since")
 
     with pytest.raises(library_reorganization.ASpareCopyDiffers):

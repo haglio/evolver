@@ -7,13 +7,14 @@ from app_support import funscript, library_layout
 from app_support.library_layout import Place
 
 from util.library_as_it_was import (
+    IN_NO_FOLDER,
     NOTHING_PLANS_IT,
     AsItWas,
     homes_of_the_videos_moved,
     in_the_trash_beside,
-    kind_filed_at,
+    place_of_an_ai_video_kept_at,
 )
-from util.library_reorganization import TWO_WANT_ONE_HOME, Left, Move, Plan, planned
+from util.library_reorganization import TWO_WANT_ONE_HOME, Left, Move, Plan, kind_filed_at, planned
 from util.media_files import (
     is_finished_video_name,
     is_partial_path,
@@ -22,10 +23,9 @@ from util.media_files import (
 
 APP_DATA = "app_data"
 VIDEO_STILLS = "video_stills"
-IN_NO_FOLDER = "other"
 ITS_VIDEO_STAYS = "the video it belongs to is left where it is"
-MORE_THAN_ONE_VIDEO_HAS_ITS_NAME = "more than one video has the name it belongs to"
-ITS_VIDEO_IS_NOT_FOUND = "the video it belongs to is not found"
+FUNESTRA = "funestra"
+FUNSCRIPTS_SET_APART = "funscripts_set_apart"
 PROJECTS = "projects"
 ORIGENERATOR_WRITES_IT_THERE_FOR_THE_PHONE = "Origenerator rewrites it there for the phone app while it runs"
 THE_TOOL_THAT_WROTE_IT_IS_NOT_KNOWN = "the tool that wrote it is not known"
@@ -37,11 +37,13 @@ _STILLS = frozenset({".png", ".gif", ".jpg", ".jpeg", ".webp"})
 def filed(plan: Plan, was: AsItWas) -> Plan:
     unplanned = [stays.path for stays in plan.left if stays.why == NOTHING_PLANS_IT]
     known = _Known(was, _Videos.of(plan, was), _Projects.among(unplanned, was.scripts_tree.parent / PROJECTS))
-    moves, left = [], []
+    moves, left, staying = [], [], []
     for stays in plan.left:
         home = known.home_of(stays.path) if stays.why == NOTHING_PLANS_IT else None
         if home is None:
             left.append(stays)
+        elif home == ORIGENERATOR_WRITES_IT_THERE_FOR_THE_PHONE:
+            staying.append(Left(stays.path, home))
         elif isinstance(home, str):
             left.append(Left(stays.path, home))
         else:
@@ -50,7 +52,7 @@ def filed(plan: Plan, was: AsItWas) -> Plan:
     taken = {move.home for move in plan.moves}
     homed = planned((move for move in moves if move.home not in taken),
                     [*left, *(Left(move.source, TWO_WANT_ONE_HOME) for move in moves if move.home in taken)])
-    return replace(plan, moves=(*plan.moves, *homed.moves), left=homed.left, wanting_one_home=(
+    return replace(plan, moves=(*plan.moves, *homed.moves), left=homed.left, staying=tuple(staying), wanting_one_home=(
         *plan.wanting_one_home, *homed.wanting_one_home, *(move for move in moves if move.home in taken)))
 
 
@@ -74,18 +76,17 @@ class _Videos:
         match self.homes.get(named, []):
             case []:
                 return None
-            case [home]:
+            case [home, *_set_apart_or_filed_elsewhere]:
                 if tree == library_layout.ITEMS:
                     return in_the_trash_beside(home, file.name)
                 return replace(library_layout.place_filed_at(home), stage=library_layout.TRASH).folder_in(
                     self.library, tree) / file.name
-        return MORE_THAN_ONE_VIDEO_HAS_ITS_NAME
 
 
 @dataclass(frozen=True)
 class _Projects:
     folder: Path
-    tools_in: dict[str, frozenset[str]]
+    tools_in: dict[str, tuple[str, ...]]
 
     @classmethod
     def among(cls, files: list[Path], folder: Path) -> _Projects:
@@ -94,16 +95,14 @@ class _Projects:
             tools = tools_in.setdefault(_top_folder(file.relative_to(folder)), set())
             if (tool := _TOOL_OF_A_PROJECT.get(file.suffix.lower())) is not None:
                 tools.add(tool)
-        return cls(folder, {top: frozenset(tools) for top, tools in tools_in.items()})
+        return cls(folder, {top: tuple(sorted(tools)) for top, tools in tools_in.items()})
 
     def home_of(self, file: Path, library: Path) -> Path | str | None:
         if not file.is_relative_to(self.folder):
             return None
         inside = file.relative_to(self.folder)
-        match (_TOOL_OF_A_PROJECT.get(file.suffix.lower()), tuple(self.tools_in[_top_folder(inside)])):
-            case (str() as tool, _) | (None, (tool,)):
-                return library / APP_DATA / tool / PROJECTS / inside
-        return THE_TOOL_THAT_WROTE_IT_IS_NOT_KNOWN
+        tool = _TOOL_OF_A_PROJECT.get(file.suffix.lower()) or next(iter(self.tools_in[_top_folder(inside)]), None)
+        return THE_TOOL_THAT_WROTE_IT_IS_NOT_KNOWN if tool is None else library / APP_DATA / tool / PROJECTS / inside
 
 
 def _top_folder(inside: Path) -> str:
@@ -156,22 +155,35 @@ class _Known:
             file, self.was)
 
     def _an_unfinished_encode(self, file: Path) -> Path | str | None:
-        if not file.is_relative_to(self.was.non_ai_videos) or not is_partial_path(file):
+        if not is_partial_path(file):
             return None
-        return self.videos.trash_place_in(library_layout.ITEMS, file)
+        if file.is_relative_to(self.was.non_ai_videos):
+            return self.videos.trash_place_in(library_layout.ITEMS, file)
+        if (of_an_ai_video := place_of_an_ai_video_kept_at(file, self.was)) is not None:
+            return self.videos.trash_place_in(library_layout.ITEMS, file) or replace(
+                of_an_ai_video, stage=library_layout.TRASH).folder_in(
+                self.was.library, library_layout.ITEMS) / file.name
+        genau = self.was.genau
+        if genau is None or genau.flicks is None or not file.is_relative_to(genau.flicks.parent):
+            return None
+        return self._beside_its_cut_or_in_genaumachers_trash(library_layout.ITEMS, file)
 
     def _a_genau_sound(self, file: Path) -> Path | str | None:
-        genau = self.was.genau
-        if genau is None or not file.is_relative_to(genau.sounds):
+        if self.was.genau is None or not file.is_relative_to(self.was.genau.sounds):
             return None
-        return self.videos.trash_place_in(library_layout.AUDIO, file) or _in_the_trash(
-            self.was, library_layout.AUDIO, file, library_layout.NON_AI, library_layout.GENAUMACHER, IN_NO_FOLDER,
-            kept_among=genau.kept_among)
+        return self._beside_its_cut_or_in_genaumachers_trash(library_layout.AUDIO, file)
+
+    def _beside_its_cut_or_in_genaumachers_trash(self, tree: str, file: Path) -> Path | str:
+        return self.videos.trash_place_in(tree, file) or _in_the_trash(
+            self.was, tree, file, library_layout.NON_AI, library_layout.GENAUMACHER, IN_NO_FOLDER,
+            kept_among=self.was.genau.kept_among)
 
     def _a_funscript_set_apart(self, file: Path) -> Path | str | None:
         if funscript.EXTENSION not in file.name or not _is_set_apart_among_the_scripts(file, self.was):
             return None
-        return self.videos.trash_place_in(library_layout.FUNSCRIPTS, file) or ITS_VIDEO_IS_NOT_FOUND
+        return self.videos.trash_place_in(library_layout.FUNSCRIPTS, file) or (
+            self.was.library / APP_DATA / FUNESTRA / FUNSCRIPTS_SET_APART / file.relative_to(
+                self.was.scripts_tree.parent))
 
 
 def _is_set_apart_among_the_scripts(file: Path, was: AsItWas) -> bool:

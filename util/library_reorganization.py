@@ -6,8 +6,9 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
-from itertools import chain
+from itertools import chain, count
 from pathlib import Path
+from types import MappingProxyType
 
 from app_support import library_layout
 from app_support.file_channel import write_whole
@@ -71,13 +72,30 @@ class Plan:
     spares: tuple[Spare, ...] = ()
     marks: tuple[Mark, ...] = ()
     ties: tuple[str, ...] = ()
+    staying: tuple[Left, ...] = ()
 
     def counts(self) -> dict[str, dict[str, int]]:
         return {"to move": dict(Counter(move.kind for move in self.moves)),
                 "cuts tied to the video they were cut from": dict(Counter(self.ties)),
                 "spare copies to delete": dict(Counter(spare.kind for spare in self.spares)),
                 "marks to write into records": dict(Counter(mark.says for mark in self.marks)),
-                "left where it is": dict(Counter(stays.why for stays in self.left))}
+                "left where it is": dict(Counter(stays.why for stays in self.left)),
+                "staying where it is": dict(Counter(stays.why for stays in self.staying))}
+
+
+KIND_KEPT_IN_A_TREE = MappingProxyType({
+    library_layout.METADATA: "records", library_layout.FUNSCRIPTS: "funscripts", library_layout.AUDIO: "sounds"})
+
+
+def kind_filed_at(home: Path, library: Path) -> str:
+    tree = home.relative_to(library).parts[0]
+    if tree != library_layout.ITEMS:
+        return KIND_KEPT_IN_A_TREE.get(tree, f"kept in {tree}")
+    return _kind_of_an_item_filed_in(library_layout.place_filed_at(home))
+
+
+def _kind_of_an_item_filed_in(place: library_layout.Place) -> str:
+    return f"{place.stage} {place.intelligence} {place.item_type}"
 
 
 def planned(wanted: Iterable[Move], left: Iterable[Left] = ()) -> Plan:
@@ -101,27 +119,42 @@ def _hold_the_same(contenders: list[Move]) -> bool:
     return all(filecmp.cmp(first.source, other.source, shallow=False) for other in others)
 
 
-def with_spare_copies_to_delete(plan: Plan) -> Plan:
-    moves, spares, settled = list(plan.moves), [], set()
-    for kept, *others in filter(_hold_the_same, _wanting_each_home(plan)):
-        moves.append(kept)
-        spares.extend(Spare(other.source, kept.home, other.kind) for other in others)
-        settled.update({kept.source, *(other.source for other in others)})
-    return replace(plan, moves=tuple(moves), spares=tuple(spares),
-                   left=tuple(stays for stays in plan.left if stays.path not in settled),
-                   wanting_one_home=tuple(move for move in plan.wanting_one_home if move.source not in settled))
-
-
-def wanting_one_home(plan: Plan, library: Path, *, folders_deep: int) -> dict[str, dict]:
-    told: dict[str, dict] = {}
+def with_one_file_in_each_home(plan: Plan) -> Plan:
+    homes = _Homes({move.home: move for move in plan.moves})
+    spares = list(plan.spares)
     for contenders in _wanting_each_home(plan):
-        first = contenders[0]
-        of_its_kind = told.setdefault(first.kind, {"homes": 0, "holding the same": 0, "from": Counter()})
-        of_its_kind["homes"] += 1
-        of_its_kind["holding the same"] += _hold_the_same(contenders)
-        of_its_kind["from"][" + ".join(sorted(
-            "/".join(move.source.relative_to(library).parts[:folders_deep]) for move in contenders))] += 1
-    return {kind: {**counted, "from": dict(counted["from"])} for kind, counted in told.items()}
+        placed = [homes.taken.get(contenders[0].home) or homes.take(contenders[0])]
+        for other in (move for move in contenders if move is not placed[0]):
+            holding_the_same = next((move for move in placed if _hold_the_same([move, other])), None)
+            if holding_the_same is None:
+                placed.append(homes.take(homes.set_apart_in_the_trash(other)))
+            else:
+                spares.append(Spare(other.source, holding_the_same.home, other.kind))
+    wanted = {move.source for move in plan.wanting_one_home}
+    return replace(plan, moves=tuple(homes.taken.values()), spares=tuple(spares), wanting_one_home=(),
+                   left=tuple(stays for stays in plan.left if stays.path not in wanted))
+
+
+@dataclass
+class _Homes:
+    taken: dict[Path, Move]
+
+    def take(self, move: Move) -> Move:
+        self.taken[move.home] = move
+        return move
+
+    def set_apart_in_the_trash(self, move: Move) -> Move:
+        trashed = library_layout.filed_again(move.home, stage=library_layout.TRASH) or move.home
+        free = next(named for named in chain([trashed], (
+            trashed.with_stem(f"{trashed.stem} ({number})") for number in count(2))) if named not in self.taken)
+        return replace(move, home=free, kind=_kind_once_filed_again(move, free))
+
+
+def _kind_once_filed_again(move: Move, home: Path) -> str:
+    was_filed_in = library_layout.place_filed_at(move.home)
+    if was_filed_in is None or move.kind != _kind_of_an_item_filed_in(was_filed_in):
+        return move.kind
+    return _kind_of_an_item_filed_in(library_layout.place_filed_at(home))
 
 
 def keep(plan: Plan, file: Path) -> None:

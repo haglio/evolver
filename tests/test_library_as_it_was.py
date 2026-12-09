@@ -50,11 +50,10 @@ def test_non_ai_videos_whose_records_name_no_kind_or_no_shape_stop_the_planning_
         library_as_it_was.plan_of(was)
 
 
-def test_a_sites_ai_video_and_its_enhanced_version_go_under_the_site_and_origenerators_stay_for_it(tmp_path):
+def test_a_sites_ai_video_and_its_enhanced_version_go_under_the_site(tmp_path):
     was = _as_it_was(tmp_path)
     original = make_video(was.ai_originals / "a site/portrait/video one.mp4")
     enhanced = make_video(was.ai_enhanced / "portrait/a site/video one_topaz.mp4")
-    origenerators = make_video(was.ai_originals / "origenerator/portrait/made_00001.mp4")
 
     plan = library_as_it_was.plan_of(was)
 
@@ -62,7 +61,22 @@ def test_a_sites_ai_video_and_its_enhanced_version_go_under_the_site_and_origene
     assert set(plan.moves) == {
         Move(original, tmp_path / "items/originals" / filed / "video one.mp4", "originals AI videos", 5),
         Move(enhanced, tmp_path / "items/enhanced" / filed / "video one_topaz.mp4", "enhanced AI videos", 5)}
-    assert plan.left == (Left(origenerators, library_as_it_was.ORIGENERATORS_TO_PLACE),)
+    assert plan.left == ()
+
+
+def test_a_copy_of_origenerators_video_that_origenerator_plans_no_home_for_is_filed_with_origenerators(tmp_path):
+    was = replace(_as_it_was(tmp_path), made_for_genau="a genau source")
+    sorted_copy = make_video(was.ai_originals / "origenerator/portrait/made_00001.mp4")
+    enhanced = make_video(was.ai_enhanced / "landscape/origenerator/made_00002_topaz.mp4")
+    made_for_genau = make_video(was.ai_originals / "a genau source/portrait/made_00003.mp4")
+
+    plan = library_as_it_was.plan_of(was)
+
+    assert {(move.source, move.home) for move in plan.moves} == {
+        (sorted_copy, tmp_path / "items/originals/videos/2D/portrait/AI/origenerator/other/made_00001.mp4"),
+        (enhanced, tmp_path / "items/enhanced/videos/2D/landscape/AI/origenerator/other/made_00002_topaz.mp4"),
+        (made_for_genau, tmp_path / "items/originals/videos/2D/portrait/AI/origenerator/other/made_00003.mp4")}
+    assert plan.left == ()
 
 
 def test_a_sites_enhanced_video_in_kinos_trash_goes_to_the_trash_where_its_original_goes_with_its_funscript(tmp_path):
@@ -273,13 +287,6 @@ def test_a_vr_video_whose_record_holds_a_projection_he_chose_is_planned_into_tha
         move.home for move in plan.moves}
 
 
-def test_a_video_origenerator_made_for_genau_stays_for_origenerator_to_place_too(tmp_path):
-    was = replace(_as_it_was(tmp_path), made_for_genau="a genau source")
-    made_for_genau = make_video(was.ai_originals / "a genau source/portrait/made_00001.mp4")
-
-    assert library_as_it_was.plan_of(was).left == (Left(made_for_genau, library_as_it_was.ORIGENERATORS_TO_PLACE),)
-
-
 def _with_genau(root: Path) -> AsItWas:
     lanes = LaneLibrary(root)
     return replace(_as_it_was(root), genau=library_as_it_was.GenauAsItWas(
@@ -362,19 +369,32 @@ def test_a_cut_for_the_headset_goes_among_the_originals_of_the_projection_its_na
         tmp_path / "items/originals/flicks/VR/equirect_180_sbs/non_AI/genaumacher/other/cut one_180_lr.mp4"]
 
 
-def test_a_trashed_cut_goes_to_the_trash_and_a_cut_a_model_made_trashed_or_not_stays_for_origenerator(tmp_path):
+def test_a_trashed_cut_goes_to_the_trash(tmp_path):
     was = _with_genau(tmp_path)
-    trash = was.genau.flicks.parent / "trash"
-    trashed = make_video(trash / "2D/non_AI/cut one_topaz.mp4")
+    trashed = make_video(was.genau.flicks.parent / "trash/2D/non_AI/cut one_topaz.mp4")
     _recorded(was, trashed, kind=video_kind.EXCERPT, shape="portrait")
-    made_by_a_model = [make_video(folder / "2D/AI/made_00001_topaz.mp4") for folder in (was.genau.flicks, trash)]
 
     plan = library_as_it_was.plan_of(was)
 
     assert [move.home for move in plan.moves if move.source == trashed] == [
         tmp_path / "items/trash/flicks/2D/portrait/non_AI/genaumacher/other/cut one_topaz.mp4"]
-    assert {stays for stays in plan.left if stays.path.suffix == ".mp4"} == {
-        Left(made, library_as_it_was.ORIGENERATORS_TO_PLACE) for made in made_by_a_model}
+
+
+def test_a_cut_a_model_made_that_origenerator_plans_no_home_for_is_filed_with_origenerators_by_its_measured_shape(
+        tmp_path):
+    was = _with_genau(tmp_path)
+    enhanced = make_video(was.genau.flicks / "2D/AI/made_00001_topaz.mp4")
+    never_enhanced = make_video(was.genau.flicks / "2D/AI/made_00002.mp4")
+    trashed = make_video(was.genau.flicks.parent / "trash/2D/AI/made_00003_topaz.mp4")
+    shapes = {enhanced: "portrait", never_enhanced: "landscape", trashed: "portrait"}
+
+    plan = library_as_it_was.plan_of(was, shape_measured=shapes.get)
+
+    assert {(move.source, move.home) for move in plan.moves} == {
+        (enhanced, tmp_path / "items/enhanced/flicks/2D/portrait/AI/origenerator/other/made_00001_topaz.mp4"),
+        (never_enhanced, tmp_path / "items/originals/flicks/2D/landscape/AI/origenerator/other/made_00002.mp4"),
+        (trashed, tmp_path / "items/trash/flicks/2D/portrait/AI/origenerator/other/made_00003_topaz.mp4")}
+    assert plan.left == ()
 
 
 def test_a_cut_whose_record_names_no_shape_stays_where_it_is(tmp_path):
