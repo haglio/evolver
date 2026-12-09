@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import filecmp
 import json
+import os
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
@@ -185,15 +186,48 @@ WITHOUT_STOPPING = Batches(of=sys.maxsize, then=lambda _plan: None)
 
 def carry_out(plan: Plan, *, rename: Callable[[Path, Path], None] = Path.rename,
               batches: Batches = WITHOUT_STOPPING, way_out: Path | None = None) -> None:
+    _in_batches(chain((_moved(move, rename) for move in plan.moves),
+                      (_deleted_through(way_out, spare) for spare in plan.spares),
+                      (_written_into_its_record(mark, way_out) for mark in plan.marks)), batches, plan)
+
+
+def _in_batches(each_did: Iterable[bool], batches: Batches, plan: Plan) -> int:
     done = 0
-    for did in chain((_moved(move, rename) for move in plan.moves),
-                     (_deleted_through(way_out, spare) for spare in plan.spares),
-                     (_written_into_its_record(mark, way_out) for mark in plan.marks)):
+    for did in each_did:
         done += did
         if did and done % batches.of == 0:
             batches.then(plan)
     if done % batches.of:
         batches.then(plan)
+    return done
+
+
+def stage(plan: Plan, staged_file: Path, *, can_be_staged: Callable[[Move], bool] = lambda _move: True,
+          batches: Batches = WITHOUT_STOPPING) -> int:
+    to_stage = [move for move in plan.moves if can_be_staged(move) and not move.home.exists()]
+    _write_down_as_staged(staged_file, dict.fromkeys(
+        (*staged(staged_file), *((move.source, move.home) for move in to_stage))))
+    return _in_batches((_linked_into_its_home(move) for move in to_stage), batches, plan)
+
+
+def staged(staged_file: Path) -> list[tuple[Path, Path]]:
+    if not staged_file.exists():
+        return []
+    return [(Path(source), Path(home)) for source, home in json.loads(staged_file.read_text(encoding="utf-8"))]
+
+
+def _write_down_as_staged(staged_file: Path, pairs: Iterable[tuple[Path, Path]]) -> None:
+    staged_file.parent.mkdir(parents=True, exist_ok=True)
+    write_whole(staged_file, json.dumps([[str(source), str(home)] for source, home in pairs]))
+
+
+def _linked_into_its_home(move: Move) -> bool:
+    move.home.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(move.source, move.home)
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def _moved(move: Move, rename: Callable[[Path, Path], None]) -> bool:

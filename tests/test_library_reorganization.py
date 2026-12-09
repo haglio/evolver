@@ -325,3 +325,55 @@ def test_a_mark_still_there_or_a_record_that_does_not_say_what_the_mark_said_is_
     assert (before, library_reorganization.unproved(plan)) == (
         [Left(mark, library_reorganization.A_MARK_IS_STILL_THERE)],
         [Left(record, library_reorganization.ITS_RECORD_DOES_NOT_SAY_SO)])
+
+
+def _four_videos_and_their_plan(tmp_path):
+    videos = [_file(tmp_path / f"library/as it was/video {number}.mp4") for number in (1, 2, 3, 4)]
+    return videos, library_reorganization.planned(
+        _move(video, tmp_path / "library/items" / video.name) for video in videos)
+
+
+def test_staging_puts_each_file_in_its_home_as_well_and_leaves_it_where_it_was(tmp_path):
+    videos, plan = _four_videos_and_their_plan(tmp_path)
+
+    library_reorganization.stage(plan, tmp_path / "state/staged.json")
+
+    assert all(video.samefile(tmp_path / "library/items" / video.name) for video in videos)
+
+
+def test_staging_again_stages_what_is_new_and_passes_over_what_is_staged_or_gone_or_not_asked_for(tmp_path):
+    (staged, gone, new, rewritten), plan = _four_videos_and_their_plan(tmp_path)
+    library_reorganization.stage(library_reorganization.planned(plan.moves[:1]), tmp_path / "state/staged.json")
+    gone.unlink()
+
+    library_reorganization.stage(plan, tmp_path / "state/staged.json",
+                                 can_be_staged=lambda move: move.source != rewritten)
+
+    assert sorted(home.name for home in (tmp_path / "library/items").iterdir()) == [staged.name, new.name]
+
+
+def test_staged_in_batches_it_stops_for_the_wait_after_each_batch_it_staged_and_after_the_last(tmp_path):
+    _videos, plan = _four_videos_and_their_plan(tmp_path)
+    library_reorganization.stage(library_reorganization.planned(plan.moves[:1]), tmp_path / "state/staged.json")
+    staged_at_each_wait = []
+
+    library_reorganization.stage(plan, tmp_path / "state/staged.json", batches=library_reorganization.Batches(
+        of=2, then=lambda _plan: staged_at_each_wait.append(len(list((tmp_path / "library/items").iterdir())))))
+
+    assert staged_at_each_wait == [3, 4]
+
+
+def test_what_was_staged_is_written_down_outside_the_library_before_it_is_staged_and_kept_from_run_to_run(tmp_path):
+    (first, second, _third, never), plan = _four_videos_and_their_plan(tmp_path)
+    staged_file = tmp_path / "state/staged.json"
+    written_down_at_the_first_wait = []
+    library_reorganization.stage(library_reorganization.planned(plan.moves[:1]), staged_file)
+
+    library_reorganization.stage(
+        library_reorganization.planned(plan.moves[1:]), staged_file, can_be_staged=lambda move: move.source != never,
+        batches=library_reorganization.Batches(of=1, then=lambda _plan: written_down_at_the_first_wait.append(
+            len(library_reorganization.staged(staged_file)))))
+
+    assert written_down_at_the_first_wait[0] == 3
+    assert library_reorganization.staged(staged_file)[:2] == [
+        (first, tmp_path / "library/items" / first.name), (second, tmp_path / "library/items" / second.name)]

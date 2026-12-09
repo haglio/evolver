@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from app_support import haglio_settings, library_folder_setting, vr_projection
+from app_support import haglio_settings, library_folder_setting, library_layout, vr_projection
 from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 
 import config
@@ -14,8 +14,9 @@ from tasks import pcloud_stuck
 from util import lanes, left_overs, library_as_it_was, library_reorganization
 
 CARRY_OUT = "--carry-out"
+STAGE = "--stage"
 PROVE = "--prove"
-NO_BATCH_SIZE = f"say how many files to move between waits for pCloud: {CARRY_OUT} <files> [<batches to stop after>]"
+NO_BATCH_SIZE = "say how many files go between waits for pCloud: <files> [<batches to stop after>]"
 IN_NEITHER_PLACE = "neither where it was nor in its home"
 ORIGENERATORS_PLAN = "origenerators_library_move_plan.json"
 FOLDERS_KEPT_ONLY_IN_PCLOUD = "folders kept only in pCloud once moved"
@@ -27,7 +28,9 @@ def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monot
     asked = sys.argv[1:] if argv is None else argv
     was = _the_library_as_it_was()
     if asked[:1] == [CARRY_OUT]:
-        failed, told = _carried_out_in_batches(was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
+        failed, told = _in_batches(_carried_out, was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
+    elif asked[:1] == [STAGE]:
+        failed, told = _in_batches(_staged, was, asked[1:], pcloud or pcloud_stuck.Pcloud(), now)
     elif asked == [PROVE]:
         kept = library_reorganization.kept(_plan_file())
         failed, told = _the_proof_reported(library_reorganization.unproved(kept), kept, was)
@@ -122,16 +125,27 @@ class _BatchByBatch:
             raise _Stopped(f"{self._stop_after} batches")
 
 
-def _carried_out_in_batches(was: library_as_it_was.AsItWas, sizes: list[str], pcloud, now) -> tuple[bool, dict]:
+def _in_batches(done, was: library_as_it_was.AsItWas, sizes: list[str], pcloud, now) -> tuple[bool, dict]:
     if len(sizes) not in (1, 2) or not all(number.isdigit() and int(number) for number in sizes):
         return True, {"refused": NO_BATCH_SIZE}
     files, *stop_after = map(int, sizes)
     batch_by_batch = _BatchByBatch(pcloud, now, stop_after=next(iter(stop_after), None))
     try:
-        failed, told = _carried_out(was, library_reorganization.Batches(of=files, then=batch_by_batch.after_a_batch))
+        failed, told = done(was, library_reorganization.Batches(of=files, then=batch_by_batch.after_a_batch))
     except _Stopped as stopped:
         failed, told = True, {"stopped after": stopped.args[0]}
     return failed, {**told, "seconds each batch took": batch_by_batch.seconds_each_took}
+
+
+def _staged_file() -> Path:
+    return _plan_file().with_name("library_move_staged.json")
+
+
+def _staged(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches) -> tuple[bool, dict]:
+    items = was.library / library_layout.ITEMS
+    return False, {"staged": library_reorganization.stage(
+        _plan_of(was), _staged_file(), batches=batches,
+        can_be_staged=lambda move: move.home.is_relative_to(items) and move.source.is_relative_to(was.library))}
 
 
 def _carried_out(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches) -> tuple[bool, dict]:
