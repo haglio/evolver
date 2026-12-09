@@ -5,7 +5,6 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from app_support import processes
 
 from tasks import pcloud_place, pcloud_stuck
 
@@ -234,90 +233,39 @@ def test_pclouds_database_and_drive_are_found_where_pcloud_keeps_them(monkeypatc
     assert pcloud_stuck.Place.on_this_computer() == pcloud_stuck.Place(tmp_path / "pCloud" / "data.db", Path("Q:\\"))
 
 
-class StandInForWindows:
-    def __init__(self, running: list[processes.Process]):
-        self.running = running
-        self.ended: list[int] = []
-        self.waited_for: list[int] = []
-        self.started: list[list[str]] = []
+def test_the_run_goes_on_only_once_pclouds_drive_is_back():
+    events: list[str] = []
+    pcloud = pcloud_stuck.Pcloud(popen=lambda *a, **k: events.append("started"),
+                                 wait_for_the_drive=lambda **_: events.append("drive back") or True)
 
-    def list_running(self) -> list[processes.Process]:
-        return list(self.running)
+    pcloud.start()
+    events.append("run goes on")
 
-    def terminate(self, pid: int) -> bool:
-        self.ended.append(pid)
-        return True
-
-    def wait_for_end(self, pid: int) -> bool:
-        self.waited_for.append(pid)
-        self.running = [process for process in self.running if process.pid != pid]
-        return True
-
-    def popen(self, command, **_):
-        self.started.append(command)
+    assert events == ["started", "drive back", "run goes on"]
 
 
-def a_process(pid: int, name: str) -> processes.Process:
-    return processes.Process(pid=pid, ppid=1, started=0.0, name=name, exe="", cmdline="")
-
-
-def windows_with(monkeypatch, running: list[processes.Process]) -> StandInForWindows:
-    windows = StandInForWindows(running)
-    monkeypatch.setattr(pcloud_stuck, "pclouds_drive", lambda: Path("P:\\"))
-    monkeypatch.setattr(pcloud_stuck.processes, "running", windows.list_running)
-    monkeypatch.setattr(pcloud_stuck.processes, "terminate", windows.terminate)
-    monkeypatch.setattr(pcloud_stuck.processes, "wait_for_end", windows.wait_for_end)
-    monkeypatch.setattr(pcloud_stuck.subprocess, "Popen", windows.popen)
-    return windows
-
-
-def test_pcloud_is_ended_by_its_own_process_number_and_started_again_through_explorer(monkeypatch):
-    windows = windows_with(monkeypatch, [a_process(7, "explorer.exe"), a_process(4321, "pCloud.exe")])
-    with pcloud_stuck.Pcloud().stopped():
-        assert (windows.ended, windows.waited_for) == ([4321], [4321])
-        assert windows.started == []
-    assert windows.started == [["explorer.exe", r"C:\Program Files\pCloud Drive\pCloud.exe"]]
-
-
-def test_the_run_goes_on_only_once_pclouds_drive_is_back(monkeypatch):
-    windows_with(monkeypatch, [a_process(4321, "pCloud.exe")])
-    drive = iter([None, None, Path("P:\\")])
-    monkeypatch.setattr(pcloud_stuck, "pclouds_drive", lambda: next(drive))
-    monkeypatch.setattr(pcloud_stuck.time, "sleep", lambda _seconds: None)
-
-    with pcloud_stuck.Pcloud().stopped():
-        pass
-
-    assert next(drive, "asked no more") == "asked no more"
-
-
-def test_a_drive_that_never_comes_back_holds_the_run_up_a_minute_at_most(monkeypatch):
-    windows_with(monkeypatch, [a_process(4321, "pCloud.exe")])
+def test_a_drive_that_never_comes_back_holds_the_run_up_a_minute_at_most():
     clock = iter(range(0, 10_000, 5))
-    monkeypatch.setattr(pcloud_stuck, "pclouds_drive", lambda: None)
-    monkeypatch.setattr(pcloud_stuck.time, "sleep", lambda _seconds: None)
-    monkeypatch.setattr(pcloud_stuck.time, "monotonic", lambda: next(clock))
 
-    with pcloud_stuck.Pcloud().stopped():
-        pass
+    def never_back(*, canceled):
+        while not canceled():
+            pass
+        return False
+
+    pcloud_stuck.Pcloud(popen=lambda *a, **k: None, wait_for_the_drive=never_back,
+                        clock=lambda: next(clock)).start()
 
     assert next(clock) <= 75
 
 
-def test_pcloud_that_is_not_running_is_neither_ended_nor_started(monkeypatch):
-    windows = windows_with(monkeypatch, [a_process(7, "explorer.exe")])
-    with pytest.raises(RuntimeError), pcloud_stuck.Pcloud().stopped():
-        pass
-    assert (windows.ended, windows.started) == ([], [])
+def test_a_run_that_finds_pcloud_stopped_says_it_started_it():
+    pcloud = pcloud_stuck.Pcloud(bring_up=lambda folders, *, on_starting, **_: on_starting() or True)
+
+    assert pcloud.start_if_stopped()
 
 
-def test_pcloud_that_windows_will_not_end_is_not_waited_for_or_started_again(monkeypatch):
-    windows = windows_with(monkeypatch, [a_process(4321, "pCloud.exe")])
-    monkeypatch.setattr(pcloud_stuck.processes, "terminate", lambda pid: False)
-    with pytest.raises(RuntimeError), pcloud_stuck.Pcloud().stopped():
-        pass
-    assert (windows.waited_for, windows.started) == ([], [])
-
+def test_a_run_that_finds_pclouds_drive_answering_leaves_pcloud_alone():
+    assert not pcloud_stuck.Pcloud(bring_up=lambda folders, **_: True).start_if_stopped()
 
 
 def test_waiting_for_pcloud_to_catch_up_gives_it_time_to_see_a_change_then_waits_while_it_works_on_one(
