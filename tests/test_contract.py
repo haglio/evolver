@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-from app_support import favorites, video_ids, watch_weights
+from app_support import favorites, library_layout, video_ids, watch_weights
 from app_support.mirrored_tree import library_roots_beside, mirrored_path
 from app_support.video_kind import EXCERPT, TYPES
 from shared_ui.orientation import ORIENTATIONS, PORTRAIT
@@ -32,11 +32,12 @@ class PublishedDocument(unittest.TestCase):
 
         assert {name: config.LIBRARY_ROOT / Path(value) for name, value in document["library_relative"].items()} == {"inbox_dir": config.INBOX_DIR}
 
-    def test_a_videos_record_is_where_the_mirrored_tree_puts_it_under_the_named_folder(self):
+    def test_a_videos_record_is_where_the_reorganized_library_keeps_it_under_the_named_folder(self):
         metadata = config.LIBRARY_ROOT / Path(_document()["library_record"]["folder"])
-        video = lanes.upscale_of("a-source", "portrait", "clip")
+        video = config.LIBRARY_ROOT / "items/enhanced/videos/2D/portrait/AI/external_site/a-source/clip_topaz.mp4"
 
-        assert mirrored_path(video, roots=library_roots_beside(metadata), mirror_root=metadata, suffix=".json") == sidecar.sidecar_path(video)
+        record, _funscript, _sound = library_layout.kept_for(video)
+        assert mirrored_path(video, roots=library_roots_beside(metadata), mirror_root=metadata, suffix=".json") == record
 
     def test_the_delete_from_trash_command_runs_this_repos_own_module_in_its_own_venv(self):
         interpreter, flag, module = _document()["delete_from_trash_command"]

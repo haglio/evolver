@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from app_support import library_layout
+
 import config
 from util import library_records, warm_gun
 from util.media_files import PARTIAL_MARKER
@@ -22,11 +24,15 @@ def _relative_to_the_private_library_root(path: Path) -> str:
     return path.relative_to(config.LIBRARY_ROOT).as_posix()
 
 
+def _records_of_the_reorganized_library() -> Path:
+    return library_layout.Filing(config.LIBRARY_ROOT, reorganized=True).records
+
+
 def published_for_origenerator_and_fun_time() -> dict:
     return {
         "library_relative": library_relative(),
         "partial_marker": PARTIAL_MARKER,
-        "library_record": {"folder": _relative_to_the_private_library_root(config.METADATA_DIR),
+        "library_record": {"folder": _relative_to_the_private_library_root(_records_of_the_reorganized_library()),
                            **library_records.promised_to_fun_time()},
         "journals": {"fields": list(warm_gun.FIELDS),
                      "favorite_events": list(warm_gun.FAVORITE_EVENTS)},
