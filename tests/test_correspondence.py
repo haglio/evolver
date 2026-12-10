@@ -388,3 +388,27 @@ def test_in_a_reorganized_library_an_enhanced_version_without_its_original_and_a
     assert result.duplicates == {"video one_topaz.mp4": [in_the("enhanced", from_a_site, "video one_topaz.mp4"),
                                                          in_the("trash", from_a_site, "video one_topaz.mp4")]}
     assert (result.sorted_count, result.upscale_count, result.sorted_flicks, result.upscale_flicks) == (2, 3, 2, 1)
+
+
+def test_in_a_reorganized_library_an_enhanced_flick_outlives_its_original(tmp_path):
+    items = tmp_path / "items"
+    make_video(items / "enhanced/flicks/2D/portrait/AI/origenerator/other/loop one_topaz.mp4")
+    make_video(items / "enhanced/flicks/2D/landscape/non_AI/genaumacher/other/Jane Doe_topaz.mp4")
+
+    with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
+        result = check_correspondence.run(reorganized_items=items)
+
+    assert (result.ok, result.upscale_flicks) == (True, 2)
+
+
+def test_in_a_reorganized_library_an_original_named_like_a_processed_video_has_its_enhanced_version_found(
+        tmp_path):
+    from_a_site = "videos/2D/landscape/AI/external_site/a_site"
+    items = tmp_path / "items"
+    make_video(items / "originals" / from_a_site / "video one_apo8_iris2.mp4")
+    make_video(items / "enhanced" / from_a_site / "video one_apo8_iris2_topaz.mp4")
+
+    with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
+        result = check_correspondence.run(reorganized_items=items)
+
+    assert (result.ok, result.sorted_count, result.upscale_count) == (True, 1, 1)
