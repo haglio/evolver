@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 import unittest
 from datetime import date
 from pathlib import Path
@@ -811,3 +812,14 @@ def test_in_a_reorganized_library_a_sites_original_is_scraped_and_its_record_wai
     assert asked == [original]
     assert (result.newly_scraped, result.no_scrape_strat) == (1, 0)
     assert staged.staged(tmp_path / "items/enhanced" / from_a_site / "video one_topaz.mp4") == {"video": {"model": "Video v3"}}
+
+
+def test_in_a_reorganized_library_the_log_names_the_originals_folder_it_reads(tmp_path, caplog):
+    with override_config(ORIGENERATOR_DB_PATH=tmp_path / "gallery.db", SORTED_DIR=tmp_path / "old_sorted"), \
+            patch("tasks.prompt_scrape.find_browser_executable", return_value=None), \
+            caplog.at_level(logging.INFO, logger="tasks.prompt_scrape"):
+        prompt_scrape.run(reorganized_items=tmp_path / "items",
+                          scraped=ScrapedRecords(tmp_path / "scraped.json"), gallery=FakeGallery())
+
+    assert str(tmp_path / "items" / "originals") in caplog.text
+    assert "old_sorted" not in caplog.text

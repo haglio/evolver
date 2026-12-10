@@ -67,7 +67,8 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
     gallery = GalleryRecords() if gallery is None else gallery
     result = PromptScrapeResult()
     log.info("=== Stage: scrape AI metadata ===")
-    log.info("SORTED DIR: %s", sorted_dir)
+    log.info("Originals read from: %s",
+             sorted_dir if reorganized_items is None else reorganized_items / library_layout.ORIGINALS)
 
     in_the_gallery = _recorded_in_the_gallery()
     if in_the_gallery is None:
