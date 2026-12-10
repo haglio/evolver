@@ -90,7 +90,7 @@ def upscale_lanes() -> tuple[UpscaleLane, UpscaleLane]:
 
 
 def kino_upscales_dir() -> Path:
-    items = _reorganized_items()
+    items = reorganized_items()
     if items is not None:
         return items / library_layout.ENHANCED / library_layout.VIDEOS
     return kino_lane().upscales
@@ -118,7 +118,7 @@ def in_trash(upscale: Path) -> Path:
     return kino_lane().trash / upscale.name
 
 
-def _reorganized_items() -> Path | None:
+def reorganized_items() -> Path | None:
     return config.FILING.reorganized_items
 
 
@@ -171,7 +171,7 @@ def _ai_videos_of_a_reorganized_library(items: Path) -> Iterator[AiVideo]:
 
 
 def upscale_folders() -> tuple[Path, ...]:
-    items = _reorganized_items()
+    items = reorganized_items()
     if items is not None:
         return (items / library_layout.ENHANCED,)
     return tuple(lane.upscales for lane in upscale_lanes() if lane.upscales is not None)
@@ -214,7 +214,7 @@ class AiVideo:
 
 
 def ai_videos() -> Iterator[AiVideo]:
-    items = _reorganized_items()
+    items = reorganized_items()
     if items is not None:
         yield from _ai_videos_of_a_reorganized_library(items)
         return
@@ -269,7 +269,7 @@ def flicks_never_upscaled() -> Iterator[UnupscaledFlick]:
 
 
 def genau_flicks() -> Iterator[Path]:
-    items = _reorganized_items()
+    items = reorganized_items()
     if items is not None:
         yield from (video for video, _filed in _kept_to_play(items) if is_a_flick_of_the_reorganized_library(video))
         return
@@ -291,7 +291,7 @@ def flat_videos_no_model_made(items: Path, stage: str) -> list[Path]:
 
 
 def non_ai_videos() -> list[Path]:
-    items = _reorganized_items()
+    items = reorganized_items()
     if items is not None:
         return [video for stage in _KEPT_TO_PLAY for video in flat_videos_no_model_made(items, stage)]
     non_ai = config.NON_AI_DIR
@@ -301,7 +301,7 @@ def non_ai_videos() -> list[Path]:
 
 
 def one_version_of_each_flat_video_of_a_reorganized_library() -> list[Path] | None:
-    items = _reorganized_items()
+    items = reorganized_items()
     if items is None:
         return None
     enhanced_where_there_is_one = {
@@ -317,7 +317,7 @@ class VrVideo:
 
 
 def vr_videos() -> Iterator[VrVideo]:
-    items = _reorganized_items()
+    items = reorganized_items()
     if items is not None:
         return (VrVideo(video, video) for video, _filed in _kept_to_play(items, flat=False))
     return vr_videos_kept_in(where_vr_videos_are_kept(), config.VIDEO_LIBRARY_DIR)

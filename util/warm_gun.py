@@ -104,9 +104,10 @@ def _flicks_by_name(flicks_folder: Path) -> dict[str, list[Path]]:
 
 
 def _item_of_the_reorganized_library(parts: list[str]) -> Path | None:
-    if config.FILING.reorganized_items is None or parts[:1] != [library_layout.ITEMS]:
+    items = lanes.reorganized_items()
+    if items is None or parts[:1] != [items.name]:
         return None
-    item = config.FILING.library.joinpath(*parts)
+    item = items.parent.joinpath(*parts)
     return item if library_layout.place_filed_at(item) is not None else None
 
 
