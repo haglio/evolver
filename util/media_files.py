@@ -14,6 +14,8 @@ from app_support.mirrored_tree import PCLOUDS_MARK_ON_A_CONFLICTED_COPY
 import config
 
 PARTIAL_MARKER = ".partial."
+_BROWSERS_UNFINISHED_DOWNLOAD_SUFFIXES = frozenset({".part", ".crdownload"})
+_LONGEST_A_DOWNLOAD_GOES_UNWRITTEN_S = 60 * 60
 
 
 def partial_path(final: Path, stem: str) -> Path:
@@ -26,6 +28,15 @@ def partial_stem(partial: Path) -> str:
 
 def is_partial_path(path: Path) -> bool:
     return PARTIAL_MARKER in path.name.lower()
+
+
+def is_a_download_still_being_written(path: Path) -> bool:
+    if path.suffix.lower() not in _BROWSERS_UNFINISHED_DOWNLOAD_SUFFIXES:
+        return False
+    try:
+        return time.time() - path.stat().st_mtime < _LONGEST_A_DOWNLOAD_GOES_UNWRITTEN_S
+    except OSError:
+        return False
 
 
 def is_pclouds_conflicted_copy(path: Path) -> bool:

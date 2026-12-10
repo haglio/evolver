@@ -8,7 +8,7 @@ from app_support import library_layout
 
 import config
 from util import lanes, script_library
-from util.media_files import is_partial_path, library_files
+from util.media_files import is_a_download_still_being_written, is_partial_path, library_files
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -62,8 +62,8 @@ def run() -> StrayFilesResult:
 
 
 def _handle(path: Path) -> _Handled:
-    if (_is_video(path) or is_partial_path(path) or path.name.lower() in _OS_WRITTEN_FILES
-            or _is_filed_among_the_images_of_a_reorganized_library(path)):
+    if (_is_video(path) or is_partial_path(path) or is_a_download_still_being_written(path)
+            or path.name.lower() in _OS_WRITTEN_FILES or _is_left_to_origenerator_or_filed_among_the_images(path)):
         return _Handled()
 
     repaired, renamed = _repair_extension(path)
@@ -106,9 +106,10 @@ def _repaired_name(name: str) -> str | None:
     return None
 
 
-def _is_filed_among_the_images_of_a_reorganized_library(path: Path) -> bool:
+def _is_left_to_origenerator_or_filed_among_the_images(path: Path) -> bool:
     filed = library_layout.place_filed_at(path)
-    return filed is not None and filed.item_type == library_layout.IMAGES
+    return filed is not None and (filed.item_type == library_layout.IMAGES
+                                  or filed.category == library_layout.ORIGENERATOR)
 
 
 def _known_extensions() -> set[str]:

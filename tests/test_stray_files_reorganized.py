@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 from app_support import library_layout
 
@@ -35,6 +37,32 @@ def test_an_image_filed_among_the_images_is_no_stray(library):
     image.write_bytes(b"an image")
 
     assert stray_files.run().reported == []
+
+
+def test_an_animated_image_origenerator_filed_among_its_videos_is_no_stray(library):
+    looping = library / "items/originals/videos/2D/landscape/AI/origenerator/a_workflow/loop one.webp"
+    looping.parent.mkdir(parents=True)
+    looping.write_bytes(b"an animated image")
+
+    assert stray_files.run().reported == []
+
+
+@pytest.mark.parametrize("download", ["video one.mp4.part", "video one.mp4.crdownload"])
+def test_a_download_the_browser_is_still_writing_is_no_stray(library, download):
+    downloading = library / "items/originals/videos/2D/landscape/non_AI/full/other" / download
+    downloading.parent.mkdir(parents=True)
+    downloading.write_bytes(b"the start of a video")
+
+    assert stray_files.run().reported == []
+
+
+def test_a_download_left_unfinished_long_ago_is_reported(library):
+    abandoned = library / "items/originals/videos/2D/landscape/non_AI/full/other/video one.mp4.part"
+    abandoned.parent.mkdir(parents=True)
+    abandoned.write_bytes(b"the start of a video")
+    os.utime(abandoned, (0, 0))
+
+    assert stray_files.run().reported == [str(abandoned.relative_to(library / "items"))]
 
 
 def test_a_file_that_is_no_video_among_the_videos_is_reported(library):
