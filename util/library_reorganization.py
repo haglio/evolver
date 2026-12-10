@@ -298,7 +298,7 @@ def _moved(move: Move, rename: Callable[[Path, Path], None]) -> bool:
 
 
 def _its_old_name_removed(move: Move, way_out: Path) -> bool:
-    if not _are_one_file(move.source, move.home):
+    if _stays_where_it_is(move) or not _are_one_file(move.source, move.home):
         return False
     _leaves_the_library_and_is_deleted(move.source, way_out)
     return True
@@ -330,6 +330,14 @@ def in_neither_place(plan: Plan) -> list[Move]:
     return [move for move in plan.moves if not move.source.exists() and not move.home.exists()]
 
 
+def _stays_where_it_is(move: Move) -> bool:
+    return move.source == move.home
+
+
+def _has_an_old_name(move: Move) -> bool:
+    return not _stays_where_it_is(move) and move.source.exists()
+
+
 def _already_home(move: Move) -> bool:
     return move.home.exists() and (not move.source.exists() or _are_one_file(move.source, move.home))
 
@@ -352,7 +360,7 @@ def _unproved_of(mark: Mark) -> Left | None:
 
 
 def _wrong_with(move: Move, *, has_grown: bool, cleaned_up: bool) -> str | None:
-    if not move.home.is_file() or (move.source.exists() and (cleaned_up or not move.source.samefile(move.home))):
+    if not move.home.is_file() or (_has_an_old_name(move) and (cleaned_up or not move.source.samefile(move.home))):
         return NOT_IN_ITS_HOME
     return None if has_grown or move.home.stat().st_size == move.size else NOT_THE_SIZE_IT_WAS
 

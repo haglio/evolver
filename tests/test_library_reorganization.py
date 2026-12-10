@@ -391,6 +391,18 @@ def test_the_switch_passes_over_what_is_staged_moves_the_rest_and_proves_it_with
     assert [wrong.why for wrong in library_reorganization.unproved(plan)] == [library_reorganization.NOT_IN_ITS_HOME] * 2
 
 
+def test_the_cleanup_keeps_a_file_whose_home_is_the_place_it_was_already_in(tmp_path):
+    stays = _file(tmp_path / "library/videos/stays where it is.png")
+    plan = library_reorganization.planned([_move(stays, stays)])
+    plan_file = tmp_path / "state/plan.json"
+    library_reorganization.moved_and_proved(plan_file, lambda: plan, part=library_reorganization.THE_SWITCH)
+
+    unproved = library_reorganization.moved_and_proved(
+        plan_file, None, part=library_reorganization.THE_CLEANUP, way_out=tmp_path / "state/way out")
+
+    assert (unproved, stays.read_bytes()) == ([], b"made up")
+
+
 def test_the_cleanup_takes_the_old_name_of_each_staged_file_out_of_the_library_and_deletes_the_spare_copies(tmp_path):
     videos, plan = _four_videos_and_their_plan(tmp_path)
     spare = _file(tmp_path / "library/as it was/a copy of video 1.mp4")
