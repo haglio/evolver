@@ -5,6 +5,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support import library_layout
+
 import config
 from util import lanes, run_reads
 from util.media_files import library_videos
@@ -54,6 +56,12 @@ def _event(line: str) -> Event | None:
 
 def library_video(journal_path: str) -> Path | None:
     parts = journal_path.replace("\\", "/").split("/")
+    item = _item_of_the_reorganized_library(parts)
+    if item is not None:
+        filed = library_layout.place_filed_at(item)
+        is_an_ai_original = (filed.stage == library_layout.ORIGINALS and filed.made_by_a_model
+                             and filed.item_type == library_layout.VIDEOS)
+        return lanes.enhanced_of(item) if is_an_ai_original else item
     match parts:
         case ["1_sorted", source, orient, name]:
             return lanes.upscale_of(source, orient, Path(name).stem)
@@ -95,7 +103,17 @@ def _flicks_by_name(flicks_folder: Path) -> dict[str, list[Path]]:
     return run_reads.until_files_move(f"flicks by name {flicks_folder}", walked)
 
 
+def _item_of_the_reorganized_library(parts: list[str]) -> Path | None:
+    if config.FILING.reorganized_items is None or parts[:1] != [library_layout.ITEMS]:
+        return None
+    item = config.FILING.library.joinpath(*parts)
+    return item if library_layout.place_filed_at(item) is not None else None
+
+
 def played_video(journal_path: str) -> Path | None:
+    item = _item_of_the_reorganized_library(journal_path.replace("\\", "/").split("/"))
+    if item is not None:
+        return item
     match journal_path.replace("\\", "/").split("/"):
         case ["1_sorted", source, orient, name]:
             return config.SORTED_DIR.joinpath(source, orient, name)

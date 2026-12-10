@@ -4,7 +4,7 @@
   },
   "partial_marker": ".partial.",
   "library_record": {
-    "folder": "videos/metadata",
+    "folder": "metadata",
     "blocks": {
       "video": {
         "fields": [

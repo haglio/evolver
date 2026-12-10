@@ -5,6 +5,7 @@ import unittest
 from contextlib import contextmanager
 from pathlib import Path
 
+from app_support import library_layout
 from app_support.flick_folder import flat_flicks_in
 
 import config
@@ -128,6 +129,35 @@ class TestLibraryVideo(unittest.TestCase):
         for path in ("VR/finished/scene.mp4", "1_sorted/short.mp4", "genau/audio/track.mp4", "non_AI", ""):
             with self.subTest(path=path):
                 assert warm_gun.library_video(path) is None
+
+
+@contextmanager
+def _a_reorganized_library():
+    with workspace_temp_dir() as root, override_config(
+            LIBRARY_ROOT=root, FILING=library_layout.Filing(root, reorganized=True)):
+        yield root
+
+
+class TestLibraryVideoInAReorganizedLibrary(unittest.TestCase):
+    def test_an_ai_original_the_phone_plays_is_counted_on_the_enhanced_copy_that_holds_its_record(self):
+        with _a_reorganized_library() as root:
+            played = "items/originals/videos/2D/portrait/AI/external_site/provider2/clip a.mp4"
+
+            assert warm_gun.library_video(played) == root.joinpath(
+                "items/enhanced/videos/2D/portrait/AI/external_site/provider2/clip a_topaz.mp4")
+            assert warm_gun.played_video(played) == root / played
+
+    def test_a_non_ai_original_and_an_enhanced_flick_are_the_items_the_phone_names(self):
+        with _a_reorganized_library() as root:
+            for named in ("items/originals/videos/2D/landscape/non_AI/full/bucket/scene one.mp4",
+                          "items/enhanced/loops/2D/portrait/AI/origenerator/a-model/loop_topaz.mp4"):
+                with self.subTest(named=named):
+                    assert warm_gun.library_video(named) == root / named
+
+    def test_a_path_outside_the_items_tree_is_nobody_s(self):
+        with _a_reorganized_library():
+            assert warm_gun.library_video("items/originals/videos/clip.mp4") is None
+            assert warm_gun.library_video("metadata/originals/videos/2D/portrait/AI/s/p/clip.json") is None
 
 
 class TestPlayedVideo(unittest.TestCase):
