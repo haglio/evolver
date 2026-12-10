@@ -80,7 +80,7 @@ def _shown(path: Path) -> str:
 def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
     originals = [(video, filed) for video in sorted(library_videos(items / library_layout.ORIGINALS))
                  if _is_enhanced_when_kept(filed := library_layout.place_filed_at(video))]
-    kept = {(video.parent, video.stem) for video, _filed in originals}
+    enhanced_when_kept = {lanes.enhanced_of(video) for video, _filed in originals}
     found = {False: _Found(), True: _Found()}
     orphan_upscales: list[str] = []
     made: dict[bool, dict[str, list[str]]] = {False: {}, True: {}}
@@ -91,8 +91,7 @@ def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
             flick = lanes.is_a_flick_of_the_reorganized_library(enhanced)
             made[flick].setdefault(enhanced.name, []).append(_shown(enhanced))
             found[flick].upscale_count += 1
-            original = library_layout.original_of(enhanced)
-            if (original.parent, original.stem) not in kept:
+            if not flick and library_layout.filed_again(enhanced, stage=library_layout.ENHANCED) not in enhanced_when_kept:
                 orphan_upscales.append(_shown(enhanced))
     for original, filed in originals:
         flick = lanes.is_a_flick_of_the_reorganized_library(original)
