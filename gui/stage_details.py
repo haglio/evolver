@@ -251,6 +251,7 @@ SENTENCES: dict[str, Sentence] = {
         Count("already", "already measured"),
         Count("vr", "VR videos left alone", "VR video left alone"),
         Count("deferred", "left for the next run"),
+        Count("unrecorded", "could not be saved", kind=WRONG),
     )),
     "provenance": Sentence((
         Count("from_notes", "read from Topaz's note", kind=DONE),

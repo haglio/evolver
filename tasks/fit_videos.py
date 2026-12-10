@@ -7,7 +7,7 @@ from pathlib import Path
 
 from app_support.black_margins import ShownPart, shown_part_of
 from app_support.flick_folder import vr_flicks_in
-from app_support.measured_margins import measured_margins_in
+from app_support.measured_margins import MeasuredMargins, measured_margins_in
 from app_support.vr_videos import is_vr_video
 
 import config
@@ -26,6 +26,11 @@ class FitVideosResult(StageResult):
     already: int = 0
     vr: int = 0
     deferred: int = 0
+    unrecorded: int = 0
+
+    @property
+    def needs_an_eye(self) -> bool:
+        return self.unrecorded > 0
 
 
 def run(measure: Callable[[Path], ShownPart | None] = shown_part_of,
@@ -43,11 +48,23 @@ def run(measure: Callable[[Path], ShownPart | None] = shown_part_of,
             result.deferred += 1
         else:
             result.measured += 1
-            result.with_margins += margins.measure(video) is not None
+            recorded, with_margins = _measured_into_the_record(margins, video)
+            result.unrecorded += not recorded
+            result.with_margins += with_margins
     log.info("Fit videos: measured %d (%d with black margins), already measured %d, "
-             "VR left alone %d, left for a later run %d.",
-             result.measured, result.with_margins, result.already, result.vr, result.deferred)
+             "VR left alone %d, left for a later run %d, could not be saved %d.",
+             result.measured, result.with_margins, result.already, result.vr, result.deferred,
+             result.unrecorded)
     return result
+
+
+def _measured_into_the_record(margins: MeasuredMargins, video: Path) -> tuple[bool, bool]:
+    try:
+        return True, margins.measure(video) is not None
+    except OSError:
+        log.warning("Could not record the black margins of %s; a later run measures it again", video,
+                    exc_info=True)
+        return False, False
 
 
 def _vr_folders() -> list[Path]:

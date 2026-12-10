@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app_support.black_margins import ShownPart
-from app_support.measured_margins import measured_margins_in
+from app_support.measured_margins import RECORD_NAME, measured_margins_in
 
 from tasks import fit_videos
 from tests.temp_helpers import LaneLibrary, touch_video, workspace_temp_dir
@@ -113,3 +113,18 @@ def test_the_run_counts_how_many_of_the_videos_it_measured_had_black_margins():
             result = fit_videos.run(measure=lambda video: LETTERBOXED if video.stem == "letterboxed" else None)
 
         assert (result.measured, result.with_margins) == (2, 1)
+
+
+def test_a_measurement_the_record_could_not_take_is_left_for_a_later_run_and_the_rest_go_on():
+    with workspace_temp_dir() as root:
+        lib = LaneLibrary(root)
+        with lib.config(GENAU_SOURCE, LIBRARY_ROOT=root):
+            touch_video(lib.non_ai / "bucket" / "video one.mp4")
+            touch_video(lib.non_ai / "bucket" / "video two.mp4")
+            (root / "app_data" / "funestra" / RECORD_NAME).mkdir(parents=True)
+            measurer = _Measurer()
+
+            result = fit_videos.run(measure=measurer)
+
+        assert sorted(measurer.measured) == ["video one.mp4", "video two.mp4"]
+        assert (result.measured, result.unrecorded, result.ok, result.needs_an_eye) == (2, 2, True, True)
