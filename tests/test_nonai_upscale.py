@@ -1579,6 +1579,20 @@ class TestAnOriginalLeftBesideItsEnhancedVideoWithNoEncodeToFileItAway(unittest.
 
                 assert sidecar.read(sidecar.sidecar_path(out)) == handed_over_since_changed
 
+    def test_hands_the_enhanced_video_only_what_its_own_record_lacks(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, out, _retired = an_original_left_beside_its_enhanced_video(overrides)
+
+            stack, _ = probes(is_running=False)
+            with override_config(**overrides), stack:
+                write_sidecar(sidecar.sidecar_path(source), {"title": "Older Title", "web_url": "https://example.test/a"})
+                write_sidecar(sidecar.sidecar_path(out), {"title": "Newer Title"})
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+                assert {key: sidecar.read(sidecar.sidecar_path(out)).get(key) for key in ("title", "web_url")} == {
+                    "title": "Newer Title", "web_url": "https://example.test/a"}
+
     def test_waits_while_pcloud_has_not_uploaded_the_enhanced_video(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
