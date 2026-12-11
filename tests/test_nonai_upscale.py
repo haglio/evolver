@@ -1564,6 +1564,21 @@ class TestAnOriginalLeftBesideItsEnhancedVideoWithNoEncodeToFileItAway(unittest.
                 assert sidecar.read(sidecar.sidecar_path(out))["title"] == "Made-up Title"
                 assert funscript.read(script_library.script_path_for_video(out)) == script
 
+    def test_leaves_the_record_its_encode_already_handed_to_the_enhanced_video_as_it_has_become(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, out, _retired = an_original_left_beside_its_enhanced_video(overrides)
+            handed_over_since_changed = provenance.recorded(
+                {"title": "Newer Title"}, provenance.UPSCALE_NON_AI, provenance.reconstructed("evolver"))
+
+            stack, _ = probes(is_running=False)
+            with override_config(**overrides), stack:
+                write_sidecar(sidecar.sidecar_path(source), {"title": "Older Title", "favorite": True})
+                write_sidecar(sidecar.sidecar_path(out), handed_over_since_changed)
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+                assert sidecar.read(sidecar.sidecar_path(out)) == handed_over_since_changed
+
     def test_waits_while_pcloud_has_not_uploaded_the_enhanced_video(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
