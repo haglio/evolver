@@ -10,8 +10,6 @@ from app_support.file_channel import write_whole
 from app_support.json_store import read_json_or_empty
 from app_support.win32 import process_started
 
-from util import computer
-
 
 class Job:
     def __init__(self, fields: dict) -> None:
@@ -84,8 +82,8 @@ class Job:
         recorded = self._fields.get("process_started")
         return recorded is None or process_started(self.pid) == recorded
 
-    def started_before_the_computer(self) -> bool:
-        return self._fields.get("started_at", time.time()) < computer.started_at()
+    def started_before(self, moment: float | None) -> bool:
+        return moment is not None and self._fields.get("started_at", time.time()) < moment
 
     def active_runtime(self, *, now: float) -> float:
         suspended = self._fields.get("suspended_seconds", 0.0)

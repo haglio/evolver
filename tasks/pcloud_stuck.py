@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from app_support import processes
 from app_support.pcloud import running
 from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 from app_support.threading_utils import wait_until
@@ -158,6 +159,10 @@ class Pcloud(running.Pcloud):
         if not self._wait_for_the_drive(canceled=lambda: self._clock() > deadline):
             log.warning("pCloud's drive was not back %d seconds after pCloud was started again",
                         self._DRIVE_WAIT_S)
+
+    def started_at(self) -> float | None:
+        pid = self._pid()
+        return next((process.started for process in processes.running() if process.pid == pid), None)
 
     def start_if_stopped(self) -> bool:
         started: list[bool] = []

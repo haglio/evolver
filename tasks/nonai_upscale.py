@@ -10,11 +10,12 @@ from pathlib import Path
 from app_support import video_probe
 
 import config
-from tasks import nonai_encode, nonai_progress, nonai_request, pcloud_place
+from tasks import nonai_encode, nonai_progress, nonai_request, pcloud_place, pcloud_stuck
 from tasks.nonai_encode import EncodeSettings, StartAttempt
 from tasks.nonai_files import StageFiles, run_poll_and_window_lock
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, listed_videos, queue_key
 from util import (
+    computer,
     ffprobe,
     mp4_index,
     nonai_job,
@@ -268,8 +269,9 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         nonai_job.save_job(files.job, job)
         return _file_away_once_uploaded(job, files)
 
-    if job.started_before_the_computer():
-        log.info("The computer restarted partway through enhancing %s, so it starts again.", source)
+    if job.started_before(computer.started_at()) or job.started_before(pcloud_stuck.Pcloud().started_at()):
+        log.info("The computer or pCloud started again partway through enhancing %s, so it starts "
+                 "again.", source)
         nonai_encode.delete_tmp(tmp)
         nonai_job.take_back_attempt(files.attempts, queue_key(source))
         return Conclusion()
