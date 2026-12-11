@@ -9,7 +9,7 @@ from app_support.video_names import is_processed_stem
 from tasks import pcloud_place
 from tasks.nonai_queue import enhanced_copies_of, listed_videos, queue_key
 from tasks.pcloud_place import Upload
-from util import nonai_library
+from util import nonai_library, provenance, sidecar
 from util.media_files import reachable
 from util.nonai_retire import hand_over, has_somewhere_to_go, retire_original
 
@@ -27,8 +27,13 @@ def file_away_originals_left_beside_their_enhanced_copies(
             continue
         log.info("%s was left beside its enhanced video, so it is filed away now.", original)
         for copy in copies:
-            hand_over(original, copy)
+            if not _its_encode_handed_it_over(copy):
+                hand_over(original, copy)
         retire_original(original, archive_root=archive)
+
+
+def _its_encode_handed_it_over(copy: Path) -> bool:
+    return provenance.UPSCALE_NON_AI in provenance.stamps_of(sidecar.read(sidecar.sidecar_path(copy)))
 
 
 def _left_beside_their_enhanced_copies(by_bucket: dict[Path, list[Path]], *, pin_list: Path,
