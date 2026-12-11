@@ -55,6 +55,11 @@ class InTrash:
     upscaled_from: Path | None = None
 
 
+def non_ai_trash_folders() -> tuple[Path, ...]:
+    reorganized = _trash_of_a_reorganized_library()
+    return (lanes.genau_trash_dir(),) if reorganized is None else (reorganized,)
+
+
 def non_ai_videos_in_trash() -> list[Path]:
     reorganized = _trash_of_a_reorganized_library()
     if reorganized is not None:

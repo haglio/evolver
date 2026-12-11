@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from app_support.threading_utils import wait_until
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QLabel
 from shared_ui.colors import BLUE
@@ -71,7 +73,7 @@ class TestWhatTheWindowLists(_ReviewingALibrary):
         window = self._window()
         touch_video(self.lib.genau_trash / "2D" / "non_AI" / "loop_16_topaz.mp4")
 
-        window.watch.timeout.emit()
+        window.heard.emit()
 
         assert [row[0] for row in self._rows(window)] == ["loop_15_topaz.mp4", "loop_16_topaz.mp4"]
         assert window.heading.text() == "2 videos in Trash"
@@ -84,7 +86,7 @@ class TestWhatTheWindowLists(_ReviewingALibrary):
         touch_video(self.lib.genau_trash / "loop_19_topaz.mp4")
 
         with patch.object(window.preview.player, "setSource", wraps=window.preview.player.setSource) as switched:
-            window.watch.timeout.emit()
+            window.heard.emit()
 
         switched.assert_not_called()
         assert _playing(window) == playing
@@ -97,18 +99,31 @@ class TestWhatTheWindowLists(_ReviewingALibrary):
         window.videos.selectAll()
         touch_video(self.lib.genau_trash / "loop_23_topaz.mp4")
 
-        window.watch.timeout.emit()
+        window.heard.emit()
 
         assert sorted(item.text(0) for item in window.videos.selectedItems()) == ["loop_20_topaz.mp4", "loop_21_topaz.mp4", "loop_22_topaz.mp4"]
 
-    def test_the_folders_are_looked_at_again_every_couple_of_seconds_while_it_is_open(self):
+    def test_a_video_sent_to_trash_while_the_window_is_open_shows_up_without_a_look_on_a_clock(self):
+        self.lib.genau_trash.mkdir(parents=True, exist_ok=True)
         window = self._window()
-
         window.show()
-        while_open = (window.watch.isActive(), window.watch.interval())
-        window.hide()
+        touch_video(self.lib.genau_trash / "2D" / "non_AI" / "loop_24_topaz.mp4")
 
-        assert (while_open, window.watch.isActive()) == ((True, 2000), False)
+        wait_until(lambda: window.heading.text() == "1 video in Trash", pump=QAPP.processEvents)
+
+        assert not window.findChildren(QTimer)
+
+    def test_a_hidden_window_stops_listening_to_the_trash_folders(self):
+        window = self._window()
+        window.show()
+        window.hide()
+        touch_video(self.lib.genau_trash / "loop_25_topaz.mp4")
+        heard = []
+        window.heard.connect(lambda: heard.append(True))
+
+        QAPP.processEvents()
+
+        assert heard == []
 
     def test_a_video_nothing_says_the_place_of_reads_as_cant_tell_and_says_why(self):
         touch_video(self.lib.genau_trash / "2D" / "non_AI" / "scene two.mp4")
