@@ -150,9 +150,13 @@ def source_enhanced_when_kept(filed: library_layout.Place, genau_source: str) ->
     return source_of(filed, genau_source)
 
 
+def reaches_the_inbox_only_as_a_sent_copy(filed: library_layout.Place) -> bool:
+    return filed.category == library_layout.ORIGENERATOR
+
+
 def is_still_owed(filed: library_layout.Place, original: Path,
                   is_in_the_inbox: Callable[[Path], bool] = Path.is_file) -> bool:
-    return filed.category != library_layout.ORIGENERATOR or is_in_the_inbox(library_layout.sent_copy_of(original))
+    return not reaches_the_inbox_only_as_a_sent_copy(filed) or is_in_the_inbox(library_layout.sent_copy_of(original))
 
 
 def enhanced_of(original: Path) -> Path | None:

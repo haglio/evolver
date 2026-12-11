@@ -69,6 +69,19 @@ def test_a_copy_origenerator_sent_of_an_item_it_already_filed_is_left_for_enhanc
     assert result.moved == 0
 
 
+MADE_IN_ORIGENERATOR = "videos/2D/{}/AI/origenerator/a_workflow"
+
+
+def test_a_copy_origenerator_sent_stays_to_be_enhanced_while_its_original_cannot_be_seen(tmp_path):
+    sent = _waiting(tmp_path, filed=MADE_IN_ORIGENERATOR)
+
+    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "portrait")
+
+    assert sent.is_file()
+    assert not (tmp_path / "items/originals" / MADE_IN_ORIGENERATOR.format("portrait") / sent.name).exists()
+    assert result.moved == 0
+
+
 def test_an_arrival_written_to_in_the_last_minutes_is_left_as_still_downloading(tmp_path):
     waiting = _waiting(tmp_path)
 

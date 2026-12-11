@@ -9,7 +9,7 @@ from app_support import file_held_alone, library_layout, library_moves, vr_proje
 from app_support.json_store import read_json_or_empty
 
 from tasks.sort import SortResult
-from util import ffprobe, genau_flicks, orientation, provenance
+from util import ffprobe, genau_flicks, lanes, orientation, provenance
 from util.media_files import library_videos, retry_while_in_use
 
 log = logging.getLogger(__name__)
@@ -74,5 +74,5 @@ def _move(kept: Path, home: Path) -> None:
 
 
 def _is_a_sent_copy(waiting: Path) -> bool:
-    return any(library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=measured).is_file()
+    return lanes.reaches_the_inbox_only_as_a_sent_copy(library_layout.place_filed_at(waiting)) or any(library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=measured).is_file()
                for measured in orientation.SORTED)
