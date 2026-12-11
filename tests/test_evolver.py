@@ -647,25 +647,19 @@ class TestTheNonAiUpscaleStage:
 
 
 class TestTheCorrespondenceCheck:
-    @pytest.mark.parametrize("upscaled", [
-        pytest.param(evolver.Skipped("no_pending_work"), id="nothing was pending"),
-        pytest.param(UpscaleResult(processed=2, pending_after_run=0), id="the upscale drained it"),
-    ])
-    def test_it_checks_with_its_popup_once_no_upscale_is_left(self, upscaled):
+    def test_it_checks_with_its_popup_once_no_video_waits_to_be_enhanced(self):
         checked = CorrespondenceResult(sorted_count=1, upscale_count=1)
-        with patch("evolver.check_correspondence.run", return_value=checked) as check:
-            outcome = _stage("verify").run(_after(upscale=upscaled))
+        with patch("evolver.upscale.has_pending_work", return_value=False), \
+             patch("evolver.check_correspondence.run", return_value=checked) as check:
+            outcome = _stage("verify").run(_after(upscale=UpscaleResult(processed=2)))
 
         assert outcome is checked
         check.assert_called_once_with(show_popup=True, reorganized_items=None)
 
-    @pytest.mark.parametrize("upscaled", [
-        pytest.param(UpscaleResult(processed=1, pending_after_run=1), id="videos still pending"),
-        pytest.param(evolver.Skipped("cpu_busy"), id="the upscale held back"),
-    ])
-    def test_it_waits_while_videos_are_left_to_upscale(self, upscaled):
-        with patch("evolver.check_correspondence.run") as check:
-            outcome = _stage("verify").run(_after(upscale=upscaled))
+    def test_it_waits_for_a_video_sent_to_kino_after_enhancing_had_drained_its_queue(self):
+        with patch("evolver.upscale.has_pending_work", return_value=True), \
+             patch("evolver.check_correspondence.run") as check:
+            outcome = _stage("verify").run(_after(upscale=UpscaleResult(processed=2, pending_after_run=0)))
 
         assert outcome == evolver.Skipped("upscale_pending")
         check.assert_not_called()
