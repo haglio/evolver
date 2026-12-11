@@ -683,28 +683,50 @@ class TestSubprocessTimeout(unittest.TestCase):
 
 
 class _Encode:
-    def __init__(self, *, exit_codes=(0,), creationflags=0):
-        self._answers = list(exit_codes)
-        self.creationflags = creationflags
+    def __init__(self, *, exit_code=0, while_it_runs=lambda: None):
+        self._exit_code = exit_code
+        self._while_it_runs = while_it_runs
+        self.creationflags = 0
         self.ended = False
+        self.waited_for = []
 
     def wait(self, timeout=None):
-        answer = self._answers.pop(0) if self._answers else None
-        if answer is None and not self.ended:
+        self.waited_for.append(timeout)
+        self._while_it_runs()
+        if self.ended:
+            return -9
+        if self._exit_code is None:
             raise subprocess.TimeoutExpired("ffmpeg", timeout)
-        return answer
+        return self._exit_code
 
     def kill(self):
         self.ended = True
 
 
-def _encoded(encode, *, session_is_live=lambda: False, timeout=None):
+class _SessionBell:
+    def __init__(self):
+        self.heard_by = None
+        self.closed = False
+
+    def when_one_begins(self, then):
+        self.heard_by = then
+        return self
+
+    def ring(self):
+        self.heard_by()
+
+    def close(self):
+        self.closed = True
+
+
+def _encoded(encode, *, session_is_live=lambda: False, timeout=None, bell=None):
     def popen(command, **kwargs):
         encode.creationflags = kwargs["creationflags"]
         return encode
 
     return upscale._run_ffmpeg(Path("in.mp4"), Path("out.mp4"), {}, topaz.AI_UPSCALE, timeout=timeout,
-                               popen=popen, session_is_live=session_is_live)
+                               popen=popen, session_is_live=session_is_live,
+                               when_one_begins=(bell or _SessionBell()).when_one_begins)
 
 
 class TestTheEncode(unittest.TestCase):
@@ -716,21 +738,42 @@ class TestTheEncode(unittest.TestCase):
         assert encode.creationflags & subprocess.BELOW_NORMAL_PRIORITY_CLASS
 
     def test_an_encode_ffmpeg_refused_says_so(self):
-        assert _encoded(_Encode(exit_codes=(1,))) is False
+        assert _encoded(_Encode(exit_code=1)) is False
 
-    def test_an_encode_still_going_when_a_funestra_starts_playing_for_him_is_ended(self):
-        encode = _Encode(exit_codes=(None,))
+    def test_an_encode_started_while_a_funestra_plays_for_him_is_ended_at_once(self):
+        encode = _Encode(exit_code=None)
 
         with pytest.raises(upscale.SessionBegan):
             _encoded(encode, session_is_live=lambda: True)
 
         assert encode.ended
 
-    def test_an_encode_still_going_with_no_session_live_is_waited_for(self):
-        encode = _Encode(exit_codes=(None, None, 0))
+    def test_an_encode_is_ended_the_moment_a_funestra_starts_playing_for_him(self):
+        bell = _SessionBell()
+        encode = _Encode(exit_code=None, while_it_runs=lambda: bell.ring() if not encode.ended else None)
 
-        assert _encoded(encode) is True
-        assert not encode.ended
+        with pytest.raises(upscale.SessionBegan):
+            _encoded(encode, bell=bell)
+
+        assert encode.ended
+        assert bell.closed
+
+    def test_with_no_session_beginning_the_encode_is_waited_for_in_one_wait_never_on_a_clock(self):
+        bell = _SessionBell()
+        encode = _Encode()
+
+        assert _encoded(encode, bell=bell) is True
+        assert encode.waited_for == [None]
+        assert bell.closed
+
+    def test_an_encode_that_outruns_its_time_is_ended(self):
+        encode = _Encode(exit_code=None)
+
+        with pytest.raises(subprocess.TimeoutExpired):
+            _encoded(encode, timeout=60)
+
+        assert encode.ended
+        assert encode.waited_for[0] == 60
 
 
 class TestAnEncodeASessionStopped(unittest.TestCase):
