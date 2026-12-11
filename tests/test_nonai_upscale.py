@@ -1593,6 +1593,18 @@ class TestAnOriginalLeftBesideItsEnhancedVideoWithNoEncodeToFileItAway(unittest.
                 assert {key: sidecar.read(sidecar.sidecar_path(out)).get(key) for key in ("title", "web_url")} == {
                     "title": "Newer Title", "web_url": "https://example.test/a"}
 
+    def test_two_originals_of_one_name_stay_since_either_could_be_the_one_enhanced(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, _out, retired = an_original_left_beside_its_enhanced_video(overrides)
+            namesake = make_video(overrides["NON_AI_DIR"] / "lagoon" / "1 clips to upscale" / source.name)
+
+            stack, _ = probes(is_running=False)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (source.exists(), namesake.exists(), retired.exists()) == (True, True, False)
+
     def test_waits_while_pcloud_has_not_uploaded_the_enhanced_video(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)

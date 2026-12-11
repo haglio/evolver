@@ -40,8 +40,12 @@ def _left_beside_their_enhanced_copies(by_bucket: dict[Path, list[Path]], *, pin
     library = nonai_library.filed()
     for bucket, videos in by_bucket.items():
         copies = enhanced_copies_of(videos)
+        claimed: dict[tuple[Path, str], list[tuple[Path, list[Path]]]] = {}
         for _triage_digit, video in library.waiting(bucket, videos):
             folder = library.folder_for_the_enhanced_version_of(video, bucket)
             its_own = [copy for copy in copies.get(video.stem, ()) if copy.parent == folder]
-            if its_own and not is_processed_stem(video.stem) and queue_key(video) not in pinned:
-                yield video, its_own
+            if its_own and not is_processed_stem(video.stem):
+                claimed.setdefault((folder, video.stem), []).append((video, its_own))
+        for claims in claimed.values():
+            if len(claims) == 1 and queue_key(claims[0][0]) not in pinned:
+                yield claims[0]
