@@ -121,3 +121,17 @@ def test_an_original_left_beside_its_enhanced_version_goes_to_the_archive_once_o
 
     assert not original.exists()
     assert (library / "archive/originals" / FULL / "video one.mp4").is_file()
+
+
+def test_an_original_of_the_other_orientation_is_not_taken_for_the_original_of_an_enhanced_version(library):
+    portrait = "videos/2D/portrait/non_AI/full/other"
+    landscape_original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    make_video(library / "items/originals" / portrait / "video one.mp4")
+    make_video(library / "items/enhanced" / portrait / "video one_apo8_iris2.mp4")
+
+    stack, _mocks = probes(is_running=False)
+    with override_config(NONAI_RETIRED_ROOT=library / "archive"), stack:
+        nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+    assert landscape_original.is_file()
+    assert not (library / "archive/originals" / FULL / "video one.mp4").exists()
