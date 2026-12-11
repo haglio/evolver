@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from app_support.folder_news import FolderNews
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -26,7 +27,6 @@ from util.alert import show_error
 from util.looping_preview import LoopingPreview
 from util.selection_highlight import SELECTION_HIGHLIGHT
 
-LOOK_AGAIN_SECONDS = 2.0
 _ICON_COLOR = TEXT_SECONDARY.name()
 _HINT = ("Restore puts a video back in the folder it was sent to Trash from. Delete Permanently deletes it, "
          "along with the copy it was enhanced from, its metadata and its funscript. "
@@ -35,6 +35,8 @@ _NOWHERE = "Nothing says which folder it was sent to Trash from, so it can't be 
 
 
 class ReviewTrashWindow(QWidget):
+    heard = Signal()
+
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Evolver - Review non-AI trash")
@@ -65,9 +67,8 @@ class ReviewTrashWindow(QWidget):
         self.delete_button.clicked.connect(self._delete_permanently)
         QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self, self._delete_permanently)
 
-        self.watch = QTimer(self)
-        self.watch.setInterval(int(LOOK_AGAIN_SECONDS * 1000))
-        self.watch.timeout.connect(self._look_again)
+        self._listening: FolderNews | None = None
+        self.heard.connect(self._look_again)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(MARGIN_STANDARD, MARGIN_STANDARD, MARGIN_STANDARD, MARGIN_STANDARD)
@@ -145,11 +146,14 @@ class ReviewTrashWindow(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        self.watch.start()
+        if self._listening is None:
+            self._listening = FolderNews(trash_folders.non_ai_trash_folders(), on_change=self.heard.emit)
 
     def hideEvent(self, event):
         super().hideEvent(event)
-        self.watch.stop()
+        if self._listening is not None:
+            self._listening.close()
+            self._listening = None
 
 
 def _side_by_side(left: QWidget, right: QWidget) -> QSplitter:
