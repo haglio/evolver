@@ -24,16 +24,23 @@ def carry_metadata(source: Path, out: Path) -> bool:
         return False
 
     def carry_them_over(existing: dict) -> dict | None:
-        merged = {**existing, **carried}
-        own_length = video_kind.duration_of(existing)
-        if own_length is not None:
-            merged = video_kind.timed(merged, own_length)
+        merged = _filled_in(existing, carried)
         return merged if merged != existing else None
 
     if sidecar.update(sidecar.sidecar_path(out), carry_them_over) is None:
         return False
     log.info("Carried metadata onto the enhanced video: %s -> %s", source.name, out.name)
     return True
+
+
+def _filled_in(own: dict, carried: dict) -> dict:
+    filled = dict(own)
+    for key, value in carried.items():
+        if key not in own:
+            filled[key] = value
+        elif isinstance(own[key], dict) and isinstance(value, dict):
+            filled[key] = _filled_in(own[key], value)
+    return filled
 
 
 def _without_the_length(payload: dict) -> dict:
