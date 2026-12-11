@@ -188,8 +188,8 @@ def _origenerator_holds_the_graphics_card(this_run: ThisRun) -> bool:
     return isinstance(downtime, DowntimeResult) and downtime.holds_the_graphics_card
 
 
-def _verify(this_run: ThisRun) -> StageResult | Skipped:
-    if _ai_videos_still_waiting(this_run):
+def _verify(_this_run: ThisRun) -> StageResult | Skipped:
+    if upscale.has_pending_work():
         logging.getLogger(__name__).info(
             "Skipping correspondence check: enhancing has unprocessed files that would cause a false mismatch.")
         return Skipped("upscale_pending")
