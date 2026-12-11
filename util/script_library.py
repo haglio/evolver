@@ -4,7 +4,7 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 
-from app_support import library_layout
+from app_support import library_layout, library_moves
 from app_support.funscript import (
     ACTIONS,
     AT,
@@ -17,6 +17,7 @@ from app_support.funscript import (
 )
 from app_support.funscript import read as read_script
 from app_support.json_store import locked_update, read_json_or_empty
+from app_support.video_names import strip_processing_suffixes
 
 import config
 from util import provenance
@@ -50,13 +51,36 @@ def generated_mark(script: Path) -> Path | None:
 GENERATED = "funscript_generated"
 
 
+_STAGES_IN_THE_ORDER_A_VERSION_KEEPS_THE_MARK = (
+    library_layout.ORIGINALS, library_layout.ENHANCED, library_layout.INBOX, library_layout.TRASH)
+
+
 def record_marked_for(script: Path, filing: library_layout.Filing) -> Path | None:
+    item = item_marked_for(script, filing)
+    return None if item is None else filing.record_of(item)
+
+
+def item_marked_for(script: Path, filing: library_layout.Filing) -> Path | None:
     filed = library_layout.place_filed_at(script)
     if filed is None:
         return None
-    kept_with = library_layout.TRASH if filed.stage == library_layout.TRASH else library_layout.ORIGINALS
-    its_video = replace(filed, stage=kept_with).folder_in(filing.library, library_layout.ITEMS)
-    return filing.record_of(its_video / f"{Path(script).stem}.mp4")
+    as_its_original = replace(filed, stage=library_layout.ORIGINALS).folder_in(
+        filing.library, library_layout.ITEMS) / f"{Path(script).stem}.mp4"
+    if as_its_original.exists():
+        return as_its_original
+    in_the_trash = library_layout.filed_again(as_its_original, stage=library_layout.TRASH)
+    versions = library_moves.other_versions_of(as_its_original) or _versions_in_the_trash(in_the_trash)
+    if versions:
+        return min(versions, key=lambda version: (
+            _STAGES_IN_THE_ORDER_A_VERSION_KEEPS_THE_MARK.index(library_layout.place_filed_at(version).stage),
+            version.stem != as_its_original.stem, version.name))
+    return in_the_trash if filed.stage == library_layout.TRASH else as_its_original
+
+
+def _versions_in_the_trash(named_in_the_trash: Path) -> list[Path]:
+    folder = named_in_the_trash.parent
+    return [version for version in folder.iterdir()
+            if strip_processing_suffixes(version.stem) == named_in_the_trash.stem] if folder.is_dir() else []
 
 
 def _record_marked_in_a_reorganized_library(script: Path) -> Path | None:
@@ -108,6 +132,9 @@ def copy_script(script: Path, copied_to: Path) -> None:
 
 
 def carry_mark(script: Path, moved_to: Path) -> None:
+    record = _record_marked_in_a_reorganized_library(script)
+    if record is not None and record == _record_marked_in_a_reorganized_library(moved_to):
+        return
     copy_mark(script, moved_to)
     drop_mark(script)
 

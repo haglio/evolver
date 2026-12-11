@@ -61,3 +61,51 @@ def test_the_mark_of_a_funscript_in_the_trash_is_in_the_record_trashed_with_its_
     record.write_text(json.dumps({"funscript_generated": True, "trashed_from": "originals"}), encoding="utf-8")
 
     assert script_library.is_marked_generated(trashed)
+
+
+NON_AI_PLACE = "videos/2D/landscape/non_AI/full/a_studio"
+
+
+def _item(library: Path, stage: str, name: str) -> Path:
+    item = library / "items" / stage / NON_AI_PLACE / name
+    item.parent.mkdir(parents=True, exist_ok=True)
+    item.write_bytes(b"")
+    return item
+
+
+def _non_ai_script(library: Path, stage: str = "non_trash") -> Path:
+    return library / "funscripts" / stage / NON_AI_PLACE / "video two.funscript"
+
+
+def _record(library: Path, stage: str, name: str) -> Path:
+    return library / "metadata" / stage / NON_AI_PLACE / name
+
+
+def test_the_mark_of_a_video_kept_only_as_its_enhanced_copy_is_in_that_copys_record(library):
+    _item(library, "enhanced", "video two_apo8_iris2.mp4")
+
+    script_library.mark_generated(_non_ai_script(library))
+
+    assert json.loads(_record(library, "enhanced", "video two_apo8_iris2.json").read_text(encoding="utf-8")) == {
+        "funscript_generated": True}
+    assert not _record(library, "originals", "video two.json").exists()
+    assert script_library.is_marked_generated(_non_ai_script(library))
+
+
+def test_the_mark_of_a_video_whose_every_version_is_in_the_trash_is_in_the_trashed_versions_record(library):
+    _item(library, "trash", "video two_apo8_iris2.mp4")
+
+    script_library.mark_generated(_non_ai_script(library, "trash"))
+
+    assert json.loads(_record(library, "trash", "video two_apo8_iris2.json").read_text(encoding="utf-8")) == {
+        "funscript_generated": True}
+
+
+def test_a_mark_carried_between_two_funscripts_of_one_video_stays_in_its_record(library):
+    _item(library, "enhanced", "video two_apo8_iris2.mp4")
+    misnamed = library / "funscripts/non_trash" / NON_AI_PLACE / "video two_apo8_iris2.funscript"
+    script_library.mark_generated(misnamed)
+
+    script_library.carry_mark(misnamed, _non_ai_script(library))
+
+    assert script_library.is_marked_generated(_non_ai_script(library))
