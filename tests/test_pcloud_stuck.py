@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from app_support import processes
+from app_support.testing import processes_listed
 
 from tasks import pcloud_place, pcloud_stuck
 
@@ -305,3 +307,19 @@ def test_a_run_that_finds_pcloud_stopped_starts_it(pcloud):
 def test_a_run_that_finds_pcloud_running_leaves_it_running(pcloud, app):
     result = run_it(pcloud, app)
     assert (app.starts, app.stops, result.started) == (0, 0, 0)
+
+
+def _process(pid: int, name: str, started: float) -> processes.Process:
+    return processes.Process(pid=pid, ppid=1, started=started, name=name, exe="", cmdline="",
+                             arguments=())
+
+
+def test_pcloud_says_when_it_started():
+    listed = [_process(11, "python.exe", 5.0), _process(22, "pCloud.exe", 1234.0)]
+    with processes_listed(return_value=listed):
+        assert pcloud_stuck.Pcloud().started_at() == 1234.0
+
+
+def test_a_pcloud_that_is_not_running_has_no_start():
+    with processes_listed(return_value=[_process(11, "python.exe", 5.0)]):
+        assert pcloud_stuck.Pcloud().started_at() is None
