@@ -53,6 +53,15 @@ def carry_funscript(source: Path, out: Path) -> None:
         log.info("Carried funscript onto the enhanced video: %s -> %s", source.name, out.name)
 
 
+def hand_over(source: Path, out: Path) -> None:
+    carry_metadata(source, out)
+    carry_funscript(source, out)
+
+
+def has_somewhere_to_go(source: Path, *, archive_root: Path | None) -> bool:
+    return archive_root is not None or nonai_library.filed().retired_beside_the_enhanced(source) is not None
+
+
 def retire_original(source: Path, *, archive_root: Path | None) -> None:
     if archive_root is not None:
         _archive_off_the_synced_drive_the_encodes_fill(source, archive_root)

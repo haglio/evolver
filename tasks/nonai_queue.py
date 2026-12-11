@@ -33,7 +33,7 @@ def collect_queued_videos(*, skip_list: Path, pin_list: Path, watch_stats_file: 
     library = nonai_library.filed()
     trashed = library.enhanced_then_trashed()
     for bucket, videos in (library.videos_by_bucket() if by_bucket is None else by_bucket).items():
-        processed_stems = processed_originals(videos) | trashed
+        processed_stems = enhanced_copies_of(videos).keys() | trashed
         for triage_digit, video in library.waiting(bucket, videos):
             rel = queue_key(video)
             if is_processed_stem(video.stem):
@@ -84,8 +84,12 @@ def _list_lines(path: Path) -> list[tuple[str, str]]:
     return [(line.split("\t", 1)[0].strip(), line) for line in lines if line.strip()]
 
 
-def processed_originals(videos: list[Path]) -> set[str]:
-    return {strip_processing_suffixes(video.stem) for video in videos if is_processed_stem(video.stem)}
+def enhanced_copies_of(videos: list[Path]) -> dict[str, list[Path]]:
+    copies: dict[str, list[Path]] = {}
+    for video in videos:
+        if is_processed_stem(video.stem):
+            copies.setdefault(strip_processing_suffixes(video.stem), []).append(video)
+    return copies
 
 
 def _watch_scores(path: Path) -> dict[str, float]:

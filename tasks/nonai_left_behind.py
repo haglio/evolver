@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator
+from pathlib import Path
+
+from tasks import pcloud_place
+from tasks.nonai_queue import enhanced_copies_of, listed_videos, queue_key
+from util import nonai_library
+from util.media_files import reachable
+from util.nonai_retire import hand_over, has_somewhere_to_go, retire_original
+from util.versions import is_processed_stem
+
+log = logging.getLogger(__name__)
+
+
+def file_away_originals_left_beside_their_enhanced_copies(
+        by_bucket: dict[Path, list[Path]], *, pin_list: Path, in_hand: str, archive: Path | None) -> None:
+    if archive is not None and not reachable(archive):
+        return
+    for original, copies in _left_beside_their_enhanced_copies(by_bucket, pin_list=pin_list):
+        if queue_key(original) == in_hand or not has_somewhere_to_go(original, archive_root=archive):
+            continue
+        if not all(pcloud_place.in_the_cloud(copy) for copy in copies):
+            continue
+        log.info("%s was left beside its enhanced video, so it is filed away now.", original)
+        for copy in copies:
+            hand_over(original, copy)
+        retire_original(original, archive_root=archive)
+
+
+def _left_beside_their_enhanced_copies(by_bucket: dict[Path, list[Path]], *, pin_list: Path,
+                                       ) -> Iterator[tuple[Path, list[Path]]]:
+    pinned = set(listed_videos(pin_list))
+    library = nonai_library.filed()
+    for bucket, videos in by_bucket.items():
+        copies = enhanced_copies_of(videos)
+        for _triage_digit, video in library.waiting(bucket, videos):
+            if video.stem in copies and not is_processed_stem(video.stem) and queue_key(video) not in pinned:
+                yield video, copies[video.stem]

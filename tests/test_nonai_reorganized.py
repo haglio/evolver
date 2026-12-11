@@ -97,3 +97,27 @@ def test_the_versions_of_a_video_are_looked_for_among_the_videos_filed_under_its
     elsewhere = make_video(library / "items/originals/videos/2D/portrait/non_AI/clips/a_collection/video one.mp4")
 
     assert sorted(map(sorted, nonai_library.videos_by_bucket().values())) == [[enhanced, original], [elsewhere]]
+
+
+def test_an_original_left_beside_its_enhanced_version_stays_among_the_originals_where_no_archive_is_set(library):
+    original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    make_video(library / "items/enhanced" / FULL / "video one_apo8_iris2.mp4")
+
+    stack, mocks = probes(is_running=False)
+    with stack:
+        nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+    assert original.is_file()
+    assert mocks["in_the_cloud"].call_count == 0
+
+
+def test_an_original_left_beside_its_enhanced_version_goes_to_the_archive_once_one_is_set(library):
+    original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    make_video(library / "items/enhanced" / FULL / "video one_apo8_iris2.mp4")
+
+    stack, _mocks = probes(is_running=False)
+    with override_config(NONAI_RETIRED_ROOT=library / "archive"), stack:
+        nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+    assert not original.exists()
+    assert (library / "archive/originals" / FULL / "video one.mp4").is_file()

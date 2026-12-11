@@ -1528,6 +1528,102 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
             assert overrides["NONAI_JOB_STATE_FILE"].exists()
 
 
+def an_original_left_beside_its_enhanced_video(overrides):
+    non_ai = overrides["NON_AI_DIR"]
+    retire_dir = non_ai / "lagoon" / "2 do not need work"
+    retire_dir.mkdir(parents=True)
+    source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
+    out = make_video(non_ai / "lagoon" / "3_good_to_go" / "processed" / "busy_apo8_iris2.mp4")
+    return source, out, retire_dir / source.name
+
+
+class TestAnOriginalLeftBesideItsEnhancedVideoWithNoEncodeToFileItAway(unittest.TestCase):
+    def test_is_filed_away_as_a_finished_encodes_original_is(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, out, retired = an_original_left_beside_its_enhanced_video(overrides)
+
+            stack, _ = probes(is_running=False)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (source.exists(), retired.exists(), out.exists()) == (False, True, True)
+
+    def test_hands_its_record_and_funscript_to_the_enhanced_video_first(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, out, _retired = an_original_left_beside_its_enhanced_video(overrides)
+            script = {"actions": [{"at": 0, "pos": 20}, {"at": 400, "pos": 80}]}
+
+            stack, _ = probes(is_running=False)
+            with override_config(**overrides), stack:
+                write_sidecar(sidecar.sidecar_path(source), {"title": "Made-up Title"})
+                funscript.write(script_library.script_path_for_video(source), script)
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+                assert sidecar.read(sidecar.sidecar_path(out))["title"] == "Made-up Title"
+                assert funscript.read(script_library.script_path_for_video(out)) == script
+
+    def test_waits_while_pcloud_has_not_uploaded_the_enhanced_video(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, _out, retired = an_original_left_beside_its_enhanced_video(overrides)
+
+            stack, _ = probes(is_running=False, in_the_cloud=False)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (source.exists(), retired.exists()) == (True, False)
+
+    def test_one_you_asked_to_have_enhanced_again_stays_to_be_enhanced(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, _out, retired = an_original_left_beside_its_enhanced_video(overrides)
+            overrides["NONAI_PIN_LIST"].write_text("lagoon/0 unsorted/busy.mp4\n", encoding="utf-8")
+
+            stack, _ = probes(is_running=False)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (source.exists(), retired.exists()) == (True, False)
+
+    def test_one_an_encode_is_still_running_for_stays_with_that_encode(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, out, retired = an_original_left_beside_its_enhanced_video(overrides)
+            write_job(root, overrides, source=source)
+
+            stack, _ = probes(is_running=True)
+            with override_config(**overrides), stack:
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert (source.exists(), retired.exists(), out.exists()) == (True, False, True)
+
+    def test_goes_to_the_archive_when_one_is_set(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
+            source, _out, retired = an_original_left_beside_its_enhanced_video(overrides)
+
+            stack, _ = probes(is_running=False)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (source.exists(), retired.exists()) == (False, False)
+            assert (root / "archive" / "lagoon" / "0 unsorted" / "busy.mp4").exists()
+
+    def test_waits_while_the_archive_cannot_be_reached(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root, NONAI_RETIRED_ROOT=a_drive_that_is_not_there())
+            source, _out, _retired = an_original_left_beside_its_enhanced_video(overrides)
+
+            stack, _ = probes(is_running=False)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert source.exists()
+
+
 class TestALengthCheckPCloudNeverAnswered(unittest.TestCase):
     def test_keeps_the_encode_and_spends_no_try(self):
         with workspace_temp_dir() as root:

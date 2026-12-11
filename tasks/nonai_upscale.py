@@ -13,6 +13,7 @@ import config
 from tasks import nonai_encode, nonai_progress, nonai_request, pcloud_place, pcloud_stuck
 from tasks.nonai_encode import EncodeSettings, StartAttempt
 from tasks.nonai_files import StageFiles, run_poll_and_window_lock
+from tasks.nonai_left_behind import file_away_originals_left_beside_their_enhanced_copies
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, listed_videos, queue_key
 from util import (
     computer,
@@ -24,7 +25,7 @@ from util import (
 )
 from util.media_files import date_as_made, reachable, remove_partial_files
 from util.nonai_library import filed, videos_by_bucket
-from util.nonai_retire import carry_funscript, carry_metadata, retire_original
+from util.nonai_retire import hand_over, retire_original
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -118,6 +119,8 @@ def run(mode: RunMode | None = None, files: StageFiles | None = None,
             result.on_request = bool(result.in_flight and job.on_request)
 
         by_bucket = videos_by_bucket()
+        file_away_originals_left_beside_their_enhanced_copies(
+            by_bucket, pin_list=files.pin_list, in_hand=result.in_flight, archive=_archive())
         queued = files.queued_videos(by_bucket)
         attempt = None
         if not result.in_flight and request is not None:
@@ -299,13 +302,12 @@ def _file_away_once_uploaded(job: nonai_job.Job, files: StageFiles) -> Conclusio
         log.info("The enhanced video %s waits for pCloud to upload it before %s is filed away.",
                  out, source)
         return Conclusion(waiting_for_upload=True)
-    archive = config.NONAI_RETIRED_ROOT
+    archive = _archive()
     if archive is not None and not reachable(archive):
         log.warning("The enhancement of %s is finished and waits until %s can be reached to take "
                     "the original.", source, archive)
         return Conclusion(unreachable_archive=str(archive))
-    carry_metadata(source, out)
-    carry_funscript(source, out)
+    hand_over(source, out)
     stamp = job.provenance or nonai_encode.unrecorded_start()
     sidecar.update(sidecar.sidecar_path(out), lambda current: provenance.recorded(
         current, provenance.UPSCALE_NON_AI, stamp))
@@ -313,6 +315,10 @@ def _file_away_once_uploaded(job: nonai_job.Job, files: StageFiles) -> Conclusio
     nonai_job.clear_attempts(files.attempts, queue_key(source))
     log.info("Promoted finished non-AI enhancement: %s", out)
     return Conclusion(promoted=queue_key(source))
+
+
+def _archive() -> Path | None:
+    return config.NONAI_RETIRED_ROOT
 
 
 def _sweep_orphaned_partials(keep: Path | None) -> None:
