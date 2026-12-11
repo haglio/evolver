@@ -36,7 +36,7 @@ class _Handled:
     reported: str = ""
 
 
-def run() -> StrayFilesResult:
+def run(*, filing: library_layout.Filing | None = None) -> StrayFilesResult:
     result = StrayFilesResult()
     library_and_never_the_archive = config.VIDEO_LIBRARY_DIR
     if not library_and_never_the_archive.is_dir():
@@ -58,6 +58,9 @@ def run() -> StrayFilesResult:
         "Stray files done. Renamed: %d, Rehomed scripts: %d, Reported: %d",
         result.renamed, result.rehomed_scripts, len(result.reported),
     )
+    if filing is not None and filing.reorganized:
+        log.info("Funscript marks moved out of records of no video into their video's record: %d",
+                 script_library.move_marks_out_of_records_of_no_item(filing))
     return result
 
 

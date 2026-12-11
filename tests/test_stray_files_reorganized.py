@@ -71,3 +71,18 @@ def test_a_file_that_is_no_video_among_the_videos_is_reported(library):
     foreign.write_text("notes", encoding="utf-8")
 
     assert stray_files.run().reported == [str(foreign.relative_to(library / "items"))]
+
+
+def test_a_funscript_mark_left_in_the_record_of_no_item_is_moved_to_the_record_of_its_item(library):
+    place = "videos/2D/landscape/non_AI/full/other"
+    enhanced = library / "items/enhanced" / place / "video one_apo8_iris2.mp4"
+    enhanced.parent.mkdir(parents=True)
+    enhanced.write_bytes(b"")
+    orphan = library / "metadata/originals" / place / "video one.json"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text('{"funscript_generated": true}', encoding="utf-8")
+
+    stray_files.run(filing=library_layout.Filing(library, reorganized=True))
+
+    assert not orphan.exists()
+    assert (library / "metadata/enhanced" / place / "video one_apo8_iris2.json").is_file()

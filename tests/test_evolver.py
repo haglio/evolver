@@ -358,7 +358,7 @@ class TestCooperativeStop:
 
 class TestEachStagesWork:
     @pytest.mark.parametrize(("key", "work", "settings"), [
-        pytest.param("strays", "evolver.stray_files.run", {}, id="strays"),
+        pytest.param("strays", "evolver.stray_files.run", {"filing": config.FILING}, id="strays"),
         pytest.param("withdrawn", "evolver.unsent_videos.run", {"reorganized_items": None}, id="withdrawn"),
         pytest.param("metadata", "evolver.prompt_scrape.run", {"reorganized_items": None}, id="metadata"),
 

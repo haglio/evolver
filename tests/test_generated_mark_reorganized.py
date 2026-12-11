@@ -109,3 +109,80 @@ def test_a_mark_carried_between_two_funscripts_of_one_video_stays_in_its_record(
     script_library.carry_mark(misnamed, _non_ai_script(library))
 
     assert script_library.is_marked_generated(_non_ai_script(library))
+
+
+def _moved(library: Path) -> int:
+    return script_library.move_marks_out_of_records_of_no_item(library_layout.Filing(library, reorganized=True))
+
+
+def _orphan(library: Path, stage: str, held: dict) -> Path:
+    record = _record(library, stage, "video two.json")
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(json.dumps(held), encoding="utf-8")
+    return record
+
+
+def test_a_mark_left_in_the_record_of_no_item_moves_to_the_record_of_the_version_that_exists(library):
+    _item(library, "enhanced", "video two_apo8_iris2.mp4")
+    orphan = _orphan(library, "originals", {"funscript_generated": True})
+
+    assert _moved(library) == 1
+
+    assert not orphan.exists()
+    assert json.loads(_record(library, "enhanced", "video two_apo8_iris2.json").read_text(encoding="utf-8")) == {
+        "funscript_generated": True}
+
+
+def test_moving_the_marks_a_second_time_moves_nothing(library):
+    _item(library, "enhanced", "video two_apo8_iris2.mp4")
+    _orphan(library, "originals", {"funscript_generated": True})
+    _moved(library)
+
+    assert _moved(library) == 0
+
+
+def test_a_record_of_no_item_keeps_what_it_holds_besides_the_mark(library):
+    _item(library, "enhanced", "video two_apo8_iris2.mp4")
+    orphan = _orphan(library, "originals", {"funscript_generated": True, "provider": "example"})
+
+    _moved(library)
+
+    assert json.loads(orphan.read_text(encoding="utf-8")) == {"provider": "example"}
+
+
+def test_a_mark_in_the_trash_for_an_item_among_the_originals_moves_to_the_originals_record(library):
+    _item(library, "originals", "video two_enh.mp4")
+    orphan = _orphan(library, "trash", {"funscript_generated": True})
+
+    assert _moved(library) == 1
+
+    assert not orphan.exists()
+    assert json.loads(_record(library, "originals", "video two_enh.json").read_text(encoding="utf-8")) == {
+        "funscript_generated": True}
+
+
+def test_the_mark_of_a_video_no_version_of_which_exists_stays_where_it_is(library):
+    orphan = _orphan(library, "originals", {"funscript_generated": True})
+
+    assert _moved(library) == 0
+
+    assert json.loads(orphan.read_text(encoding="utf-8")) == {"funscript_generated": True}
+
+
+def test_the_record_of_an_item_that_exists_is_left_alone(library):
+    _item(library, "originals", "video two.mp4")
+    _item(library, "enhanced", "video two_apo8_iris2.mp4")
+    record = _orphan(library, "originals", {"funscript_generated": True})
+
+    assert _moved(library) == 0
+
+    assert json.loads(record.read_text(encoding="utf-8")) == {"funscript_generated": True}
+    assert not _record(library, "enhanced", "video two_apo8_iris2.json").exists()
+
+
+def test_a_record_outside_every_place_is_passed_over(library):
+    loose = library / "metadata/originals/videos/loose.json"
+    loose.parent.mkdir(parents=True)
+    loose.write_text(json.dumps({"funscript_generated": True}), encoding="utf-8")
+
+    assert _moved(library) == 0

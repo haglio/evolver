@@ -83,6 +83,34 @@ def _versions_in_the_trash(named_in_the_trash: Path) -> list[Path]:
             if strip_processing_suffixes(version.stem) == named_in_the_trash.stem] if folder.is_dir() else []
 
 
+def move_marks_out_of_records_of_no_item(filing: library_layout.Filing) -> int:
+    moved = 0
+    for stage in (library_layout.ORIGINALS, library_layout.TRASH):
+        for folder, _, names in Path(filing.records, stage, library_layout.VIDEOS).walk():
+            place = library_layout.place_filed_at(folder / "any record")
+            if place is None:
+                continue
+            items = place.folder_in(filing.library, library_layout.ITEMS)
+            kept = {item.stem for item in items.iterdir()} if items.is_dir() else set()
+            for name in names:
+                stem = Path(name).stem
+                if name.endswith(".json") and stem not in kept:
+                    moved += _moved_into_the_record_of_its_item(folder / name, items / f"{stem}.mp4", filing)
+    return moved
+
+
+def _moved_into_the_record_of_its_item(orphan: Path, named_as_its_item: Path, filing: library_layout.Filing) -> bool:
+    if read_json_or_empty(orphan).get(GENERATED) is not True:
+        return False
+    home = record_marked_for(library_layout.funscript_of(named_as_its_item), filing)
+    if home is None or home == orphan:
+        return False
+    locked_update(home, lambda remembered: {**remembered, GENERATED: True})
+    if not locked_update(orphan, _all_but_the_mark):
+        orphan.unlink()
+    return True
+
+
 def _record_marked_in_a_reorganized_library(script: Path) -> Path | None:
     return record_marked_for(script, config.FILING)
 

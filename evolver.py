@@ -224,7 +224,7 @@ SECTIONS: tuple[Section, ...] = (
               moves_no_videos=True),
         Stage("strays", "Handle stray files",
               "Fix a video whose file name has no dot before its extension, move a funscript found among the videos to its place in the scripts folder -- marking one Origenerator handed over as a script no person wrote -- and report any other file there that is not a video",
-              (0x0A, 0x12, 0x2C), run=lambda _: stray_files.run()),
+              (0x0A, 0x12, 0x2C), run=lambda _: stray_files.run(filing=_filing())),
         Stage("withdrawn", "Delete unsent videos",
               "When you press Unsend on a video in Origenerator, Origenerator only marks the video as taken "
               "back, so this stage deletes the copies Evolver made of it and the video stops playing in Kino "
