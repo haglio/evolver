@@ -4,6 +4,7 @@ import json
 import logging
 import sqlite3
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from functools import partial
 from pathlib import Path
 
 from app_support import library_layout, live_session
+from app_support.bell import ListeningBell
 from app_support.gallery_rows import VideoRows
 
 import config
@@ -44,7 +46,6 @@ from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
 
-SESSION_LOOKED_FOR_EVERY_S = 2.0
 
 
 class SessionBegan(Exception):
@@ -401,23 +402,33 @@ def _waiting_in_todays_library(sorted_dir: Path,
 
 def _run_ffmpeg(in_file: Path, tmp: Path, env: dict, settings: topaz.Settings,
                 timeout: float | None = None, *, popen=subprocess.Popen,
-                session_is_live: Callable[[], bool] = live_session.is_live) -> bool:
+                session_is_live: Callable[[], bool] = live_session.is_live,
+                when_one_begins: Callable[[Callable[[], None]], ListeningBell] = live_session.when_one_begins) -> bool:
     encode = popen(
         topaz.command(in_file, tmp, settings), env=env,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS,
     )
-    ends_by = None if timeout is None else time.monotonic() + timeout
-    while True:
+    began = threading.Event()
+
+    def make_way() -> None:
+        began.set()
+        encode.kill()
+
+    listening = when_one_begins(make_way)
+    try:
+        if session_is_live():
+            make_way()
         try:
-            return encode.wait(timeout=SESSION_LOOKED_FOR_EVERY_S) == 0
+            code = encode.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            if session_is_live():
-                _end(encode)
-                raise SessionBegan from None
-            if ends_by is not None and time.monotonic() >= ends_by:
-                _end(encode)
-                raise
+            _end(encode)
+            raise
+    finally:
+        listening.close()
+    if began.is_set():
+        raise SessionBegan
+    return code == 0
 
 
 def _end(encode) -> None:
