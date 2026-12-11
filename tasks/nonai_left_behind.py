@@ -41,5 +41,7 @@ def _left_beside_their_enhanced_copies(by_bucket: dict[Path, list[Path]], *, pin
     for bucket, videos in by_bucket.items():
         copies = enhanced_copies_of(videos)
         for _triage_digit, video in library.waiting(bucket, videos):
-            if video.stem in copies and not is_processed_stem(video.stem) and queue_key(video) not in pinned:
-                yield video, copies[video.stem]
+            folder = library.folder_for_the_enhanced_version_of(video, bucket)
+            its_own = [copy for copy in copies.get(video.stem, ()) if copy.parent == folder]
+            if its_own and not is_processed_stem(video.stem) and queue_key(video) not in pinned:
+                yield video, its_own
