@@ -55,20 +55,17 @@ class InTrash:
     upscaled_from: Path | None = None
 
 
-def non_ai_trash_folders() -> tuple[Path, ...]:
-    reorganized = _trash_of_a_reorganized_library()
-    return (lanes.genau_trash_dir(),) if reorganized is None else (reorganized,)
+def non_ai_trash_folder() -> Path:
+    return _trash_of_a_reorganized_library() or lanes.genau_trash_dir()
 
 
 def non_ai_videos_in_trash() -> list[Path]:
-    reorganized = _trash_of_a_reorganized_library()
-    if reorganized is not None:
-        return [video for video in _videos_in(reorganized)
-                if not library_layout.place_filed_at(video).made_by_a_model]
+    videos = _videos_in(non_ai_trash_folder())
+    if _trash_of_a_reorganized_library() is not None:
+        return [video for video in videos if not library_layout.place_filed_at(video).made_by_a_model]
     with run_reads.one_look():
         ai = lanes.in_trash(delivered) if (delivered := lanes.genau_delivery_dir()) else None
-        return [video for video in _videos_in(lanes.genau_trash_dir())
-                if not (ai is not None and video.is_relative_to(ai))]
+        return [video for video in videos if not (ai is not None and video.is_relative_to(ai))]
 
 
 def non_ai_in_trash() -> list[InTrash]:

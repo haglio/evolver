@@ -147,7 +147,7 @@ class ReviewTrashWindow(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         if self._listening is None:
-            self._listening = FolderNews(trash_folders.non_ai_trash_folders(), on_change=self.heard.emit)
+            self._listening = FolderNews([trash_folders.non_ai_trash_folder()], on_change=self.heard.emit)
 
     def hideEvent(self, event):
         super().hideEvent(event)
