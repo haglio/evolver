@@ -768,12 +768,13 @@ class TestTheEncode(unittest.TestCase):
 
     def test_an_encode_that_outruns_its_time_is_ended(self):
         encode = _Encode(exit_code=None)
+        time_left = upscale._Budget.starting_now().encode_timeout()
 
         with pytest.raises(subprocess.TimeoutExpired):
-            _encoded(encode, timeout=60)
+            _encoded(encode, timeout=time_left)
 
         assert encode.ended
-        assert encode.waited_for[0] == 60
+        assert encode.waited_for[0] == time_left
 
 
 class TestAnEncodeASessionStopped(unittest.TestCase):
