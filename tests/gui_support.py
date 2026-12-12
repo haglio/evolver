@@ -63,7 +63,7 @@ def _unhook_session_end_unless_a_test_already_did(app) -> None:
 def retire_without_quitting_the_shared_application(app) -> None:
     app._presence.stop()
     app._runs._watchdog.stop()
-    app._peer_timer.stop()
+    app._peer.close()
     app._update_timer.stop()
     app._scheduler.stop()
     _unhook_session_end_unless_a_test_already_did(app)
