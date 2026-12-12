@@ -3,7 +3,6 @@ from __future__ import annotations
 import subprocess
 from unittest.mock import MagicMock, patch
 
-from app_support import peer_watch as app_support_peer_watch
 from app_support.testing import stood_down, stood_down_asking
 
 import config
@@ -85,7 +84,7 @@ class TestEvolversHalfOfTheWatch:
     def test_a_broker_that_is_up_is_left_alone(self):
         with patch("gui.peer_watch.broker_tray_is_up", return_value=True), \
              patch("gui.peer_watch.launch_broker_tray") as launch:
-            peer_watch.watch_the_broker().tick()
+            peer_watch.watch_the_broker().start_it_if_it_is_gone()
 
         launch.assert_not_called()
 
@@ -93,7 +92,7 @@ class TestEvolversHalfOfTheWatch:
         with patch("gui.peer_watch.broker_tray_is_up", return_value=False), \
              patch("gui.peer_watch.launch_broker_tray") as launch, \
              stood_down(False):
-            peer_watch.watch_the_broker().tick()
+            peer_watch.watch_the_broker().start_it_if_it_is_gone()
 
         assert launch.call_count == 1, "with the broker's scheduled task switched off, Evolver is its only reviver"
 
@@ -101,7 +100,7 @@ class TestEvolversHalfOfTheWatch:
         with patch("gui.peer_watch.broker_tray_is_up", return_value=False), \
              patch("gui.peer_watch.launch_broker_tray") as launch, \
              stood_down(True):
-            peer_watch.watch_the_broker().tick()
+            peer_watch.watch_the_broker().start_it_if_it_is_gone()
 
         launch.assert_not_called()
 
@@ -111,7 +110,7 @@ class TestEvolversHalfOfTheWatch:
         with patch("gui.peer_watch.broker_tray_is_up", return_value=False), \
              patch("gui.peer_watch.launch_broker_tray"), \
              stood_down_asking(side_effect=lambda key, **kw: asked.append(key) or False):
-            peer_watch.watch_the_broker().tick()
+            peer_watch.watch_the_broker().start_it_if_it_is_gone()
 
         assert asked == ["broker"]
 
@@ -123,26 +122,17 @@ class TestTheAppKeepsTheWatch:
     def test_the_app_checks_on_the_broker_as_it_starts(self, request):
         app = build_evolver_app(request)
 
-        with patch.object(app._peer, "tick") as tick, \
+        with patch.object(app._peer, "start") as watched, \
              patch("gui.app.process_identity.claim"):
             app.start()
 
-        tick.assert_called_once()
-
-    def test_the_timer_beats_at_the_watchs_throttle(self, request):
-        app = build_evolver_app(request)
-
-        with patch.object(app._peer, "tick"), patch("gui.app.process_identity.claim"):
-            app.start()
-
-        assert app._peer_timer.isActive()
-        assert app._peer_timer.interval() == int(app_support_peer_watch.DEFAULT_INTERVAL_SECONDS * 1000)
+        watched.assert_called_once_with()
 
     def test_starting_takes_evolver_off_any_earlier_stand_down(self, request):
         app = build_evolver_app(request)
 
         with patch("gui.app.peer_watch.clear_evolver_stand_down") as clear, \
-             patch.object(app._peer, "tick"), patch("gui.app.process_identity.claim"):
+             patch.object(app._peer, "start"), patch("gui.app.process_identity.claim"):
             app.start()
 
         clear.assert_called_once()
@@ -174,12 +164,10 @@ class TestTheAppKeepsTheWatch:
 
         stand_down.assert_not_called()
 
-    def test_shutting_down_stops_the_timer(self, request):
+    def test_shutting_down_ends_the_watch(self, request):
         app = build_evolver_app(request)
 
-        with patch.object(app._peer, "tick"), patch("gui.app.process_identity.claim"):
-            app.start()
-        with patch.object(app._app, "quit"):
+        with patch.object(app._peer, "close") as ended, patch.object(app._app, "quit"):
             app._shutdown()
 
-        assert not app._peer_timer.isActive()
+        ended.assert_called_once_with()

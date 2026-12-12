@@ -71,6 +71,7 @@ class TestAPreviewIsTheWholeApp:
     def _started(self, app):
         with patch("gui.app.process_identity.claim"), \
              patch("gui.main_window.newest_runs", return_value=[]), \
+             patch.object(app._peer, "start") as self.watched, \
              patch("gui.app.peer_watch.clear_evolver_stand_down") as cleared:
             app.start()
         return cleared
@@ -81,7 +82,7 @@ class TestAPreviewIsTheWholeApp:
         self._started(app)
 
         assert app._presence.is_running
-        assert app._peer_timer.isActive()
+        self.watched.assert_called_once_with()
         assert app._scheduler.next_run_at is not None
         assert app._tray.pause_action.isEnabled()
         assert app._window.pause_action.isEnabled()

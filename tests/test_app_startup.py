@@ -167,7 +167,7 @@ class TestStartingInOrder:
              patch.object(app._tray, "show", order.tray_shows), \
              patch.object(app._window, "show", order.window_shows), \
              patch("gui.app.peer_watch.clear_evolver_stand_down", order.stand_down_cleared), \
-             patch.object(app._peer, "tick", order.broker_looked_at), \
+             patch.object(app._peer, "start", order.broker_looked_at), \
              patch("gui.main_window.newest_runs", return_value=[]), \
              patch("gui.app.sys") as mock_sys:
             mock_sys.argv = ["tray_app.py", "--show-window"]
@@ -739,7 +739,7 @@ class TestTakingAnUpdate:
         with patch("gui.app.production_update.UpdateWatch.tick") as looked:
             app = build_evolver_app(request)
 
-            with patch.object(app._peer, "tick"), patch("gui.app.process_identity.claim"):
+            with patch.object(app._peer, "start"), patch("gui.app.process_identity.claim"):
                 app.start()
                 app._update_timer.timeout.emit()
 
@@ -750,7 +750,7 @@ class TestTakingAnUpdate:
     def test_shutting_down_stops_looking_for_an_update(self, request):
         app = build_evolver_app(request)
 
-        with patch.object(app._peer, "tick"), patch("gui.app.process_identity.claim"):
+        with patch.object(app._peer, "start"), patch("gui.app.process_identity.claim"):
             app.start()
         with patch.object(app._app, "quit"):
             app._shutdown()

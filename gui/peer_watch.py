@@ -11,8 +11,6 @@ from app_support.win32 import is_mutex_held
 import config
 from util import crash_log
 
-PEER_CHECK_INTERVAL_MS = int(peer_watch.DEFAULT_INTERVAL_SECONDS * 1000)
-
 EVOLVER_KEY = "evolver"
 BROKER_KEY = "broker"
 

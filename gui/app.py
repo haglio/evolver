@@ -112,9 +112,6 @@ class EvolverApp:
             lambda: self._settings.nonai_upscale_enabled)
 
         self._peer = peer_watch.watch_the_broker()
-        self._peer_timer = QTimer()
-        self._peer_timer.setInterval(peer_watch.PEER_CHECK_INTERVAL_MS)
-        self._peer_timer.timeout.connect(self._peer.tick)
 
         self._scheduler = PipelineScheduler(interval_minutes=self._settings.interval_minutes)
 
@@ -186,9 +183,8 @@ class EvolverApp:
         peer_watch.clear_evolver_stand_down()
         self._presence.start()
         self._scheduler.start()
-        self._peer_timer.start()
         self._update_timer.start()
-        self._peer.tick()
+        self._peer.start()
 
     def run(self) -> int:
         outcome = self._instance.become_evolver(
@@ -317,7 +313,7 @@ class EvolverApp:
         self._background.stop()
         self._runs.wait_for_exit()
         self._scheduler.stop()
-        self._peer_timer.stop()
+        self._peer.close()
         self._update_timer.stop()
         self._tray.hide()
         self._app.quit()
