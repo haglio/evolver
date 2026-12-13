@@ -7,7 +7,6 @@ from app_support import funscript, library_layout
 from app_support.library_layout import Place
 
 from util.library_as_it_was import (
-    IN_NO_FOLDER,
     NOTHING_PLANS_IT,
     AsItWas,
     homes_of_the_videos_moved,
@@ -25,6 +24,7 @@ from util.media_files import (
 APP_DATA = "app_data"
 VIDEO_STILLS = "video_stills"
 ITS_VIDEO_STAYS = "the video it belongs to is left where it is"
+NOTHING_SAYS_WHETHER_IT_IS_PORTRAIT_OR_LANDSCAPE = "nothing says whether its video was portrait or landscape"
 FUNESTRA = "funestra"
 FUNSCRIPTS_SET_APART = "funscripts_set_apart"
 PROJECTS = "projects"
@@ -144,16 +144,14 @@ class _Known:
     def _kept_beside_origenerators_videos(self, file: Path) -> Path | str | None:
         for origenerators, tree, suffix in _kept_beside_origenerators_videos(self.was):
             if file.is_relative_to(origenerators) and file.suffix == suffix:
-                return self.videos.trash_place_in(tree, file) or _origenerators_trash(
-                    self.was, tree, file, origenerators)
+                return self._beside_its_video_in_the_trash(tree, file)
         return None
 
     def _a_mark_or_record(self, file: Path) -> Path | str | None:
         if not file.is_relative_to(self.was.generated_marks_tree) and not (
                 file.is_relative_to(self.was.filing.records) and file.suffix == _RECORD):
             return None
-        return self.videos.trash_place_in(library_layout.METADATA, file) or _trash_of_a_mark_or_record(
-            file, self.was)
+        return self._beside_its_video_in_the_trash(library_layout.METADATA, file)
 
     def _an_unfinished_encode(self, file: Path) -> Path | str | None:
         if not is_partial_path(file):
@@ -166,17 +164,15 @@ class _Known:
         genau = self.was.genau
         if genau is None or genau.flicks is None or not file.is_relative_to(genau.flicks.parent):
             return None
-        return self._beside_its_cut_or_in_genaumachers_trash(library_layout.ITEMS, file)
+        return self._beside_its_video_in_the_trash(library_layout.ITEMS, file)
 
     def _a_genau_sound(self, file: Path) -> Path | str | None:
         if self.was.genau is None or not file.is_relative_to(self.was.genau.sounds):
             return None
-        return self._beside_its_cut_or_in_genaumachers_trash(library_layout.AUDIO, file)
+        return self._beside_its_video_in_the_trash(library_layout.AUDIO, file)
 
-    def _beside_its_cut_or_in_genaumachers_trash(self, tree: str, file: Path) -> Path | str:
-        return self.videos.trash_place_in(tree, file) or _in_the_trash(
-            self.was, tree, file, library_layout.NON_AI, library_layout.GENAUMACHER, IN_NO_FOLDER,
-            kept_among=self.was.genau.kept_among)
+    def _beside_its_video_in_the_trash(self, tree: str, file: Path) -> Path | str:
+        return self.videos.trash_place_in(tree, file) or NOTHING_SAYS_WHETHER_IT_IS_PORTRAIT_OR_LANDSCAPE
 
     def _a_funscript_set_apart(self, file: Path) -> Path | str | None:
         if funscript.EXTENSION not in file.name or not _is_set_apart_among_the_scripts(file, self.was):
@@ -196,38 +192,6 @@ def _kept_beside_origenerators_videos(was: AsItWas) -> tuple[tuple[Path, str, st
     return ((was.filing.items / was.made_by_origenerator, library_layout.FUNSCRIPTS, funscript.EXTENSION),
             (was.scripts_tree.parent / was.made_by_origenerator, library_layout.FUNSCRIPTS, funscript.EXTENSION),
             (was.filing.records / was.made_by_origenerator, library_layout.METADATA, _RECORD))
-
-
-def _origenerators_trash(was: AsItWas, tree: str, file: Path, origenerators: Path) -> Path:
-    workflow, *inside_it = file.parent.relative_to(origenerators).parts or (IN_NO_FOLDER,)
-    trashed = _in_the_trash(was, tree, file, library_layout.AI, library_layout.ORIGENERATOR, workflow)
-    return trashed.parent.joinpath(*inside_it, file.name)
-
-
-def _trash_of_a_mark_or_record(file: Path, was: AsItWas) -> Path | None:
-    if (kind := _kind_of_a_non_ai_videos_mark(file, was)) is not None:
-        return _in_the_trash(was, library_layout.METADATA, file, library_layout.NON_AI, *kind)
-    if was.made_by_origenerator in file.parent.relative_to(was.filing.records.parent).parts:
-        return _in_the_trash(was, library_layout.METADATA, file, library_layout.AI, library_layout.ORIGENERATOR,
-                             IN_NO_FOLDER)
-    return None
-
-
-def _kind_of_a_non_ai_videos_mark(file: Path, was: AsItWas) -> tuple[str, str] | None:
-    marks = was.generated_marks_tree / library_layout.FLAT / library_layout.NON_AI
-    if not file.is_relative_to(marks):
-        return None
-    match file.relative_to(marks).parts:
-        case (subcategory, (library_layout.FULL | library_layout.CLIPS) as category, *_folders, _name):
-            return category, subcategory
-    return None
-
-
-def _in_the_trash(was: AsItWas, tree: str, file: Path, intelligence: str, category: str, subcategory: str, *,
-                  kept_among: str = library_layout.VIDEOS) -> Path:
-    return _in_the_trash_of(Place(library_layout.TRASH, kept_among, library_layout.FLAT,
-                                  library_layout.UNSPECIFIED_GEOMETRY, intelligence, category, subcategory),
-                            was.library, tree, file.name)
 
 
 def _in_the_trash_of(place: Place, library: Path, tree: str, name: str) -> Path:

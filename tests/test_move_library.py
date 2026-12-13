@@ -96,12 +96,14 @@ def test_a_left_over_file_with_a_home_by_its_kind_is_counted_among_the_moves(lib
 
 
 def test_left_over_files_that_differ_and_want_one_home_are_both_counted_among_the_moves(library, tmp_path):
-    for folder, holds in (("videos/scripts/origenerator", b"one"), ("videos/videos/origenerator", b"another")):
-        make_video(tmp_path / "library" / folder / "a_workflow/made_00001.funscript").write_bytes(holds)
+    video = _a_full_video(library)
+    for folder, holds in (("one folder", b"one"), ("another folder", b"another")):
+        make_video(tmp_path / "library/videos/scripts" / folder / f"{video.stem}.funscript").write_bytes(holds)
 
     _code, said = _said()
 
-    assert (said["to move"], said["left where it is"]) == ({"funscripts": 2}, {})
+    assert (said["to move"], said["left where it is"]) == (
+        {"originals non_AI videos": 1, "records": 1, "funscripts": 2}, {})
 
 
 def test_asked_to_carry_out_it_moves_the_library_and_says_that_nothing_is_unproved(library, tmp_path):
