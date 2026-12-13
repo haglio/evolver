@@ -125,7 +125,7 @@ def reorganized_items() -> Path | None:
 _KEPT_TO_PLAY = (library_layout.ORIGINALS, library_layout.ENHANCED)
 
 
-def _kept_to_play(items: Path, *, flat: bool = True) -> Iterator[tuple[Path, library_layout.Place]]:
+def kept_to_play(items: Path, *, flat: bool = True) -> Iterator[tuple[Path, library_layout.Place]]:
     for stage in _KEPT_TO_PLAY:
         for video in run_reads.videos_in(items / stage, library_videos):
             filed = library_layout.place_filed_at(video)
@@ -161,7 +161,7 @@ def enhanced_of(original: Path) -> Path | None:
 
 
 def _ai_videos_of_a_reorganized_library(items: Path) -> Iterator[AiVideo]:
-    for video, filed in sorted(_kept_to_play(items)):
+    for video, filed in sorted(kept_to_play(items)):
         source = source_of(filed, genau_source())
         if filed.stage != library_layout.ORIGINALS or not filed.made_by_a_model or source is None:
             continue
@@ -271,7 +271,7 @@ def flicks_never_upscaled() -> Iterator[UnupscaledFlick]:
 def genau_flicks() -> Iterator[Path]:
     items = reorganized_items()
     if items is not None:
-        yield from (video for video, _filed in _kept_to_play(items) if is_a_flick_of_the_reorganized_library(video))
+        yield from (video for video, _filed in kept_to_play(items) if is_a_flick_of_the_reorganized_library(video))
         return
     flicks = genau_flicks_dir()
     if flicks is None:
@@ -305,7 +305,7 @@ def one_version_of_each_flat_video_of_a_reorganized_library() -> list[Path] | No
     if items is None:
         return None
     enhanced_where_there_is_one = {
-        library_layout.funscript_of(video): video for video, filed in _kept_to_play(items)
+        library_layout.funscript_of(video): video for video, filed in kept_to_play(items)
         if filed.item_type == library_layout.VIDEOS}
     return list(enhanced_where_there_is_one.values())
 
@@ -319,7 +319,7 @@ class VrVideo:
 def vr_videos() -> Iterator[VrVideo]:
     items = reorganized_items()
     if items is not None:
-        return (VrVideo(video, video) for video, _filed in _kept_to_play(items, flat=False))
+        return (VrVideo(video, video) for video, _filed in kept_to_play(items, flat=False))
     return vr_videos_kept_in(where_vr_videos_are_kept(), config.VIDEO_LIBRARY_DIR)
 
 

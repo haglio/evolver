@@ -4,13 +4,14 @@ import json
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 from app_support import library_layout
 from app_support.flick_folder import flat_flicks_in
 
 import config
 from tests.temp_helpers import override_config, touch_video, workspace_temp_dir
-from util import lanes, warm_gun
+from util import lanes, run_reads, warm_gun
 from util.warm_gun import Event
 
 
@@ -139,9 +140,19 @@ def _a_reorganized_library():
 
 
 class TestLibraryVideoInAReorganizedLibrary(unittest.TestCase):
+    def test_a_path_from_before_the_library_was_reorganized_is_the_video_of_that_name_where_it_is_now(self):
+        with _a_reorganized_library() as root:
+            touch_video(root / "items/originals/videos/2D/portrait/AI/origenerator/a-model/clip a.mp4")
+            enhanced = touch_video(root / "items/enhanced/videos/2D/portrait/AI/origenerator/a-model/clip a_topaz.mp4")
+            for named in ("1_sorted/origenerator/portrait/clip a.mp4",
+                          "videos/videos/2D/AI/2_outbox/upscaled_by_orientation/portrait/origenerator/clip a_topaz.mp4"):
+                with self.subTest(named=named):
+                    assert warm_gun.library_video(named) == enhanced
+
     def test_an_ai_original_the_phone_plays_is_counted_on_the_enhanced_copy_that_holds_its_record(self):
         with _a_reorganized_library() as root:
             played = "items/originals/videos/2D/portrait/AI/external_site/provider2/clip a.mp4"
+            touch_video(root / played)
 
             assert warm_gun.library_video(played) == root.joinpath(
                 "items/enhanced/videos/2D/portrait/AI/external_site/provider2/clip a_topaz.mp4")
@@ -152,7 +163,73 @@ class TestLibraryVideoInAReorganizedLibrary(unittest.TestCase):
             for named in ("items/originals/videos/2D/landscape/non_AI/full/bucket/scene one.mp4",
                           "items/enhanced/loops/2D/portrait/AI/origenerator/a-model/loop_topaz.mp4"):
                 with self.subTest(named=named):
-                    assert warm_gun.library_video(named) == root / named
+                    item = touch_video(root / named)
+
+                    assert warm_gun.library_video(named) == item
+
+    def test_a_flick_and_a_video_that_share_a_name_are_told_apart_by_where_the_phone_played_them(self):
+        with _a_reorganized_library() as root:
+            flick = touch_video(root / "items/enhanced/loops/2D/portrait/AI/origenerator/other/clip a_topaz.mp4")
+            video = touch_video(root / "items/enhanced/videos/2D/portrait/AI/external_site/provider2/clip a_topaz.mp4")
+
+            assert warm_gun.library_video("1_sorted/provider2/portrait/clip a.mp4") == video
+            for named in ("genau/clips/2D/AI/clip a_topaz.mp4", "genau/clips/clip a_topaz.mp4",
+                          f"1_sorted/{config.GENAU_SOURCE}/portrait/clip a.mp4",
+                          "items/enhanced/loops/2D/portrait/AI/origenerator/a-model/clip a_topaz.mp4"):
+                with self.subTest(named=named):
+                    assert warm_gun.library_video(named) == flick
+
+    def test_a_name_from_before_the_sound_mark_and_the_trailing_underscore_went_is_the_video_s_name_today(self):
+        with _a_reorganized_library() as root:
+            folder = root / "items/enhanced/loops/2D/landscape/AI/origenerator/a-model"
+            renamed = {"genau/clips/2D/AI/loop_1-audio_topaz.mp4": touch_video(folder / "loop_1_topaz.mp4"),
+                       "genau/clips/2D/AI/loop_2-audio_cut_topaz.mp4": touch_video(folder / "loop_2_cut_topaz.mp4"),
+                       "1_sorted/origenerator/landscape/loop_3_.mp4": touch_video(folder / "loop_3_topaz.mp4")}
+
+            assert {named: warm_gun.library_video(named) for named in renamed} == renamed
+
+    def test_videos_whose_names_differ_only_by_their_number_are_told_apart(self):
+        with _a_reorganized_library() as root:
+            folder = root / "items/enhanced/videos/2D/landscape/non_AI/clips/bucket"
+            numbered = {f"non_AI/bucket/clips/scene one{number}.mp4":
+                        touch_video(folder / f"scene one{number}_apo8_iris2.mp4") for number in ("", " (2)", " (3)")}
+
+            assert {named: warm_gun.library_video(named) for named in numbered} == numbered
+
+    def test_a_non_ai_video_enhanced_or_filed_elsewhere_since_the_phone_played_it_is_the_version_played_today(self):
+        with _a_reorganized_library() as root:
+            touch_video(root / "items/originals/videos/2D/landscape/non_AI/full/bucket/scene one.mp4")
+            enhanced = touch_video(
+                root / "items/enhanced/videos/2D/landscape/non_AI/full/bucket/scene one_apo8_iris2.mp4")
+            filed_elsewhere = touch_video(root / "items/originals/videos/2D/portrait/non_AI/clips/bucket/scene two.mp4")
+
+            for named, today in (
+                    ("non_AI/bucket/full/scene one.mp4", enhanced),
+                    ("items/originals/videos/2D/landscape/non_AI/full/bucket/scene one.mp4", enhanced),
+                    ("non_AI/bucket/scenes/scene two.mp4", filed_elsewhere),
+                    ("items/originals/videos/2D/portrait/non_AI/clips/other/scene two.mp4", filed_elsewhere)):
+                with self.subTest(named=named):
+                    assert warm_gun.library_video(named) == today
+
+    def test_a_video_in_the_trash_and_a_name_two_videos_share_are_nobody_s(self):
+        with _a_reorganized_library() as root:
+            touch_video(root / "items/trash/videos/2D/portrait/AI/external_site/provider2/clip a_topaz.mp4")
+            for provider in ("provider2", "provider3"):
+                touch_video(root / f"items/enhanced/videos/2D/portrait/AI/external_site/{provider}/clip b_topaz.mp4")
+
+            for name in ("clip a", "clip b", "clip c"):
+                with self.subTest(name=name):
+                    assert warm_gun.library_video(f"1_sorted/provider2/portrait/{name}.mp4") is None
+
+    def test_a_whole_journal_is_resolved_with_one_look_at_the_library(self):
+        with _a_reorganized_library() as root, run_reads.one_look(), \
+                patch("util.run_reads.videos_in", wraps=run_reads.videos_in) as walks:
+            touch_video(root / "items/enhanced/videos/2D/portrait/AI/external_site/provider2/clip 1_topaz.mp4")
+
+            found = [warm_gun.library_video(f"1_sorted/provider2/portrait/clip {n}.mp4") for n in range(5)]
+
+            assert [video is not None for video in found] == [False, True, False, False, False]
+            assert walks.call_count == 2, "the originals once and the enhanced once"
 
     def test_a_path_outside_the_items_tree_is_nobody_s(self):
         with _a_reorganized_library():

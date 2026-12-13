@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app_support import library_layout
+from app_support.video_names import SOUND_MARK, strip_processing_suffixes
 
 import config
 from util import lanes, run_reads
@@ -15,6 +16,7 @@ JOURNAL_PATTERN = "*.jsonl"
 FIELDS = ("t", "event", "path")
 FAVORITE_EVENTS = {"favorite": True, "unfavorite": False}
 PHONE_JOURNAL = "warm-gun-journal.jsonl"
+PHONES_FOLDER_FOR_GENAU = "genau"
 PHONES_NAME_FOR_GENAUS_FLICKS_FOLDER = "clips"
 
 
@@ -55,19 +57,17 @@ def _event(line: str) -> Event | None:
 
 
 def library_video(journal_path: str) -> Path | None:
+    items = lanes.reorganized_items()
+    if items is not None:
+        version = _version_kept_to_play(items, journal_path)
+        return None if version is None else _version_its_counts_are_kept_for(version)
     parts = journal_path.replace("\\", "/").split("/")
-    item = _item_of_the_reorganized_library(parts)
-    if item is not None:
-        filed = library_layout.place_filed_at(item)
-        is_an_ai_original = (filed.stage == library_layout.ORIGINALS and filed.made_by_a_model
-                             and filed.item_type == library_layout.VIDEOS)
-        return lanes.enhanced_of(item) if is_an_ai_original else item
     match parts:
         case ["1_sorted", source, orient, name]:
             return lanes.upscale_of(source, orient, Path(name).stem)
         case ["non_AI", *rest] if rest:
             return config.NON_AI_DIR.joinpath(*rest)
-        case ["genau", folder_named, *inside] if inside:
+        case [folder, folder_named, *inside] if folder == PHONES_FOLDER_FOR_GENAU and inside:
             return _genau_flick(lanes.genau_flicks_dir(), folder_named, inside)
         case [*_, "2_outbox", "upscaled_by_orientation", orient, source, name]:
             return _where_the_retired_outbox_moved(orient, source, name)
@@ -103,18 +103,49 @@ def _flicks_by_name(flicks_folder: Path) -> dict[str, list[Path]]:
     return run_reads.until_files_move(f"flicks by name {flicks_folder}", walked)
 
 
-def _item_of_the_reorganized_library(parts: list[str]) -> Path | None:
-    items = lanes.reorganized_items()
-    if items is None or parts[:1] != [items.name]:
-        return None
-    item = items.parent.joinpath(*parts)
-    return item if library_layout.place_filed_at(item) is not None else None
+def _version_kept_to_play(items: Path, journal_path: str) -> Path | None:
+    named_so = _versions_by_name(items).get(_name_every_version_shares(journal_path), [])
+    was_a_flick = _was_played_as_a_flick(journal_path)
+    versions = [version for version in named_so
+                if lanes.is_a_flick_of_the_reorganized_library(version) == was_a_flick] or named_so
+    enhanced = [version for version in versions if version.is_relative_to(items / library_layout.ENHANCED)]
+    match enhanced or versions:
+        case [only]:
+            return only
+    return None
+
+
+def _versions_by_name(items: Path) -> dict[str, list[Path]]:
+    def walked() -> dict[str, list[Path]]:
+        found: dict[str, list[Path]] = {}
+        for version, _filed in lanes.kept_to_play(items):
+            found.setdefault(_name_every_version_shares(version), []).append(version)
+        return found
+
+    return run_reads.until_files_move(f"versions by name {items}", walked)
+
+
+def _name_every_version_shares(video: str | Path) -> str:
+    return strip_processing_suffixes(Path(video).stem).replace(SOUND_MARK, "").rstrip("_").lower()
+
+
+def _was_played_as_a_flick(journal_path: str) -> bool:
+    folders = Path(journal_path).parent.parts
+    return (lanes.is_a_flick_of_the_reorganized_library(Path(journal_path))
+            or PHONES_FOLDER_FOR_GENAU in folders or lanes.genau_source() in folders)
+
+
+def _version_its_counts_are_kept_for(version: Path) -> Path:
+    filed = library_layout.place_filed_at(version)
+    is_an_ai_original = (filed.stage == library_layout.ORIGINALS and filed.made_by_a_model
+                         and filed.item_type == library_layout.VIDEOS)
+    return lanes.enhanced_of(version) if is_an_ai_original else version
 
 
 def played_video(journal_path: str) -> Path | None:
-    item = _item_of_the_reorganized_library(journal_path.replace("\\", "/").split("/"))
-    if item is not None:
-        return item
+    items = lanes.reorganized_items()
+    if items is not None:
+        return _version_kept_to_play(items, journal_path)
     match journal_path.replace("\\", "/").split("/"):
         case ["1_sorted", source, orient, name]:
             return config.SORTED_DIR.joinpath(source, orient, name)
