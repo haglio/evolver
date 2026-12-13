@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 import unittest.mock
+from pathlib import Path
 
 from app_support import funscript, video_probe
 
@@ -77,6 +78,19 @@ class TestRunStartsAJob(unittest.TestCase):
             cmd = mocks["popen"].call_args.args[0]
             assert cmd[cmd.index("-loglevel") + 1] == "warning"
             assert cmd.index("-stats") < cmd.index("-i")
+
+    def test_an_unfinished_encode_is_written_outside_the_library_so_pcloud_never_syncs_it_half_made(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+
+            stack, mocks = probes()
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
+
+            written_to = Path(mocks["popen"].call_args.args[0][-1])
+            assert written_to.parent == overrides["NONAI_UNFINISHED_ENCODES_DIR"]
+            assert written_to.parent.is_dir()
 
     def test_the_file_an_encode_writes_until_promotion_carries_no_video_extension(self):
         with workspace_temp_dir() as root:
@@ -538,8 +552,7 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
             overrides = library_overrides(root)
             non_ai = overrides["NON_AI_DIR"]
             source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
-            tmp = (non_ai / "lagoon" / "3_good_to_go" / "processed"
-                   / "busy.partial.deadbeefcafe.mp4")
+            tmp = (overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe")
             make_video(tmp)
             arguments = topaz.command(
                 source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, orientation.LANDSCAPE))
@@ -641,7 +654,7 @@ class TestOrphanAdoption(unittest.TestCase):
             non_ai = overrides["NON_AI_DIR"]
             source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
             processed = non_ai / "lagoon" / "3_good_to_go" / "processed"
-            tmp = processed / "busy.partial.deadbeefcafe.mp4"
+            tmp = overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe"
             make_video(tmp)
             arguments = topaz.command(
                 source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, orientation.LANDSCAPE))
@@ -682,8 +695,7 @@ class TestOrphanAdoption(unittest.TestCase):
     def _adopting(overrides):
         non_ai = overrides["NON_AI_DIR"]
         source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
-        tmp = make_video(non_ai / "lagoon" / "3_good_to_go" / "processed"
-                         / "busy.partial.deadbeefcafe.mp4")
+        tmp = make_video(overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe")
         arguments = topaz.command(
             source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, orientation.LANDSCAPE))
         return probes(topaz_pids=(31337,), arguments=arguments, duration=581.0)
@@ -1351,8 +1363,8 @@ class TestRunSupervisesAJob(unittest.TestCase):
     def test_orphaned_partials_are_swept_but_the_live_jobs_tmp_survives(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            _source, tmp, out = write_job(root, overrides)
-            orphan = partial_path(out, "old")
+            _source, tmp, _out = write_job(root, overrides)
+            orphan = partial_path(tmp.parent, "old")
             orphan.write_bytes(b"partial")
 
             stack, _ = probes(is_running=True)

@@ -15,7 +15,7 @@ import config
 from tasks.nonai_files import StageFiles
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, queue_key
 from util import ffprobe, nonai_job, nonai_library, orientation, provenance, system_resources, topaz
-from util.media_files import is_partial_path, partial_path, partial_stem
+from util.media_files import partial_path, remove_partial_files
 
 log = logging.getLogger(__name__)
 
@@ -53,8 +53,18 @@ def topaz_pids() -> list[int]:
 
 
 def _topaz_encodes() -> list[processes.Process]:
-    topaz = str(config.FFMPEG).lower()
-    return [process for process in processes.running() if process.exe.lower() == topaz]
+    topaz_ffmpeg = topaz.ffmpeg().lower()
+    return [process for process in processes.running() if process.exe.lower() == topaz_ffmpeg]
+
+
+def _unfinished_encodes() -> Path:
+    return config.NONAI_UNFINISHED_ENCODES_DIR
+
+
+def sweep_unfinished_encodes(*, keep: Path | None) -> None:
+    removed = remove_partial_files(_unfinished_encodes(), log, keep=keep)
+    if removed:
+        log.info("Removed %d stale partial output file(s)", removed)
 
 
 def adopt_orphan(job_file: Path) -> nonai_job.Job | None:
@@ -63,16 +73,12 @@ def adopt_orphan(job_file: Path) -> nonai_job.Job | None:
         return None
     pid = encodes[0].pid
     source, tmp = _parse_topaz_arguments(encodes[0].arguments)
-    if source is None or tmp is None or not is_partial_path(tmp):
-        return None
-    try:
-        tmp.relative_to(nonai_library.filed().root)
-    except ValueError:
+    if source is None or tmp is None or tmp.parent != _unfinished_encodes():
         return None
     adopted_at = time.time()
     job = nonai_job.Job.adopted(
         pid=pid, source=source, tmp=tmp,
-        out=tmp.with_name(f"{partial_stem(tmp)}{config.NONAI_OUTPUT_SUFFIX}.mp4"),
+        out=_output_path(source, nonai_library.bucket_of(source)),
         expected_duration=ffprobe.duration_seconds(source) or 0.0,
         started_at=adopted_at, provenance=unrecorded_start())
     processes.resume(pid)
@@ -127,7 +133,7 @@ def percent_encoded(job: nonai_job.Job) -> int | None:
 
 def terminate_ffmpeg(pid: int, reason: str) -> None:
     image = processes.exe_of(pid)
-    if image and Path(image).name.lower() == config.FFMPEG.name.lower():
+    if image and Path(image).name.lower() == Path(topaz.ffmpeg()).name.lower():
         log.warning("Killing non-AI enhancement ffmpeg (pid %d): %s.", pid, reason)
         processes.terminate(pid)
     else:
@@ -173,9 +179,9 @@ def start(queued_video: QueuedVideo, files: StageFiles, *, on_request: bool = Fa
                              "ffprobe could not read duration or orientation")
         return False
 
-    out = _output_path(queued_video)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = partial_path(out, source.stem)
+    out = _output_path(source, queued_video.bucket)
+    tmp = partial_path(_unfinished_encodes(), source.stem)
+    tmp.parent.mkdir(parents=True, exist_ok=True)
     nonai_job.bump_attempts(files.attempts, queue_key(source))
     pid = launch(source, tmp, orient)
     job = nonai_job.Job.started(
@@ -190,9 +196,9 @@ def start(queued_video: QueuedVideo, files: StageFiles, *, on_request: bool = Fa
     return True
 
 
-def _output_path(queued_video: QueuedVideo) -> Path:
-    folder = nonai_library.filed().folder_for_the_enhanced_version_of(queued_video.path, queued_video.bucket)
-    return folder / f"{queued_video.path.stem}{config.NONAI_OUTPUT_SUFFIX}.mp4"
+def _output_path(source: Path, bucket: Path | None) -> Path:
+    folder = nonai_library.filed().folder_for_the_enhanced_version_of(source, bucket)
+    return folder / f"{source.stem}{config.NONAI_OUTPUT_SUFFIX}.mp4"
 
 
 def stop_in_flight(job: nonai_job.Job, reason: str, files: StageFiles) -> str:

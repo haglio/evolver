@@ -139,24 +139,22 @@ class TestReachable(unittest.TestCase):
 
 class TestPartialPath(unittest.TestCase):
     def test_a_partial_is_named_so_nothing_that_lists_videos_takes_it_for_one(self):
-        final = Path("processed") / "scene one_apo8_iris2.mp4"
+        folder = Path("unfinished")
 
-        partial = partial_path(final, "scene one")
+        partial = partial_path(folder, "scene one")
 
-        assert partial.parent == final.parent
+        assert partial.parent == folder
         assert partial.name.startswith("scene one")
         assert is_partial_path(partial)
         assert partial.suffix.lower() not in config.VIDEO_EXTENSIONS
 
     def test_a_retry_never_writes_over_a_partial_a_dead_encode_still_holds_open(self):
-        final = Path("processed") / "scene one_apo8_iris2.mp4"
+        folder = Path("unfinished")
 
-        assert partial_path(final, "scene one") != partial_path(final, "scene one")
+        assert partial_path(folder, "scene one") != partial_path(folder, "scene one")
 
     def test_the_stem_a_partial_was_named_for_reads_back_off_it(self):
-        final = Path("processed") / "scene one_apo8_iris2.mp4"
-
-        assert partial_stem(partial_path(final, "scene one")) == "scene one"
+        assert partial_stem(partial_path(Path("unfinished"), "scene one")) == "scene one"
 
 
 class TestChildDirs(unittest.TestCase):
@@ -209,7 +207,7 @@ class TestRemovePartialFiles(unittest.TestCase):
 
     def test_takes_the_partials_and_leaves_the_rest(self):
         with workspace_temp_dir() as root:
-            partial = partial_path(root / "clip_topaz.mp4", "clip")
+            partial = partial_path(root, "clip")
             finished = root / "clip.mp4"
             partial.write_bytes(b"partial")
             finished.write_bytes(b"video")
@@ -222,7 +220,7 @@ class TestRemovePartialFiles(unittest.TestCase):
 
     def test_a_partial_that_will_not_delete_is_reported_and_not_counted(self):
         with workspace_temp_dir() as root:
-            partial_path(root / "clip_topaz.mp4", "clip").write_bytes(b"partial")
+            partial_path(root, "clip").write_bytes(b"partial")
             log = logging.getLogger(__name__)
 
             with patch.object(Path, "unlink", side_effect=OSError("held open")), \

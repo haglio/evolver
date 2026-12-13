@@ -323,12 +323,12 @@ What is covered:
 
 ## Output temp-file contract
 
-The upscale writes Topaz output to a temporary filename before promoting it to the final `_topaz` path.
+The upscale writes Topaz output to a temporary file outside the library, where pCloud never syncs it half written, before promoting it to the final `_topaz` path.
 
 - Temp files are named `<stem>.partial.<uuid>`, with no video extension, so no player lists an unfinished encode
 - Temp files are not considered valid library videos
 - Shared filtering and cleanup lives in `util/media_files.py`
-- On each upscale run, stale partial outputs under the upscale target are deleted before new work starts
+- On each upscale run, stale partial outputs of earlier runs are deleted before new work starts
 
 For a concise maintainer-oriented summary, see `docs/maintenance_notes.md`.
 

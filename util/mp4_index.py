@@ -20,7 +20,7 @@ _LEAVE_OUT_DATA_STREAMS_LIKE_TIMECODES_THE_MP4_MUXER_REFUSES = ("-map", "-0:d")
 def put_the_index_in_front(video: Path, *, run=subprocess.run) -> None:
     if "moof" not in _top_level_boxes(video):
         return
-    copy = partial_path(video, partial_stem(video))
+    copy = partial_path(video.parent, partial_stem(video))
     try:
         why_not = _rewrite(video, copy, run)
         if why_not:

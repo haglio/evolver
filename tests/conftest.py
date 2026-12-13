@@ -59,5 +59,11 @@ def _records_are_staged_in_the_test_s_own_folder(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _an_unfinished_encode_is_written_in_the_test_s_own_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "AI_UNFINISHED_ENCODES_DIR", tmp_path / "unfinished/ai")
+    monkeypatch.setattr(config, "NONAI_UNFINISHED_ENCODES_DIR", tmp_path / "unfinished/non_ai")
+
+
+@pytest.fixture(autouse=True)
 def _a_test_reads_no_real_gallery(monkeypatch):
     monkeypatch.setattr(origenerator_gallery, "rows", _anything_but_his_gallery)
