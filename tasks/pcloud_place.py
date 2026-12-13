@@ -16,8 +16,8 @@ class Place:
     @classmethod
     def on_this_computer(cls) -> Place | None:
         database = Path(os.environ.get("LOCALAPPDATA", "")) / "pCloud" / "data.db"
-        drive = pclouds_drive()
-        return cls(database, drive) if database.is_file() and drive is not None else None
+        drive = pclouds_drive() if database.is_file() else None
+        return None if drive is None else cls(database, drive)
 
     def in_the_cloud(self, path: Path) -> bool:
         try:
