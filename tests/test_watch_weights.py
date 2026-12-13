@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from app_support import video_ids
+from app_support import library_layout, video_ids
 from app_support.favorites import is_favorite, mark
 
 from tasks import watch_weights
@@ -274,6 +274,49 @@ class TestCountsOfANonAiVideo(unittest.TestCase):
             result = watch_weights.run(gallery=FakeGallery())
 
         assert (result.unmapped, result.stamped) == (1, 0)
+
+
+@contextmanager
+def _setting_of_a_reorganized_library():
+    with _setting() as s, s.config(FILING=library_layout.Filing(s.root, reorganized=True),
+                                   VIDEO_LIBRARY_DIR=s.root / library_layout.ITEMS,
+                                   METADATA_DIR=s.root / library_layout.METADATA):
+        yield s
+
+
+class TestWhatWasPlayedBeforeTheLibraryWasReorganized(unittest.TestCase):
+    _FOLDER = "videos/2D/portrait/AI/external_site/provider2"
+
+    def test_every_count_lands_on_the_video_where_it_is_now(self):
+        gallery = FakeGallery()
+        with _setting_of_a_reorganized_library() as s:
+            touch_video(s.root / "items/originals" / self._FOLDER / "clip_a.mp4")
+            enhanced = touch_video(s.root / "items/enhanced" / self._FOLDER / "clip_a_topaz.mp4")
+            scene = touch_video(s.root / "items/originals/videos/2D/landscape/non_AI/full/alpha/scene one.mp4")
+            s.journal((10, "completion", "1_sorted/provider2/portrait/clip_a.mp4"),
+                      (20, "skip", "1_sorted/provider2/portrait/clip_a.mp4"),
+                      (30, "lock", "1_sorted/provider2/portrait/clip_a.mp4"),
+                      (40, "completion", f"items/originals/{self._FOLDER}/clip_a.mp4"),
+                      (50, "completion", "non_AI/alpha/full/scene one.mp4"))
+
+            result = watch_weights.run(gallery=gallery)
+
+            assert {field: _watch(scene)[field] for field in _counts()} == _counts(completions=1)
+        assert gallery.watched_totals == [{enhanced: _counts(completions=2, skips=1, locks=1)}]
+        assert result.unmapped == 0
+
+    def test_a_favorite_waits_for_the_enhanced_video_the_old_path_leads_to(self):
+        gallery = FakeGallery()
+        with _setting_of_a_reorganized_library() as s:
+            touch_video(s.root / "items/originals" / self._FOLDER / "clip_a.mp4")
+            s.journal((10, "favorite", "1_sorted/provider2/portrait/clip_a.mp4"))
+            watch_weights.run(gallery=gallery)
+            assert gallery.favorites == []
+            enhanced = touch_video(s.root / "items/enhanced" / self._FOLDER / "clip_a_topaz.mp4")
+
+            watch_weights.run(gallery=gallery)
+
+        assert gallery.favorites == [(enhanced, True)]
 
 
 class TestThePhonesFolderCannotBeReached(unittest.TestCase):
