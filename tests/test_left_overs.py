@@ -51,33 +51,35 @@ def test_a_second_funscript_of_a_video_origenerator_planned_goes_to_the_funscrip
         older, tmp_path / "funscripts/trash" / _A_WORKFLOWS / "made_00001.funscript", "funscripts", 5)
 
 
-_NO_VIDEOS = "videos/2D/unspecified_geometry/AI/origenerator"
-
-
-def test_origenerators_funscripts_whose_video_is_not_found_go_to_the_funscripts_trash_under_their_folder_or_other(
-        tmp_path):
-    was = _as_it_was(tmp_path)
-    loose = make_video(tmp_path / "videos/scripts/origenerator/made_00001.funscript")
-    in_a_folder = make_video(tmp_path / "videos/scripts/origenerator/a_workflow/made_00002.funscript")
-    beside_the_videos = make_video(tmp_path / "videos/videos/origenerator/a_workflow/made_00003.funscript")
-
-    plan = _filed(was)
-
-    trash = tmp_path / "funscripts/trash" / _NO_VIDEOS
-    assert {(move.source, move.home) for move in plan.moves} == {
-        (loose, trash / "other/made_00001.funscript"), (in_a_folder, trash / "a_workflow/made_00002.funscript"),
-        (beside_the_videos, trash / "a_workflow/made_00003.funscript")}
-    assert plan.left == ()
-
-
-def test_an_origenerator_record_whose_video_is_not_found_goes_to_the_metadata_trash_under_its_folder(tmp_path):
-    was = _as_it_was(tmp_path)
-    record = make_video(tmp_path / "videos/metadata/origenerator/a_workflow/made_00001.json")
+def test_a_file_whose_video_is_not_found_stays_since_nothing_says_whether_its_trash_is_portrait_or_landscape(tmp_path):
+    was = _with_genau(tmp_path)
+    of_no_video_found = {make_video(tmp_path / file) for file in (
+        "videos/scripts/origenerator/made_00001.funscript",
+        "videos/videos/origenerator/a_workflow/made_00002.funscript",
+        "videos/metadata/origenerator/a_workflow/made_00003.json",
+        "videos/metadata/2D/AI/1_sorted/origenerator/landscape/made_00004.json",
+        "videos/scripts/generated/kino/2D/AI/portrait/origenerator/made_00005.generated",
+        "videos/scripts/generated/2D/non_AI/a source/clips/3_done/video gone.generated")} | {
+        make_video(was.genau.sounds / "cut gone.mp3"),
+        make_video(was.genau.flicks / "2D/non_AI/cut gone.partial.0123abcd")}
 
     plan = _filed(was)
 
-    assert _moved(plan, record) == Move(
-        record, tmp_path / "metadata/trash" / _NO_VIDEOS / "a_workflow/made_00001.json", "records", 5)
+    assert set(plan.left) == {
+        Left(file, left_overs.NOTHING_SAYS_WHETHER_IT_IS_PORTRAIT_OR_LANDSCAPE) for file in of_no_video_found}
+    assert plan.moves == ()
+
+
+def test_left_over_files_wanting_one_home_both_stay_and_are_told_as_wanting_it(tmp_path):
+    was = _as_it_was(tmp_path)
+    video = make_video(tmp_path / "videos/videos/origenerator/a_workflow/made_00001.mp4")
+    one, other = (make_video(tmp_path / folder / "a_workflow/made_00001.funscript")
+                  for folder in ("videos/scripts/origenerator", "videos/videos/origenerator"))
+
+    plan = _filed(was, PlannedElsewhere({video: tmp_path / "items/originals" / _A_WORKFLOWS / video.name}))
+
+    assert set(plan.left) == {Left(one, TWO_WANT_ONE_HOME), Left(other, TWO_WANT_ONE_HOME)}
+    assert {move.source for move in plan.wanting_one_home} == {one, other}
 
 
 def test_a_funscript_or_its_backup_kept_apart_goes_to_its_videos_funscripts_trash_or_to_funestras_app_data_if_none_is_found(
@@ -100,49 +102,23 @@ def test_a_funscript_or_its_backup_kept_apart_goes_to_its_videos_funscripts_tras
     assert plan.left == ()
 
 
-def test_a_non_ai_videos_generated_mark_whose_video_is_not_found_goes_to_the_metadata_trash_of_its_kind(tmp_path):
-    was = _as_it_was(tmp_path)
-    mark = make_video(tmp_path / "videos/scripts/generated/2D/non_AI/a source/clips/3_done/video gone.generated")
-
-    plan = _filed(was)
-
-    assert _moved(plan, mark) == Move(
-        mark, tmp_path / "metadata/trash/videos/2D/unspecified_geometry/non_AI/clips/a source/video gone.generated",
-        "records", 5)
-
-
 def _with_genau(root: Path) -> AsItWas:
     lanes = LaneLibrary(root)
     return replace(_as_it_was(root), genau=library_as_it_was.GenauAsItWas(
         flicks=lanes.genau_flicks, sounds=lanes.genau_audio, sessions=root / "cutter/sessions", kept_among="flicks"))
 
 
-def test_an_unfinished_encode_among_genaus_cuts_goes_to_the_trash_beside_its_cut_or_to_genaumachers_trash(tmp_path):
+def test_an_unfinished_encode_among_genaus_cuts_goes_to_the_trash_beside_its_cut(tmp_path):
     was = _with_genau(tmp_path)
     cut = make_video(was.genau.flicks / "2D/non_AI/cut one.mp4")
     write_sidecar(was.filing.record_of(cut), {"video": {"type": video_kind.EXCERPT, "orientation": "portrait"}})
-    of_a_cut, of_none = (make_video(was.genau.flicks / "2D/non_AI" / f"cut {which}.partial.0123abcd")
-                         for which in ("one", "gone"))
+    unfinished = make_video(was.genau.flicks / "2D/non_AI/cut one.partial.0123abcd")
 
     plan = _filed(was)
 
-    trash = tmp_path / "items/trash/flicks/2D"
-    assert (_moved(plan, of_a_cut), _moved(plan, of_none)) == (
-        Move(of_a_cut, trash / "portrait/non_AI/genaumacher/other/cut one.partial.0123abcd",
-             "trash non_AI flicks", 5),
-        Move(of_none, trash / "unspecified_geometry/non_AI/genaumacher/other/cut gone.partial.0123abcd",
-             "trash non_AI flicks", 5))
-
-
-def test_a_genau_sound_whose_cut_is_not_found_goes_to_the_audio_trash_of_genaumachers_cuts(tmp_path):
-    was = _with_genau(tmp_path)
-    sound = make_video(was.genau.sounds / "cut gone.mp3")
-
-    plan = _filed(was)
-
-    assert _moved(plan, sound) == Move(
-        sound, tmp_path / "audio/trash/flicks/2D/unspecified_geometry/non_AI/genaumacher/other/cut gone.mp3",
-        "sounds", 5)
+    assert _moved(plan, unfinished) == Move(
+        unfinished, tmp_path / "items/trash/flicks/2D/portrait/non_AI/genaumacher/other/cut one.partial.0123abcd",
+        "trash non_AI flicks", 5)
 
 
 def test_an_unfinished_encode_beside_a_non_ai_video_goes_to_the_items_trash_beside_that_videos_trash_place(tmp_path):
@@ -269,18 +245,6 @@ def test_a_file_loose_in_the_records_folder_stays_by_design_since_origenerator_w
     assert plan.counts()["staying where it is"] == {left_overs.ORIGENERATOR_WRITES_IT_THERE_FOR_THE_PHONE: 1}
 
 
-def test_left_over_files_wanting_one_home_both_stay_and_are_told_as_wanting_it(tmp_path):
-    was = _as_it_was(tmp_path)
-    one, other = (make_video(tmp_path / folder / "a_workflow/made_00001.funscript")
-                  for folder in ("videos/scripts/origenerator", "videos/videos/origenerator"))
-
-    plan = _filed(was)
-
-    assert set(plan.left) == {Left(one, TWO_WANT_ONE_HOME), Left(other, TWO_WANT_ONE_HOME)}
-    assert {move.source for move in plan.wanting_one_home} == {one, other}
-    assert plan.moves == ()
-
-
 def test_a_funscript_set_apart_from_a_vr_video_kept_on_a_pcloud_drive_goes_to_this_librarys_funscripts_trash(
         tmp_path):
     library, drive = tmp_path / "this computer/library", tmp_path / "a pcloud drive"
@@ -295,37 +259,12 @@ def test_a_funscript_set_apart_from_a_vr_video_kept_on_a_pcloud_drive_goes_to_th
         library / "funscripts/trash/videos/VR/equirect_180_sbs/non_AI/clips/a source/video one_180_lr.funscript")
 
 
-def test_origenerators_files_with_no_video_keep_the_folders_they_sat_in_below_their_workflows(tmp_path):
-    was = _as_it_was(tmp_path)
-    one, other = (make_video(tmp_path / "videos/metadata/origenerator/a_workflow" / folder / "made_00001.json")
-                  for folder in ("run one", "run two"))
-
-    plan = _filed(was)
-
-    trash = tmp_path / "metadata/trash" / _NO_VIDEOS / "a_workflow"
-    assert {(move.source, move.home) for move in plan.moves} == {
-        (one, trash / "run one/made_00001.json"), (other, trash / "run two/made_00001.json")}
-
-
 def test_a_generated_mark_of_a_video_left_where_it_is_stays_with_it(tmp_path):
     was = _as_it_was(tmp_path)
     video = make_video(was.ai_originals / "origenerator/portrait/made_00001.mp4")
     mark = make_video(tmp_path / "videos/scripts/generated/2D/AI/1_sorted/origenerator/portrait/made_00001.generated")
 
     assert Left(mark, left_overs.ITS_VIDEO_STAYS) in _filed(was, PlannedElsewhere({}, frozenset({video}))).left
-
-
-def test_a_mark_or_record_beside_origenerators_videos_down_the_lanes_with_no_video_goes_to_the_metadata_trash(
-        tmp_path):
-    was = _as_it_was(tmp_path)
-    mark = make_video(tmp_path / "videos/scripts/generated/kino/2D/AI/portrait/origenerator/made_00001.generated")
-    record = make_video(tmp_path / "videos/metadata/2D/AI/1_sorted/origenerator/landscape/made_00002.json")
-
-    plan = _filed(was)
-
-    trash = tmp_path / "metadata/trash" / _NO_VIDEOS / "other"
-    assert {(move.source, move.home) for move in plan.moves} == {
-        (mark, trash / "made_00001.generated"), (record, trash / "made_00002.json")}
 
 
 def test_a_record_or_funscript_of_a_video_left_where_it_is_stays_with_it(tmp_path):
