@@ -5,6 +5,7 @@ import contextlib
 import inspect
 import logging
 import os
+import shutil
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -13,7 +14,12 @@ import pytest
 from app_support.testing import no_wait_for_a_held_file
 
 import config
-from tests.temp_helpers import a_drive_that_is_not_there, override_config, workspace_temp_dir
+from tests.temp_helpers import (
+    a_drive_that_is_not_there,
+    each_folder_on_a_drive_of_its_own,
+    override_config,
+    workspace_temp_dir,
+)
 from util import media_files
 from util.media_files import (
     child_dirs,
@@ -21,6 +27,7 @@ from util.media_files import (
     is_partial_path,
     library_videos,
     listed_videos,
+    move_a_whole_file,
     partial_path,
     partial_stem,
     reachable,
@@ -320,3 +327,49 @@ class TestAFileThatCannotBeRead:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _an_unfinished_encode_and_its_place(tmp_path: Path) -> tuple[Path, Path]:
+    encode = partial_path(tmp_path / "this computer", "video one")
+    encode.parent.mkdir()
+    encode.write_bytes(b"whole")
+    final = tmp_path / "pcloud drive" / "video one_apo8_iris2.mp4"
+    final.parent.mkdir()
+    return encode, final
+
+
+def test_a_whole_file_moves_onto_another_drive(tmp_path):
+    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
+
+    with each_folder_on_a_drive_of_its_own():
+        move_a_whole_file(encode, final)
+
+    assert (final.read_bytes(), list(final.parent.iterdir()), encode.exists()) == (b"whole", [final], False)
+
+
+def test_a_file_on_its_way_to_another_drive_has_a_name_pclouds_sync_and_the_apps_pass_over(tmp_path):
+    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
+    written: list[Path] = []
+    copied = shutil.copyfile
+
+    def seen(source, target):
+        written.append(Path(target))
+        return copied(source, target)
+
+    with each_folder_on_a_drive_of_its_own(), patch("shutil.copyfile", seen):
+        move_a_whole_file(encode, final)
+
+    assert [(path.parent, path.suffix, is_partial_path(path)) for path in written] == [(final.parent, ".part", True)]
+
+
+def test_a_move_onto_another_drive_that_fails_partway_keeps_the_file_and_leaves_no_piece_of_it(tmp_path):
+    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
+
+    def cut_short(_source, target):
+        Path(target).write_bytes(b"wh")
+        raise OSError("the drive went away")
+
+    with each_folder_on_a_drive_of_its_own(), patch("shutil.copyfile", cut_short), pytest.raises(OSError, match="went away"):
+        move_a_whole_file(encode, final)
+
+    assert (encode.read_bytes(), list(final.parent.iterdir())) == (b"whole", [])
