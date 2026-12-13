@@ -16,6 +16,7 @@ from tests.temp_helpers import (
     STARTED_UNDER,
     a_drive_that_is_not_there,
     ask_for,
+    each_folder_on_a_drive_of_its_own,
     make_video,
     override_config,
     probes,
@@ -1461,6 +1462,19 @@ class TestAnArchiveThatCannotBeReached(unittest.TestCase):
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
             assert f"WARNING:tasks.nonai_upscale:The enhancement of {source} is finished and waits until {archive} can be reached to take the original." in logged.output
+
+
+class TestAnEnhancementEncodedOnAnotherDriveThanTheLibrary(unittest.TestCase):
+    def test_is_promoted_onto_the_librarys_drive(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
+            _source, tmp, out = write_job(root, overrides, expected=100.0)
+
+            stack, _ = probes(is_running=False, duration=100.0)
+            with override_config(**overrides), stack, each_folder_on_a_drive_of_its_own():
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (result.promoted, tmp.exists(), out.exists()) == ("lagoon/0 unsorted/busy.mp4", False, True)
 
 
 class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):

@@ -127,6 +127,17 @@ def touch_video(path: Path) -> Path:
     return path
 
 
+def each_folder_on_a_drive_of_its_own():
+    rename = Path.replace
+
+    def refused_across_drives(moved: Path, target: Path) -> Path:
+        if moved.parent != Path(target).parent:
+            raise OSError(0, "The system cannot move the file to a different disk drive", str(moved), 17)
+        return rename(moved, target)
+
+    return patch.object(Path, "replace", refused_across_drives)
+
+
 def make_video(path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"video")

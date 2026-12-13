@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import logging
 import os
+import shutil
 import time
 import uuid
 from collections.abc import Callable, Iterator
@@ -14,6 +16,7 @@ from app_support.mirrored_tree import PCLOUDS_MARK_ON_A_CONFLICTED_COPY
 import config
 
 PARTIAL_MARKER = ".partial."
+_PASSED_OVER_BY_PCLOUDS_SYNC = ".part"
 _BROWSERS_UNFINISHED_DOWNLOAD_SUFFIXES = frozenset({".part", ".crdownload"})
 _LONGEST_A_DOWNLOAD_GOES_UNWRITTEN_S = 60 * 60
 
@@ -145,6 +148,25 @@ def take_its_place(new: Path, old: Path) -> None:
         return
     new.replace(old)
     date_as_made(old, dated + 1)
+
+
+def move_a_whole_file(whole: Path, final: Path) -> None:
+    try:
+        whole.replace(final)
+    except OSError as refused:
+        if refused.errno != errno.EXDEV:
+            raise
+        _copy_then_rename(whole, final)
+        whole.unlink()
+
+
+def _copy_then_rename(whole: Path, final: Path) -> None:
+    arriving = final.parent / f"{whole.name}{_PASSED_OVER_BY_PCLOUDS_SYNC}"
+    try:
+        shutil.copyfile(whole, arriving)
+        arriving.replace(final)
+    finally:
+        arriving.unlink(missing_ok=True)
 
 
 def date_as_made(video: Path, made: float) -> None:

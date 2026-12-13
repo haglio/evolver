@@ -22,7 +22,7 @@ from util import (
     provenance,
     sidecar,
 )
-from util.media_files import date_as_made, reachable
+from util.media_files import date_as_made, move_a_whole_file, reachable
 from util.nonai_library import videos_by_bucket
 from util.nonai_retire import carry_funscript, carry_metadata, retire_original
 from util.stage_result import StageResult
@@ -264,7 +264,7 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         mp4_index.put_the_index_in_front(tmp)
         made = source.stat().st_mtime
         out.parent.mkdir(parents=True, exist_ok=True)
-        tmp.replace(out)
+        move_a_whole_file(tmp, out)
         date_as_made(out, made)
         job.mark_written()
         nonai_job.save_job(files.job, job)
