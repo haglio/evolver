@@ -31,13 +31,12 @@ def videos_in_trash() -> list[Path]:
 
 
 def _trash_folders() -> tuple[Path, ...]:
-    reorganized = _trash_of_a_reorganized_library()
-    return trash_dirs() if reorganized is None else (reorganized,)
+    return _trash_of_a_reorganized_library() or trash_dirs()
 
 
-def _trash_of_a_reorganized_library() -> Path | None:
+def _trash_of_a_reorganized_library() -> tuple[Path, ...]:
     items = config.FILING.reorganized_items
-    return None if items is None else items / library_layout.TRASH
+    return () if items is None else library_layout.everywhere_filed(items / library_layout.TRASH)
 
 
 def _videos_in(folder: Path) -> list[Path]:
@@ -55,13 +54,13 @@ class InTrash:
     upscaled_from: Path | None = None
 
 
-def non_ai_trash_folder() -> Path:
-    return _trash_of_a_reorganized_library() or lanes.genau_trash_dir()
+def non_ai_trash_folders() -> tuple[Path, ...]:
+    return _trash_of_a_reorganized_library() or (lanes.genau_trash_dir(),)
 
 
 def non_ai_videos_in_trash() -> list[Path]:
-    videos = _videos_in(non_ai_trash_folder())
-    if _trash_of_a_reorganized_library() is not None:
+    videos = [video for folder in non_ai_trash_folders() for video in _videos_in(folder)]
+    if _trash_of_a_reorganized_library():
         return [video for video in videos if not library_layout.place_filed_at(video).made_by_a_model]
     with run_reads.one_look():
         ai = lanes.in_trash(delivered) if (delivered := lanes.genau_delivery_dir()) else None
@@ -80,7 +79,7 @@ def marked_as(videos) -> list[InTrash]:
 
 
 def _marked(videos: list[Path]) -> list[InTrash]:
-    if _trash_of_a_reorganized_library() is not None:
+    if _trash_of_a_reorganized_library():
         return [InTrash(video, library_trash.where_it_was(video)) for video in videos]
     genau_trash, flicks = lanes.genau_trash_dir(), lanes.genau_flicks_dir()
     sorted_copies = _sorted_copies_by_stem() if videos else {}

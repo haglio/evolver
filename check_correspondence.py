@@ -85,7 +85,8 @@ def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
     orphan_upscales: list[str] = []
     made: dict[bool, dict[str, list[str]]] = {False: {}, True: {}}
     for stage in (library_layout.ENHANCED, library_layout.TRASH):
-        for enhanced in sorted(library_videos(items / stage)):
+        for enhanced in sorted(video for folder in library_layout.everywhere_filed(items / stage)
+                               for video in library_videos(folder)):
             if not (is_processed_stem(enhanced.stem) and _is_enhanced_when_kept(library_layout.place_filed_at(enhanced))):
                 continue
             flick = lanes.is_a_flick_of_the_reorganized_library(enhanced)

@@ -285,8 +285,8 @@ def delete_the_record_of(copy: Path) -> None:
 
 
 def flat_videos_no_model_made(items: Path, stage: str) -> list[Path]:
-    flat = items / stage / library_layout.VIDEOS / library_layout.FLAT
-    return [video for video in run_reads.videos_in(flat, library_videos)
+    flat = library_layout.everywhere_filed(items / stage / library_layout.VIDEOS / library_layout.FLAT)
+    return [video for folder in flat for video in run_reads.videos_in(folder, library_videos)
             if not library_layout.place_filed_at(video).made_by_a_model]
 
 

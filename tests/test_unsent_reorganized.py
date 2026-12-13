@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from app_support.testing import give_the_trash_a_place_in_pcloud
 
 from tasks import unsent_videos
 from tests.temp_helpers import make_video, override_config
@@ -67,3 +68,12 @@ def test_the_record_of_each_copy_deleted_goes_with_it_and_the_originals_record_s
     unsent_videos.run(reorganized_items=library / "items")
 
     assert [record.exists() for record in records] == [True, False, False]
+
+
+def test_a_withdrawn_videos_enhanced_version_is_deleted_from_the_trash_in_pcloud_too(library, monkeypatch):
+    in_pcloud = give_the_trash_a_place_in_pcloud(library, monkeypatch)
+    trashed = _filed(in_pcloud, "trash", "videos", "portrait", "made_00001_topaz.mp4")
+
+    unsent_videos.run(reorganized_items=library / "items")
+
+    assert not trashed.exists()

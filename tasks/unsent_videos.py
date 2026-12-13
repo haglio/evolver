@@ -123,7 +123,7 @@ class _FiledForALane:
         self._lane = lane
 
     def _sent_from_origenerator(self, stage: str) -> list[Path]:
-        return [video for video in _videos_under([self._items / stage])
+        return [video for video in _videos_under(library_layout.everywhere_filed(self._items / stage))
                 if library_layout.place_filed_at(video).category == lanes.ORIGENERATOR_SOURCE
                 and lanes.is_a_flick_of_the_reorganized_library(video) == self._lane.genau]
 

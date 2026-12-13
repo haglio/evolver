@@ -543,7 +543,7 @@ def _due(in_file: Path, source: str, orient: str, made_by: _MadeBy, listed: List
 def _among_the_enhanced_or_the_trash(original: Path, listed: ListedSizes) -> bool:
     enhanced = lanes.enhanced_of(original)
     return enhanced is not None and any(listed.size(spot) for spot in (
-        enhanced, library_layout.filed_again(enhanced, stage=library_layout.TRASH)))
+        enhanced, *library_layout.everywhere_filed(library_layout.filed_again(enhanced, stage=library_layout.TRASH))))
 
 
 class UpscalesLookedAt:
