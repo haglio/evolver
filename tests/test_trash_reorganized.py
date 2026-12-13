@@ -58,3 +58,15 @@ def test_deleting_permanently_takes_what_followed_it_into_the_trash_and_nothing_
 
     assert [gone.exists() for gone in (flick, *followed)] == [False, False, False]
     assert (original.is_file(), still_played.is_file()) == (True, True)
+
+
+def test_deleting_one_version_permanently_leaves_the_funscript_the_other_version_in_the_trash_still_needs(library):
+    original = _kept(library, "items/trash", MADE, "made_00001.mp4")
+    enhanced = _kept(library, "items/trash", MADE, "made_00001_topaz.mp4")
+    funscript = _kept(library, "funscripts/trash", MADE, "made_00001.funscript")
+
+    trash_folders.delete_permanently(trash_folders.InTrash(enhanced, None))
+    assert (enhanced.exists(), original.is_file(), funscript.is_file()) == (False, True, True)
+
+    trash_folders.delete_permanently(trash_folders.InTrash(original, None))
+    assert (original.exists(), funscript.exists()) == (False, False)
