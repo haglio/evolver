@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from app_support.testing import give_the_trash_a_place_in_pcloud
 
 import check_correspondence
 from tests.gallery_fakes import a_gallery_of
@@ -412,3 +413,15 @@ def test_in_a_reorganized_library_an_original_named_like_a_processed_video_has_i
         result = check_correspondence.run(reorganized_items=items)
 
     assert (result.ok, result.sorted_count, result.upscale_count) == (True, 1, 1)
+
+
+def test_a_flick_whose_enhanced_version_waits_in_the_trash_in_pcloud_is_not_missing_it(tmp_path, monkeypatch):
+    cut = "flicks/2D/landscape/non_AI/genaumacher/other"
+    make_video(tmp_path / "items/originals" / cut / "flick one.mp4")
+    in_pcloud = give_the_trash_a_place_in_pcloud(tmp_path, monkeypatch)
+    make_video(in_pcloud / "items/trash" / cut / "flick one_topaz.mp4")
+
+    with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
+        result = check_correspondence.run(reorganized_items=tmp_path / "items")
+
+    assert (result.orphan_sorted_flicks, result.upscale_flicks) == ([], 1)

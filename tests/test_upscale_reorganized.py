@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from app_support.testing import give_the_trash_a_place_in_pcloud
 
 from tasks import upscale
 from tests.gallery_fakes import FakeGallery
@@ -99,3 +100,11 @@ def test_a_flick_origenerator_made_has_its_sound_saved_from_its_enhanced_version
 
     assert saved == [(library / "items/enhanced" / workflow.format("portrait") / "flick one_topaz.mp4",
                       library / "audio/non_trash" / workflow.format("portrait") / "flick one.mp3")]
+
+
+def test_an_original_whose_enhanced_version_waits_in_the_trash_in_pcloud_is_not_enhanced_again(library, monkeypatch):
+    _filed(library, "items/originals", FROM_A_SITE)
+    in_pcloud = give_the_trash_a_place_in_pcloud(library, monkeypatch)
+    _filed(in_pcloud, "items/trash", FROM_A_SITE, "video one_topaz.mp4")
+
+    assert upscale.collect_queued_videos(_folders(library)) == []
