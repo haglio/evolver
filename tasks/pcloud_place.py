@@ -5,7 +5,14 @@ import os
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
+from enum import Enum, auto
 from pathlib import Path
+
+
+class Upload(Enum):
+    NOT_PCLOUDS = auto()
+    UNFINISHED = auto()
+    LISTED = auto()
 
 
 @dataclass(frozen=True)
@@ -19,28 +26,29 @@ class Place:
         drive = pclouds_drive() if database.is_file() else None
         return None if drive is None else cls(database, drive)
 
-    def in_the_cloud(self, path: Path) -> bool:
+    def upload_of(self, path: Path) -> Upload:
         try:
             *folders, name = path.resolve().relative_to(self.drive.resolve()).parts
         except ValueError:
-            return True
+            return Upload.NOT_PCLOUDS
         with closing(read_only(self.database)) as db:
             parent: int | None = THE_TOP_OF_THE_DRIVE
             for folder in folders:
                 parent = _child_folder(db, parent, folder)
                 if parent is None:
-                    return False
+                    return Upload.UNFINISHED
             listed = db.execute("select size from file where parentfolderid = ? and name = ?",
                                 (parent, name)).fetchone()
-            return listed is not None and listed[0] == path.stat().st_size
+            whole = listed is not None and listed[0] == path.stat().st_size
+            return Upload.LISTED if whole else Upload.UNFINISHED
 
 
 THE_TOP_OF_THE_DRIVE = 0
 
 
-def in_the_cloud(path: Path) -> bool:
+def upload_of(path: Path) -> Upload:
     place = Place.on_this_computer()
-    return place is None or place.in_the_cloud(path)
+    return Upload.NOT_PCLOUDS if place is None else place.upload_of(path)
 
 
 def _child_folder(db: sqlite3.Connection, parent: int, name: str) -> int | None:

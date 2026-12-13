@@ -25,6 +25,7 @@ from app_support.testing import (
 
 import config
 from gui.run_record import RunRecord
+from tasks.pcloud_place import Upload
 from util import nonai_job, provenance, scene_links
 from util.media_files import partial_path
 
@@ -297,7 +298,7 @@ _PROBE_DEFAULTS = {
     "videoai": "", "orientation": "landscape", "duration": 100.0, "free_bytes": 10**15,
     "popen": None, "is_running": True, "image": "ffmpeg.exe", "terminate": True,
     "topaz_pids": (), "arguments": (), "available_ram": 64.0,
-    "idle_seconds": IDLE_SECONDS_AWAY, "computer_started_at": 0.0, "pcloud_started_at": None, "in_the_cloud": True,
+    "idle_seconds": IDLE_SECONDS_AWAY, "computer_started_at": 0.0, "pcloud_started_at": None, "upload": Upload.NOT_PCLOUDS,
 }
 
 
@@ -347,8 +348,8 @@ def probes(**given):
             patch("tasks.pcloud_stuck.Pcloud.started_at", return_value=options["pcloud_started_at"])),
         "process_started": stack.enter_context(
             patch("util.nonai_job.process_started", return_value=PROCESS_STARTED)),
-        "in_the_cloud": stack.enter_context(
-            patch("tasks.pcloud_place.in_the_cloud", return_value=options["in_the_cloud"])),
+        "upload": stack.enter_context(
+            patch("tasks.pcloud_place.upload_of", return_value=options["upload"])),
     }
     return stack, mocks
 
