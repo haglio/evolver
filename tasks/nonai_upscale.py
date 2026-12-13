@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from tasks import nonai_encode, nonai_progress, nonai_request, pcloud_place, pcl
 from tasks.nonai_encode import EncodeSettings, StartAttempt
 from tasks.nonai_files import StageFiles, run_poll_and_window_lock
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, listed_videos, queue_key
+from tasks.pcloud_place import Upload
 from util import (
     computer,
     ffprobe,
@@ -29,6 +31,7 @@ from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
 
+_LISTED_LONG_ENOUGH_TO_STAY_S = 15 * 60
 _USER_IS_BACK = "the user is back at the computer"
 _COMPUTER_IS_IDLE = "the computer is idle again"
 
@@ -296,9 +299,7 @@ def _file_away_once_uploaded(job: nonai_job.Job, files: StageFiles) -> Conclusio
                     "enhanced again.", out, source)
         nonai_job.take_back_attempt(files.attempts, queue_key(source))
         return Conclusion()
-    if not pcloud_place.in_the_cloud(out):
-        log.info("The enhanced video %s waits for pCloud to upload it before %s is filed away.",
-                 out, source)
+    if _is_still_uploading(job, files):
         return Conclusion(waiting_for_upload=True)
     archive = config.NONAI_RETIRED_ROOT
     if archive is not None and not reachable(archive):
@@ -314,6 +315,23 @@ def _file_away_once_uploaded(job: nonai_job.Job, files: StageFiles) -> Conclusio
     nonai_job.clear_attempts(files.attempts, queue_key(source))
     log.info("Promoted finished non-AI enhancement: %s", out)
     return Conclusion(promoted=queue_key(source))
+
+
+def _is_still_uploading(job: nonai_job.Job, files: StageFiles) -> bool:
+    upload = pcloud_place.upload_of(job.out)
+    if upload is Upload.NOT_PCLOUDS:
+        return False
+    if upload is Upload.UNFINISHED:
+        job.out_of_the_cloud()
+        log.info("The enhanced video %s waits for pCloud to upload it before %s is filed away.",
+                 job.out, job.source)
+    elif job.seconds_in_the_cloud(now=time.time()) >= _LISTED_LONG_ENOUGH_TO_STAY_S:
+        return False
+    else:
+        log.info("pCloud lists the enhanced video %s as uploaded, and %s is filed away once it has "
+                 "stayed listed for %d minutes.", job.out, job.source, _LISTED_LONG_ENOUGH_TO_STAY_S // 60)
+    nonai_job.save_job(files.job, job)
+    return True
 
 
 def _start_next_queued_video(files: StageFiles, settings: EncodeSettings,

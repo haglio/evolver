@@ -12,6 +12,7 @@ from app_support import funscript, video_probe
 
 import config
 from tasks import nonai_encode, nonai_files, nonai_upscale
+from tasks.pcloud_place import Upload
 from tests.temp_helpers import (
     STARTED_UNDER,
     a_drive_that_is_not_there,
@@ -585,7 +586,7 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
             overrides = library_overrides(root)
             write_job(root, overrides)
 
-            stack, _ = probes(is_running=False, duration=100.0, in_the_cloud=False)
+            stack, _ = probes(is_running=False, duration=100.0, upload=Upload.UNFINISHED)
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
@@ -1477,6 +1478,11 @@ class TestAnEnhancementEncodedOnAnotherDriveThanTheLibrary(unittest.TestCase):
             assert (result.promoted, tmp.exists(), out.exists()) == ("lagoon/0 unsorted/busy.mp4", False, True)
 
 
+def _listed_long_ago(job_file: Path) -> None:
+    job = json.loads(job_file.read_text(encoding="utf-8"))
+    job_file.write_text(json.dumps({**job, "in_the_cloud_since": 1.0}), encoding="utf-8")
+
+
 class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
     def test_leaves_the_original_and_its_funscript_where_they_are(self):
         with workspace_temp_dir() as root:
@@ -1484,7 +1490,7 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
             source, tmp, out = write_job(root, overrides, expected=100.0)
             script = {"actions": [{"at": 0, "pos": 20}, {"at": 400, "pos": 80}]}
 
-            stack, _ = probes(is_running=False, duration=100.0, in_the_cloud=False)
+            stack, _ = probes(is_running=False, duration=100.0, upload=Upload.UNFINISHED)
             with override_config(**overrides), stack:
                 funscript.write(script_library.script_path_for_video(source), script)
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
@@ -1499,17 +1505,64 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
             assert overrides["NONAI_JOB_STATE_FILE"].exists()
 
 
-    def test_the_next_run_after_pcloud_uploads_it_files_the_original_away(self):
+    def test_the_original_stays_while_pcloud_has_only_just_listed_it(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
+            source, _tmp, out = write_job(root, overrides, expected=100.0)
+
+            stack, _ = probes(is_running=False, duration=100.0, upload=Upload.LISTED)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (result.promoted, result.waiting_for_upload) == ("", True)
+            assert (source.exists(), out.exists()) == (True, True)
+
+    def test_one_pcloud_listed_and_then_lost_leaves_the_original_to_be_enhanced_again(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
+            source, _tmp, out = write_job(root, overrides, expected=100.0)
+
+            stack, _ = probes(is_running=False, duration=100.0, upload=Upload.LISTED)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+                out.unlink()
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (result.promoted, result.failed, result.in_flight) == ("", "", "")
+            assert source.exists()
+            assert not overrides["NONAI_JOB_STATE_FILE"].exists()
+
+    def test_one_that_drops_out_of_pclouds_list_is_waited_for_from_the_start_again(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
+            source, _tmp, _out = write_job(root, overrides, expected=100.0)
+
+            stack, mocks = probes(is_running=False, duration=100.0, upload=Upload.LISTED)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+                _listed_long_ago(overrides["NONAI_JOB_STATE_FILE"])
+                mocks["upload"].return_value = Upload.UNFINISHED
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+                mocks["upload"].return_value = Upload.LISTED
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert (result.promoted, result.waiting_for_upload) == ("", True)
+            assert source.exists()
+
+    def test_the_original_is_filed_away_once_it_has_stood_in_pclouds_list(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
             source, _tmp, out = write_job(root, overrides, expected=100.0)
             script = {"actions": [{"at": 0, "pos": 20}, {"at": 400, "pos": 80}]}
 
-            stack, mocks = probes(is_running=False, duration=100.0, in_the_cloud=False)
+            stack, mocks = probes(is_running=False, duration=100.0, upload=Upload.UNFINISHED)
             with override_config(**overrides), stack:
                 funscript.write(script_library.script_path_for_video(source), script)
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
-                mocks["in_the_cloud"].return_value = True
+                mocks["upload"].return_value = Upload.LISTED
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+                _listed_long_ago(overrides["NONAI_JOB_STATE_FILE"])
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
                 assert funscript.read(script_library.script_path_for_video(out)) == script
@@ -1526,7 +1579,7 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
             overrides["NONAI_ATTEMPTS_FILE"].write_text(
                 json.dumps({"lagoon/0 unsorted/busy.mp4": 1}), encoding="utf-8")
 
-            stack, _ = probes(is_running=False, duration=100.0, in_the_cloud=False)
+            stack, _ = probes(is_running=False, duration=100.0, upload=Upload.UNFINISHED)
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
                 out.unlink()
@@ -1542,7 +1595,7 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
             overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
             source, _tmp, out = write_job(root, overrides, expected=100.0)
 
-            stack, _ = probes(is_running=False, duration=100.0, in_the_cloud=False)
+            stack, _ = probes(is_running=False, duration=100.0, upload=Upload.UNFINISHED)
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
                 out.unlink()

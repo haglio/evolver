@@ -76,6 +76,12 @@ class Job:
     def mark_written(self) -> None:
         self._fields["written"] = True
 
+    def seconds_in_the_cloud(self, *, now: float) -> float:
+        return now - self._fields.setdefault("in_the_cloud_since", now)
+
+    def out_of_the_cloud(self) -> None:
+        self._fields.pop("in_the_cloud_since", None)
+
     def is_running(self) -> bool:
         if not self.pid or not processes.is_running(self.pid):
             return False
