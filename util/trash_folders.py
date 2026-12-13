@@ -159,10 +159,8 @@ def restore(marked: InTrash) -> None:
 
 def delete_permanently(marked: InTrash) -> None:
     if library_layout.place_filed_at(marked.video) is not None:
-        for gone in (marked.video, *library_layout.kept_for(marked.video)):
-            if gone.exists():
-                retry_while_in_use(gone.unlink)
-                log.info("Deleted permanently: %s", gone)
+        retry_while_in_use(lambda: library_trash.delete_for_good(marked.video))
+        log.info("Deleted permanently with all that was kept for it: %s", marked.video)
         return
     for gone in (marked.upscaled_from, marked.video, _own_record(marked), _sound_only_it_plays(marked)):
         if gone is not None and gone.exists():
