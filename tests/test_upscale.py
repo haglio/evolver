@@ -125,7 +125,7 @@ class TestUpscaleHelpers(unittest.TestCase):
 
             enhanced = out_dir / "landscape" / "provider" / "video one_topaz.mp4"
             assert enhanced.read_bytes() == b"index in front"
-            assert [video.parent for video in rewritten] == [enhanced.parent]
+            assert [video.parent for video in rewritten] == [config.AI_UNFINISHED_ENCODES_DIR]
             assert rewritten[0] != enhanced
 
     def test_run_upscales_the_sorted_tree_it_is_given_into_the_kino_folder(self):
@@ -199,7 +199,7 @@ class TestUpscaleHelpers(unittest.TestCase):
             in_file.parent.mkdir(parents=True)
             in_file.write_bytes(b"video")
 
-            stale_partial = partial_path(out_dir / "landscape" / source / "clip_topaz.mp4", "clip")
+            stale_partial = partial_path(config.AI_UNFINISHED_ENCODES_DIR, "clip")
             stale_partial.parent.mkdir(parents=True)
             stale_partial.write_bytes(b"partial")
 
@@ -227,6 +227,18 @@ class TestUpscaleHelpers(unittest.TestCase):
 
             written_to = run_ffmpeg.call_args.args[1]
             assert written_to.suffix.lower() not in config.VIDEO_EXTENSIONS
+
+    def test_an_unfinished_encode_is_written_outside_the_library_so_pcloud_never_syncs_it_half_made(self):
+        with workspace_temp_dir() as root:
+            sorted_dir, out_dir = library_dirs(root)
+            touch_video(sorted_dir / "examplesource" / "landscape" / "clip one.mp4")
+
+            with override_config(SORTED_DIR=sorted_dir, **kino_folders(out_dir)), \
+                     patch("tasks.upscale._run_ffmpeg", side_effect=fake_run_ffmpeg) as run_ffmpeg, \
+                     patch("tasks.upscale.system_resources.free_bytes", return_value=10**15):
+                _upscaled(max_items=1)
+
+            assert run_ffmpeg.call_args.args[1].parent == config.AI_UNFINISHED_ENCODES_DIR
 
     def test_an_encode_ffmpeg_refused_is_recorded_as_a_failure(self):
         with workspace_temp_dir() as root:

@@ -22,8 +22,8 @@ from util import (
     provenance,
     sidecar,
 )
-from util.media_files import date_as_made, reachable, remove_partial_files
-from util.nonai_library import filed, videos_by_bucket
+from util.media_files import date_as_made, reachable
+from util.nonai_library import videos_by_bucket
 from util.nonai_retire import carry_funscript, carry_metadata, retire_original
 from util.stage_result import StageResult
 
@@ -106,7 +106,7 @@ def run(mode: RunMode | None = None, files: StageFiles | None = None,
         job = nonai_job.load_job(files.job)
         if job is None:
             job = nonai_encode.adopt_orphan(files.job)
-        _sweep_orphaned_partials(keep=job.tmp if job is not None else None)
+        nonai_encode.sweep_unfinished_encodes(keep=job.tmp if job is not None else None)
         request = nonai_job.load_request(files.request) if mode.take_requests else None
         if job is not None and request is not None:
             job, result.stopped = nonai_request.make_way_for(request.video, job, files)
@@ -263,6 +263,7 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
     if finished:
         mp4_index.put_the_index_in_front(tmp)
         made = source.stat().st_mtime
+        out.parent.mkdir(parents=True, exist_ok=True)
         tmp.replace(out)
         date_as_made(out, made)
         job.mark_written()
@@ -313,13 +314,6 @@ def _file_away_once_uploaded(job: nonai_job.Job, files: StageFiles) -> Conclusio
     nonai_job.clear_attempts(files.attempts, queue_key(source))
     log.info("Promoted finished non-AI enhancement: %s", out)
     return Conclusion(promoted=queue_key(source))
-
-
-def _sweep_orphaned_partials(keep: Path | None) -> None:
-    for done_dir in filed().folders_of_enhanced_versions():
-        removed = remove_partial_files(done_dir, log, keep=keep)
-        if removed:
-            log.info("Removed %d stale partial output file(s) from %s", removed, done_dir)
 
 
 def _start_next_queued_video(files: StageFiles, settings: EncodeSettings,

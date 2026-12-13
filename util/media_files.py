@@ -18,8 +18,8 @@ _BROWSERS_UNFINISHED_DOWNLOAD_SUFFIXES = frozenset({".part", ".crdownload"})
 _LONGEST_A_DOWNLOAD_GOES_UNWRITTEN_S = 60 * 60
 
 
-def partial_path(final: Path, stem: str) -> Path:
-    return final.with_name(f"{stem}{PARTIAL_MARKER}{uuid.uuid4().hex}")
+def partial_path(folder: Path, stem: str) -> Path:
+    return folder / f"{stem}{PARTIAL_MARKER}{uuid.uuid4().hex}"
 
 
 def partial_stem(partial: Path) -> str:

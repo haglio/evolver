@@ -158,7 +158,7 @@ def write_job(root, overrides, **given):
     non_ai = overrides["NON_AI_DIR"]
     source = options["source"] or make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
     out = non_ai / "lagoon" / "3_good_to_go" / "processed" / f"{source.stem}_apo8_iris2.mp4"
-    tmp = partial_path(out, source.stem)
+    tmp = partial_path(overrides["NONAI_UNFINISHED_ENCODES_DIR"], source.stem)
     if options["tmp_bytes"] is not None:
         tmp.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(options["tmp_bytes"])
@@ -201,6 +201,7 @@ def nonai_library_overrides(root: Path, **extra):
         "NONAI_COOLDOWN_FILE": root / "cooldown.json",
         "NONAI_REQUEST_FILE": root / "request.json",
         "NONAI_FFMPEG_LOG": root / "ffmpeg.log",
+        "NONAI_UNFINISHED_ENCODES_DIR": root / "unfinished encodes",
         "FUN_TIME_WATCH_STATS_FILE": root / "watch_stats.json",
     }
     overrides.update(extra)

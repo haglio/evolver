@@ -209,7 +209,7 @@ class TestEverythingElse(unittest.TestCase):
         with workspace_temp_dir() as root:
             videos = root / "videos"
             videos.mkdir()
-            partial = partial_path(videos / "clip_topaz.mp4", "clip")
+            partial = partial_path(videos, "clip")
             partial.write_bytes(b"in flight")
 
             with override_config(VIDEO_LIBRARY_DIR=videos):

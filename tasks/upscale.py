@@ -75,6 +75,7 @@ class UpscaleResult(StageResult):
 class UpscaleFolders:
     sorted: Path
     origenerator: Path
+    unfinished: Path
     reorganized_items: Path | None = None
 
     @classmethod
@@ -82,7 +83,8 @@ class UpscaleFolders:
         defaults = {
             "sorted": config.SORTED_DIR,
             "origenerator": config.ORIGENERATOR_PROJECT_DIR,
-            "reorganized_items": config.FILING.reorganized_items,
+            "unfinished": config.AI_UNFINISHED_ENCODES_DIR,
+            "reorganized_items": lanes.reorganized_items(),
         }
         return cls(**_given_or_configured(given, defaults))
 
@@ -270,7 +272,7 @@ def _prepare_the_lane_folders(folders: UpscaleFolders, low_disk: LowDiskWarning)
         for orient in orientation.SORTED:
             (kino / orient).mkdir(parents=True, exist_ok=True)
         lanes.kino_lane().trash.mkdir(parents=True, exist_ok=True)
-    removed_partial_outputs = sum(remove_partial_files(folder, logger=log) for folder in folders.enhanced)
+    removed_partial_outputs = remove_partial_files(folders.unfinished, log)
     if system_resources.free_gb(folders.disk_filled) >= low_disk.floor_gb:
         _bring_back_the_low_disk_warning(low_disk.dismissed_file)
 
@@ -286,7 +288,8 @@ def _upscale_one(candidate: tuple[Path, str, str], env: dict, folders: UpscaleFo
     in_file, source, orient = candidate
     out = _enhanced_version_of(in_file, source, orient)
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = partial_path(out, in_file.stem)
+    tmp = partial_path(folders.unfinished, in_file.stem)
+    tmp.parent.mkdir(parents=True, exist_ok=True)
 
     log.info("Process: %s -> %s  [%s/%s]", in_file.name, out.name, orient, source)
 

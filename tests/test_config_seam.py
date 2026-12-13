@@ -34,7 +34,7 @@ CONFIG_REFERENCE_CEILINGS = {
     "tasks/clip_scripts.py": 1,
     "tasks/fit_videos.py": 2,
     "tasks/genau_deliver.py": 4,
-    "tasks/nonai_encode.py": 5,
+    "tasks/nonai_encode.py": 3,
     "tasks/nonai_files.py": 7,
     "tasks/nonai_group.py": 1,
     "tasks/nonai_upscale.py": 1,

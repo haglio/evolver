@@ -22,6 +22,7 @@ def _filed(library: Path, tree_and_stage: str, filed: str, name: str = "video on
 
 def _folders(library: Path) -> upscale.UpscaleFolders:
     return upscale.UpscaleFolders(sorted=library / "no sorted folder", origenerator=library / "origenerator",
+                                  unfinished=library / "unfinished",
                                   reorganized_items=library / "items")
 
 
@@ -80,7 +81,7 @@ def test_the_copy_origenerator_sent_and_its_record_leave_the_inbox_once_it_is_en
 
 
 def test_a_half_written_enhanced_version_an_earlier_run_left_is_cleared_away(library):
-    left = _filed(library, "items/enhanced", FROM_A_SITE, "video one.partial.0123")
+    left = _filed(library, "unfinished", "", "video one.partial.0123")
 
     _run(library)
 

@@ -124,9 +124,6 @@ class _NumberedFolders:
         done_dir = done_dirs[0][1] if done_dirs else bucket / config.NONAI_FALLBACK_DONE_DIR_NAME
         return done_dir / config.NONAI_PROCESSED_DIR_NAME
 
-    def folders_of_enhanced_versions(self) -> list[Path]:
-        return [done_dir for bucket in buckets() for _, done_dir in stage_dirs(bucket, digits=(3,))]
-
     def funscript_archived_with(self, original: Path) -> Path | None:
         return script_library.script_path_for_video(original)
 
@@ -162,10 +159,6 @@ class _Reorganized:
 
     def folder_for_the_enhanced_version_of(self, video: Path, bucket: Path) -> Path:
         return library_layout.filed_again(video, stage=library_layout.ENHANCED).parent
-
-    def folders_of_enhanced_versions(self) -> list[Path]:
-        flat = self.root / library_layout.ENHANCED / library_layout.VIDEOS / library_layout.FLAT
-        return sorted(flat.glob(f"*/{library_layout.NON_AI}"))
 
     def funscript_archived_with(self, original: Path) -> Path | None:
         return None
