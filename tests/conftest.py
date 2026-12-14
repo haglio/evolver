@@ -37,7 +37,7 @@ def _his_gallery_is_never_handed_a_test_s_records(*args, **options):
 
 @pytest.fixture(autouse=True)
 def _a_test_hands_nothing_to_the_real_gallery(monkeypatch):
-    monkeypatch.setattr(origenerator_commands, "_run_unseen",
+    monkeypatch.setattr(origenerator_commands, "run_process_tree",
                         _his_gallery_is_never_handed_a_test_s_records)
 
 
