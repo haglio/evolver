@@ -6,12 +6,13 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
 
-from app_support import library_layout, live_session
+from app_support import library_changes, library_layout, live_session
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 import check_correspondence
@@ -49,6 +50,7 @@ from tasks.scripts_sync import ScriptsSyncResult
 from tasks.sort import SortResult
 from tasks.upscale import UpscaleResult
 from util import (
+    alert,
     origenerator_gallery,
     out_of_time,
     run_lock,
@@ -82,6 +84,7 @@ class ThisRun:
     on_progress: Callable[[str, int, int], None] | None = None
     outcomes: dict[str, StageResult | Skipped] = field(default_factory=dict)
     reads: run_reads.RunReads = field(default_factory=run_reads.RunReads)
+    library_job: library_changes.CheckedJob = field(default_factory=library_changes.CheckedJob)
 
     def outcome_of(self, key: str) -> StageResult | Skipped | None:
         return self.outcomes.get(key)
@@ -101,6 +104,7 @@ class Stage:
     color: tuple[int, int, int]
     run: Callable[[ThisRun], StageResult | Skipped]
     moves_no_videos: bool = False
+    checked_for_changes: bool = False
 
 
 @dataclass(frozen=True)
@@ -139,7 +143,11 @@ def _upscale_unless_the_computer_is_unfit(this_run: ThisRun,
         log.info("Skipping enhancing: Topaz's sign-in has expired, and Topaz can watermark "
                  "what it makes until someone signs in to the Topaz Video app.")
         return Skipped(topaz.SIGN_IN_EXPIRED)
-    listeners = upscale.Listeners(on_filed=prompt_scrape.tell_the_gallery_of_the_filed)
+    def filed(source: str, out: Path) -> None:
+        prompt_scrape.tell_the_gallery_of_the_filed(source, out)
+        this_run.library_job.worked_on(out)
+
+    listeners = upscale.Listeners(on_filed=filed)
     on_progress = this_run.progress_of("upscale")
     if on_progress is not None:
         listeners = replace(listeners, on_progress=on_progress)
@@ -256,7 +264,7 @@ SECTIONS: tuple[Section, ...] = (
               (0x30, 0xD0, 0x40), run=lambda _: origenerator_commands.run_downtime()),
         Stage("upscale", "Enhance AI videos",
               f"Make each AI video and {_FLICK} in `1_sorted` into a 60fps copy four times larger with Topaz, and put it in its Kino or Genau folder",
-              (0xED, 0xC9, 0x48), run=_upscale),
+              (0xED, 0xC9, 0x48), run=_upscale, checked_for_changes=True),
         Stage("genau_deliver", "Genau delivery",
               f"Finish each Genau-lane {_FLICK} that enhancing put in the folder Genau plays from: save its audio and retire the `1_sorted` copy it was made from",
               (0x7B, 0x41, 0x73), run=lambda _: _only_until_the_library_is_reorganized(
@@ -429,6 +437,7 @@ class _Watchers:
     on_start: Callable[[str], None] | None
     on_complete: Callable[[str, object | None, float, str], None] | None
     should_stop: Callable[[], bool] | None
+    tell_of_changes: Callable[[str], None]
 
 
 def run_pipeline(
@@ -439,9 +448,11 @@ def run_pipeline(
     should_stop: Callable[[], bool] | None = None,
     *,
     stages: Sequence[Stage] = STAGES,
+    tell_of_changes: Callable[[str], None] | None = None,
 ) -> PipelineResult:
     this_run = ThisRun(nonai_enabled=nonai_enabled, on_progress=on_stage_progress)
-    watchers = _Watchers(on_stage_start, on_stage_complete, should_stop)
+    watchers = _Watchers(on_stage_start, on_stage_complete, should_stop,
+                         tell_of_changes or _show_the_unmeant_changes)
     with run_lock.held(config.PIPELINE_LOCK_FILE):
         return _run_stages(stages, this_run, watchers)
 
@@ -478,7 +489,8 @@ def _run_stage(stage: Stage, this_run: ThisRun, watchers: _Watchers) -> StageRec
         watchers.on_start(stage.key)
     t0 = time.monotonic()
     this_run.reads.files_may_move(not stage.moves_no_videos)
-    with run_reads.kept(this_run.reads), out_of_time.watched() as ran_out_of_time:
+    with run_reads.kept(this_run.reads), out_of_time.watched() as ran_out_of_time, \
+            _checked_if_asked(stage, watchers.tell_of_changes) as this_run.library_job:
         outcome = stage.run(this_run)
     this_run.outcomes[stage.key] = outcome
     if isinstance(outcome, Skipped):
@@ -492,6 +504,19 @@ def _run_stage(stage: Stage, this_run: ThisRun, watchers: _Watchers) -> StageRec
         watchers.on_complete(stage.key, outcome, elapsed, status)
     logging.getLogger(__name__).info("")
     return StageRecord(stage.key, status, elapsed, outcome, ran_out_of_time=ran_out_of_time())
+
+
+def _checked_if_asked(stage: Stage, tell: Callable[[str], None]):
+    if not stage.checked_for_changes:
+        return nullcontext(library_changes.CheckedJob())
+    return library_changes.checked(stage.label, library=_filing().library, tell=tell)
+
+
+UNMEANT_CHANGES_TITLE = "Evolver - Unexpected library changes"
+
+
+def _show_the_unmeant_changes(message: str) -> None:
+    alert.show_error(UNMEANT_CHANGES_TITLE, message)
 
 
 def _status_of(result: StageResult) -> str:
