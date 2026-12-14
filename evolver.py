@@ -228,7 +228,7 @@ SECTIONS: tuple[Section, ...] = (
               "in the cloud, an upload it never finished -- so no new file saved under that name becomes a "
               "conflicted copy; pCloud stops for a few seconds while its list is cleared, and only when it "
               "has nothing else to sync",
-              (0xFF, 0x77, 0x00), run=lambda _: pcloud_stuck.run(),
+              (0xFF, 0x77, 0x00), run=lambda _: pcloud_stuck.run(items=_filing().items),
               moves_no_videos=True),
         Stage("strays", "Handle stray files",
               "Fix a video whose file name has no dot before its extension, move a funscript found among the videos to its place in the scripts folder -- marking one Origenerator handed over as a script no person wrote -- and report any other file there that is not a video",

@@ -16,6 +16,7 @@ from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 from app_support.threading_utils import wait_until
 
 from tasks.pcloud_place import THE_TOP_OF_THE_DRIVE, Place, read_only
+from util import media_files
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -139,7 +140,7 @@ class PcloudStuckResult(StageResult):
 class TheApp(Protocol):
     def stopped(self) -> AbstractContextManager[None]: ...
 
-    def start_if_stopped(self) -> bool: ...
+    def start_if_stopped(self, items: Path) -> bool: ...
 
 
 class Pcloud(running.Pcloud):
@@ -164,9 +165,10 @@ class Pcloud(running.Pcloud):
         pid = self._pid()
         return next((process.started for process in processes.running() if process.pid == pid), None)
 
-    def start_if_stopped(self) -> bool:
+    def start_if_stopped(self, items: Path) -> bool:
         started: list[bool] = []
-        self._bring_up(where_pcloud_drive_shows_pcloud(), app=self, log=log.info,
+        folders = [*media_files.folders_linked_inside(items), *where_pcloud_drive_shows_pcloud()]
+        self._bring_up(folders, app=self, log=log.info,
                        on_starting=lambda: started.append(True), canceled=lambda: True)
         return bool(started)
 
@@ -176,6 +178,7 @@ class Pcloud(running.Pcloud):
             return
         sleep(self._SECONDS_GIVEN_TO_SEE_A_CHANGE)
         wait_until(lambda: _caught_up(place), interval=self._SECONDS_GIVEN_TO_SEE_A_CHANGE, sleep=sleep)
+
 
 def _working_on_something(db: sqlite3.Connection) -> bool:
     return db.execute("select 1 from task where inprogress != ? limit 1", (GAVE_UP,)).fetchone() is not None
@@ -203,9 +206,9 @@ def _take_off_the_list(db: sqlite3.Connection, found: Plan) -> None:
     db.commit()
 
 
-def run(*, place: Place | None = None, app: TheApp | None = None) -> PcloudStuckResult:
+def run(*, items: Path, place: Place | None = None, app: TheApp | None = None) -> PcloudStuckResult:
     app = app or Pcloud()
-    result = PcloudStuckResult(started=int(app.start_if_stopped()))
+    result = PcloudStuckResult(started=int(app.start_if_stopped(items)))
     if result.started:
         log.info("pCloud was not running, so it was started")
     place = place or Place.on_this_computer()

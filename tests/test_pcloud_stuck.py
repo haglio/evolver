@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from app_support import processes
-from app_support.testing import processes_listed
+from app_support.testing import link_the_vr_videos_to_pcloud, processes_listed
 
 from tasks import pcloud_place, pcloud_stuck
 
@@ -80,7 +80,7 @@ class StandInForTheApp:
         self.stops = 0
         self.starts = 0
 
-    def start_if_stopped(self) -> bool:
+    def start_if_stopped(self, items: Path) -> bool:
         if self.running:
             return False
         self.running = True
@@ -110,7 +110,7 @@ def app():
 
 
 def run_it(pcloud: FakePcloud, app: StandInForTheApp) -> pcloud_stuck.PcloudStuckResult:
-    return pcloud_stuck.run(place=pcloud_stuck.Place(pcloud.db_path, pcloud.drive), app=app)
+    return pcloud_stuck.run(items=pcloud.local, place=pcloud_stuck.Place(pcloud.db_path, pcloud.drive), app=app)
 
 
 def test_a_stuck_deletion_of_a_file_the_cloud_no_longer_has_is_dropped(pcloud):
@@ -227,7 +227,7 @@ def test_a_computer_without_pcloud_has_nothing_to_clear_or_start(monkeypatch, tm
     assert pcloud_stuck.Place.on_this_computer() is None
     assert asked_for_its_drive == []
     not_installed = pcloud_stuck.Pcloud(exe=tmp_path / "pCloud.exe")
-    assert pcloud_stuck.run(app=not_installed) == pcloud_stuck.PcloudStuckResult()
+    assert pcloud_stuck.run(items=tmp_path, app=not_installed) == pcloud_stuck.PcloudStuckResult()
 
 
 def test_pclouds_database_and_drive_are_found_where_pcloud_keeps_them(monkeypatch, tmp_path):
@@ -266,11 +266,21 @@ def test_a_drive_that_never_comes_back_holds_the_run_up_a_minute_at_most():
 def test_a_run_that_finds_pcloud_stopped_says_it_started_it():
     pcloud = pcloud_stuck.Pcloud(bring_up=lambda folders, *, on_starting, **_: on_starting() or True)
 
-    assert pcloud.start_if_stopped()
+    assert pcloud.start_if_stopped(Path("no library"))
+
+
+def test_a_run_checks_the_library_folders_linked_into_pcloud_as_well_as_the_drive(tmp_path):
+    link_the_vr_videos_to_pcloud(tmp_path)
+    (tmp_path / "items/originals/videos/2D").mkdir(parents=True)
+    checked: list[Path] = []
+
+    pcloud_stuck.Pcloud(bring_up=lambda folders, **_: checked.extend(folders) or True).start_if_stopped(tmp_path / "items")
+
+    assert checked == [tmp_path / "items/originals/videos/VR", *pcloud_stuck.where_pcloud_drive_shows_pcloud()]
 
 
 def test_a_run_that_finds_pclouds_drive_answering_leaves_pcloud_alone():
-    assert not pcloud_stuck.Pcloud(bring_up=lambda folders, **_: True).start_if_stopped()
+    assert not pcloud_stuck.Pcloud(bring_up=lambda folders, **_: True).start_if_stopped(Path("no library"))
 
 
 def test_waiting_for_pcloud_to_catch_up_gives_it_time_to_see_a_change_then_waits_while_it_works_on_one(
