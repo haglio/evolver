@@ -51,16 +51,16 @@ def test_it_passes_on_the_run_beginning_and_each_stage_it_finishes(request):
 def test_the_run_going_shows_in_run_history_and_leaves_it_when_the_run_fails(request):
     app = build_evolver_app(request)
     going = RunRecord.going(datetime(2026, 7, 25, 15, 20, 2, tzinfo=UTC), None)
+    rows_before = app._window._history_list.count()
 
     app._runs.run_began.emit(going)
     app._runs.stage_finished.emit("sort", StageRecord("sort", "completed", 1.0))
-    shown_while_going = [app._window._history_list.item(0).text(), [s["name"] for s in going.stages]]
+    rows_while_going = app._window._history_list.count()
     app._runs._on_error("boom")
 
-    assert shown_while_going[0].endswith("(Running...)")
-    assert shown_while_going[1] == ["sort"]
-    assert all(not app._window._history_list.item(row).text().endswith("(Running...)")
-               for row in range(app._window._history_list.count()))
+    assert rows_while_going == rows_before + 1
+    assert [s["name"] for s in going.stages] == ["sort"]
+    assert app._window._history_list.count() == rows_before
 
 
 def test_it_imports_nothing_that_reacts_to_its_runs():

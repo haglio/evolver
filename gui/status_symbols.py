@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QIcon
-from shared_ui.colors import GREEN, RED, TEXT_MUTED
-from shared_ui.icons import icon_pixmap
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from shared_ui.colors import GREEN, RED, TEXT_MUTED, TEXT_SECONDARY
+from shared_ui.icons import draw_icon, icon_pixmap
 
 GRAY = TEXT_MUTED
 
@@ -34,3 +35,16 @@ def status_icon(status: str) -> QIcon:
     if not mark:
         return QIcon()
     return QIcon(icon_pixmap(mark, _MARK_PX, color))
+
+
+def turning_icon(degrees: float) -> QIcon:
+    pixmap = QPixmap(_MARK_PX, _MARK_PX)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.translate(_MARK_PX / 2, _MARK_PX / 2)
+    painter.rotate(degrees)
+    painter.translate(-_MARK_PX / 2, -_MARK_PX / 2)
+    draw_icon(painter, "working", TEXT_SECONDARY, size=_MARK_PX)
+    painter.end()
+    return QIcon(pixmap)

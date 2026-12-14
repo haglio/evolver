@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
-from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtCore import QAbstractAnimation, QPoint, QRect, Qt
 from PySide6.QtGui import QFont, QIcon, QPalette, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,7 +23,7 @@ from shared_ui.type_scale import FONT_CODE
 
 from evolver import STAGE_LABELS, STAGE_TOOLTIPS, StageRecord
 from gui.main_window import EvolverMainWindow, RunDetailWidget, details_document
-from gui.run_record import RunRecord
+from gui.run_record import RunRecord, format_run_start
 from gui.schedule_state import ScheduleStatus
 from gui.stage_details import details_of as _summarize_result
 from gui.tray import EvolverTray
@@ -218,9 +218,37 @@ class TestRunHistoryMarks:
         self.window.show_run_going(self.going)
 
         assert self.window._history_list.count() == 2
-        assert self.window._history_list.item(0).text().endswith("(Running...)")
         assert self.window._history_list.currentRow() == 0
         assert "Running..." in _words_of(self.window._detail_widget._run_line)
+
+    def test_the_run_going_shows_a_turning_mark_in_place_of_running_after_its_time(self):
+        self._with_one_run_shown()
+
+        self.window.show_run_going(self.going)
+
+        top = self.window._history_list.item(0)
+        assert top.text() == format_run_start(self.going.started_at)
+        assert top.icon().availableSizes()[0] == self.window._history_list.item(1).icon().availableSizes()[0]
+        before = top.icon().cacheKey()
+        self.window._turn_the_running_mark(90.0)
+        assert self.window._history_list.item(0).icon().cacheKey() != before
+
+    def test_the_mark_stops_turning_once_the_run_is_over(self):
+        self._with_one_run_shown()
+        self.window.show_run_going(self.going)
+        assert self.window._turning.state() == QAbstractAnimation.State.Running
+
+        self.window.add_run(make_run_record(id=self.going.id, duration_seconds=34.0))
+
+        assert self.window._turning.state() == QAbstractAnimation.State.Stopped
+
+    def test_the_mark_stops_turning_when_the_run_fails(self):
+        self._with_one_run_shown()
+        self.window.show_run_going(self.going)
+
+        self.window.drop_run_going()
+
+        assert self.window._turning.state() == QAbstractAnimation.State.Stopped
 
     def test_each_stage_of_the_run_going_joins_its_details_as_it_finishes(self):
         self._with_one_run_shown()
@@ -237,8 +265,7 @@ class TestRunHistoryMarks:
 
         self.window.add_run(done)
 
-        assert [self.window._history_list.item(row).text().endswith("(Running...)")
-                for row in range(self.window._history_list.count())] == [False, False]
+        assert self.window._history_list.count() == 2
         assert self.window._records == [done, self.finished]
 
     def test_a_run_that_fails_takes_its_running_row_away(self):
