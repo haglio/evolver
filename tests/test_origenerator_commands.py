@@ -297,3 +297,22 @@ def test_an_origenerator_that_offers_no_single_rewrite_rewrites_it_with_every_vi
 
     assert [args[3:] for args, _options, _given in handed] == [
         ["favorite", "--video", str(tmp_path / "video.mp4"), "--on"]]
+
+
+def test_every_origenerator_command_runs_as_one_program_tree_that_its_time_limit_ends_whole(
+        tmp_path, monkeypatch):
+    records = [".venv/Scripts/python.exe", "-m", "origenerator.records"]
+    checkout = _checkout(tmp_path, downtime_command=DOWNTIME,
+                         outside_video_entries_command=GALLERY_ENTRIES, records_command=records)
+    ran = []
+    answers_all = json.dumps({"did": "nothing", "holds_the_graphics_card": False,
+                              "brought_in": 0, "done": 1, "no_row": 0})
+    monkeypatch.setattr(origenerator_commands, "run_process_tree", _answering(answers_all, ran))
+
+    origenerator_commands.run_downtime(checkout)
+    origenerator_commands.write_gallery_entries(checkout)
+    origenerator_commands.GalleryRecords(checkout).favorite(Path("video one.mp4"), True)
+
+    assert [args[2] for args, _options in ran] == [
+        "origenerator.downtime", "origenerator.outside_video_entries", "origenerator.records"]
+    assert all(options["timeout"] > 0 for _args, options in ran)

@@ -8,7 +8,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support.subprocess_utils import hidden_subprocess_kwargs, on_its_own_installs
+from app_support.subprocess_utils import (
+    hidden_subprocess_kwargs,
+    on_its_own_installs,
+    run_process_tree,
+)
 
 import config
 from util import out_of_time
@@ -56,9 +60,9 @@ def _answer(name: str, checkout: Path | None, runner, *verb: str) -> dict | None
         return None
     interpreter, *arguments = command
     try:
-        answered = runner([str(checkout / interpreter), *arguments, *verb], cwd=str(checkout),
-                          capture_output=True, text=True, timeout=_GIVEN_SECONDS[name],
-                          env=on_its_own_installs(), **hidden_subprocess_kwargs())
+        answered = (runner or run_process_tree)(
+            [str(checkout / interpreter), *arguments, *verb], cwd=str(checkout), text=True,
+            timeout=_GIVEN_SECONDS[name], env=on_its_own_installs(), **hidden_subprocess_kwargs())
     except subprocess.TimeoutExpired:
         out_of_time.note()
         raise
@@ -68,7 +72,7 @@ def _answer(name: str, checkout: Path | None, runner, *verb: str) -> dict | None
     return json.loads(said[-1])
 
 
-def run_downtime(checkout: Path | None = None, *, runner=subprocess.run) -> DowntimeResult:
+def run_downtime(checkout: Path | None = None, *, runner=None) -> DowntimeResult:
     try:
         said = _answer(DOWNTIME, checkout, runner)
         if said is None:
@@ -83,7 +87,7 @@ def run_downtime(checkout: Path | None = None, *, runner=subprocess.run) -> Down
     return result
 
 
-def write_gallery_entries(checkout: Path | None = None, *, runner=subprocess.run) -> bool:
+def write_gallery_entries(checkout: Path | None = None, *, runner=None) -> bool:
     try:
         said = _answer(GALLERY_ENTRIES, checkout, runner)
         brought_in = 0 if said is None else int(said["brought_in"])
@@ -101,10 +105,6 @@ class Handed:
     done: int
     no_row: int
     changed: int | None = None
-
-
-def _run_unseen(*args, **options):
-    return subprocess.run(*args, check=False, **options)
 
 
 @contextmanager
@@ -148,7 +148,7 @@ class GalleryRecords:
         checkout = _origenerators(self._checkout)
         if not _LEFT_FOR_ONE_REWRITE or published_command(checkout, PHONES_FILE) is None:
             return ()
-        _LEFT_FOR_ONE_REWRITE[-1][checkout] = self._runner or _run_unseen
+        _LEFT_FOR_ONE_REWRITE[-1][checkout] = self._runner
         return ("--leave-the-phones-file",)
 
     def _hand_over(self, *verb: str, **handed: object) -> Handed | None:
@@ -159,7 +159,7 @@ class GalleryRecords:
                 file.write_text(json.dumps(value), encoding="utf-8")
                 files += [f"--{flag}", str(file)]
             try:
-                said = _answer(RECORDS, self._checkout, self._runner or _run_unseen,
+                said = _answer(RECORDS, self._checkout, self._runner,
                                *verb, *files, *self._leaving_the_phones_file())
                 answer = None if said is None else Handed(
                     int(said["done"]), int(said["no_row"]),
