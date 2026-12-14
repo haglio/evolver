@@ -194,9 +194,19 @@ def remove_empty_dirs(root: Path) -> None:
 
 
 def _folders_inside(root: Path) -> Iterator[Path]:
-    for parent, folders, _names in os.walk(root):
-        folders[:] = [name for name in folders if not _leads_elsewhere(Path(parent, name))]
+    for parent, folders, _links in _walk_stopping_at_links(root):
         yield from (Path(parent, name) for name in folders)
+
+
+def folders_linked_inside(root: Path) -> list[Path]:
+    return [Path(parent, name) for parent, _folders, links in _walk_stopping_at_links(root) for name in links]
+
+
+def _walk_stopping_at_links(root: Path) -> Iterator[tuple[str, list[str], list[str]]]:
+    for parent, folders, _names in os.walk(root):
+        links = sorted(name for name in folders if _leads_elsewhere(Path(parent, name)))
+        folders[:] = sorted(name for name in folders if name not in links)
+        yield parent, folders, links
 
 
 def _leads_elsewhere(folder: Path) -> bool:
