@@ -4,7 +4,7 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 
-from app_support import library_layout
+from app_support import library_layout, library_moves
 from app_support.funscript import (
     ACTIONS,
     AT,
@@ -55,8 +55,13 @@ def record_marked_for(script: Path, filing: library_layout.Filing) -> Path | Non
     if filed is None:
         return None
     kept_with = library_layout.TRASH if filed.stage == library_layout.TRASH else library_layout.ORIGINALS
-    its_video = replace(filed, stage=kept_with).folder_in(filing.library, library_layout.ITEMS)
-    return filing.record_of(its_video / f"{Path(script).stem}.mp4")
+    as_made = replace(filed, stage=kept_with).folder_in(filing.library, library_layout.ITEMS) / f"{Path(script).stem}.mp4"
+    if not as_made.exists():
+        kept_in = library_layout.TRASH if kept_with == library_layout.TRASH else library_layout.ENHANCED
+        versions = library_moves.other_versions_of(as_made, kept_in=(kept_in,))
+        if versions:
+            return library_layout.kept_for(min(versions))[0]
+    return filing.record_of(as_made)
 
 
 def _record_marked_in_a_reorganized_library(script: Path) -> Path | None:
@@ -108,8 +113,10 @@ def copy_script(script: Path, copied_to: Path) -> None:
 
 
 def carry_mark(script: Path, moved_to: Path) -> None:
-    copy_mark(script, moved_to)
+    marked = is_marked_generated(script)
     drop_mark(script)
+    if marked:
+        mark_generated(moved_to)
 
 
 def _all_but_the_mark(remembered: dict) -> dict | None:
