@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
-from app_support import live_session
+from app_support import library_changes, live_session
 from app_support.library_layout import Filing
 
 import config
@@ -339,6 +339,35 @@ class TestReadsSharedBetweenStages:
         assert reads == [record] * 4
 
 
+class TestALibraryCheckedStageHearsWhatItChangedBeyondItsWork:
+    _ORIGINALS = Path("items/originals/videos/2D/portrait/non_AI/full/a_studio")
+
+    def _library_with(self, library: Path, *names: str) -> list[Path]:
+        (library / self._ORIGINALS).mkdir(parents=True)
+        made = [library / self._ORIGINALS / name for name in names]
+        for video in made:
+            video.write_bytes(b"made up")
+            os.utime(video, (1_700_000_000, 1_700_000_000))
+        return made
+
+    def test_a_file_it_redated_outside_the_videos_it_worked_on_is_reported(self, tmp_path):
+        worked_on, left_alone = self._library_with(tmp_path, "video one.mp4", "video two.mp4")
+        told = []
+
+        def redating_both(this_run):
+            for video in (worked_on, left_alone):
+                os.utime(video, (1_700_000_060, 1_700_000_060))
+            this_run.library_job.worked_on(worked_on)
+            return _Done()
+
+        with override_config(FILING=Filing(tmp_path, reorganized=True)):
+            _run(replace(_made_up("redater", run=redating_both), checked_for_changes=True),
+                 tell_of_changes=told.append)
+
+        assert told == [library_changes.report("Made-up redater", [
+            library_changes.Change(library_changes.DATED_LATER, self._ORIGINALS / "video two.mp4")])]
+
+
 class TestCooperativeStop:
     def test_a_stop_asked_mid_stage_lets_that_stage_finish(self):
         asked = []
@@ -506,11 +535,22 @@ class TestTheUpscaleStage:
             outcome = _stage("upscale").run(_after(**_newly_sorted("new-file")))
 
         assert outcome is upscaled
-        computer.upscale.assert_called_once_with(
-            priority_files=["new-file"], max_items=config.UPSCALE_BATCH_LIMIT,
-            listeners=evolver.upscale.Listeners(
-                on_filed=evolver.prompt_scrape.tell_the_gallery_of_the_filed),
-        )
+        asked = computer.upscale.call_args.kwargs
+        assert (asked["priority_files"], asked["max_items"]) == (["new-file"], config.UPSCALE_BATCH_LIMIT)
+
+    def test_each_enhanced_video_it_files_is_told_to_the_gallery_and_counted_as_its_work(self):
+        this_run, told = _after(**_newly_sorted("new-file")), []
+        with _the_computer() as computer, \
+                patch("evolver.prompt_scrape.tell_the_gallery_of_the_filed",
+                      side_effect=lambda source, out: told.append((source, out))):
+            _stage("upscale").run(this_run)
+            computer.upscale.call_args.kwargs["listeners"].on_filed("a_site", Path("video one_topaz.mp4"))
+
+        assert (told, this_run.library_job.meant(Path("items/originals/video one.mp4"))) == (
+            [("a_site", Path("video one_topaz.mp4"))], True)
+
+    def test_enhancing_ai_videos_is_the_stage_checked_for_library_changes_it_did_not_mean(self):
+        assert [stage.key for stage in evolver.STAGES if stage.checked_for_changes] == ["upscale"]
 
     def test_the_library_encode_is_frozen_around_every_topaz_step(self):
         steps = []
