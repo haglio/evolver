@@ -92,7 +92,8 @@ def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
             flick = lanes.is_a_flick_of_the_reorganized_library(enhanced)
             made[flick].setdefault(enhanced.name, []).append(_shown(enhanced))
             found[flick].upscale_count += 1
-            if not flick and library_layout.filed_again(enhanced, stage=library_layout.ENHANCED) not in enhanced_when_kept:
+            if (not flick and stage == library_layout.ENHANCED
+                    and library_layout.filed_again(enhanced, stage=library_layout.ENHANCED) not in enhanced_when_kept):
                 orphan_upscales.append(_shown(enhanced))
     for original, filed in originals:
         flick = lanes.is_a_flick_of_the_reorganized_library(original)
