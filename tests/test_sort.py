@@ -56,7 +56,7 @@ class TestSortHelpers(unittest.TestCase):
 
             with (
                 override_config(INBOX_DIR=inbox, SORTED_DIR=sorted_dir),
-                patch("tasks.sort.orientation_of", return_value="landscape"),
+                patch("tasks.sort.geometry_of", return_value="landscape"),
             ):
                 result = sort_task.run()
 
@@ -74,7 +74,7 @@ class TestSortHelpers(unittest.TestCase):
 
             with (
                 override_config(INBOX_DIR=inbox, SORTED_DIR=sorted_dir),
-                patch("tasks.sort.orientation_of", return_value="landscape"),
+                patch("tasks.sort.geometry_of", return_value="landscape"),
             ):
                 sort_task.run()
 
@@ -90,7 +90,7 @@ class TestSortHelpers(unittest.TestCase):
 
             with (
                 override_config(INBOX_DIR=ambient / "0_inbox", SORTED_DIR=ambient / "1_sorted"),
-                patch("tasks.sort.orientation_of", return_value="portrait"),
+                patch("tasks.sort.geometry_of", return_value="portrait"),
             ):
                 result = sort_task.run(inbox_dir=inbox, sorted_dir=sorted_dir)
 
@@ -128,7 +128,7 @@ class TestAVideoOrigeneratorMadeAgain(unittest.TestCase):
         handed_over = lib.inbox / lanes.ORIGENERATOR_SOURCE / name
         handed_over.parent.mkdir(parents=True)
         handed_over.write_bytes(content)
-        with patch("tasks.sort.orientation_of", return_value="portrait"):
+        with patch("tasks.sort.geometry_of", return_value="portrait"):
             sort_task.run(gallery=self.gallery)
         return handed_over
 
@@ -199,7 +199,7 @@ class TestAScriptHandedOverBesideItsVideo(unittest.TestCase):
     def _handed_over(self, lib: LaneLibrary, source: str) -> Path:
         video = touch_video(lib.inbox / source / "clip one.mp4")
         video.with_suffix(".funscript").write_text("{}", encoding="utf-8")
-        with patch("tasks.sort.orientation_of", return_value="landscape"):
+        with patch("tasks.sort.geometry_of", return_value="landscape"):
             sort_task.run(gallery=FakeGallery())
         return video
 

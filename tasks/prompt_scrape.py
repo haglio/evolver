@@ -17,7 +17,7 @@ from app_support.gallery_rows import VideoRows
 import config
 from tasks import originals_to_enhance
 from tasks.origenerator_commands import GalleryRecords, write_gallery_entries
-from util import lanes, orientation, origenerator_gallery, relative_dates
+from util import geometries, lanes, origenerator_gallery, relative_dates
 from util.headless_browser import fetch_dom, find_browser_executable
 from util.html_query import (
     Node,
@@ -127,8 +127,8 @@ def _from_sites_today(sorted_dir: Path) -> Iterator[tuple[str, Path, Path | None
         if lanes.sent_by_origenerator(source):
             continue
         for video in sorted(library_videos(source_dir)):
-            orient = video.relative_to(source_dir).parts[0]
-            yield source, video, lanes.upscale_of(source, orient, video.stem) if orient in orientation.SORTED else None
+            geometry = video.relative_to(source_dir).parts[0]
+            yield source, video, lanes.upscale_of(source, geometry, video.stem) if geometry in geometries.SORTED else None
 
 
 def _from_sites_in_a_reorganized_library(items: Path) -> Iterator[tuple[str, Path, Path | None]]:

@@ -49,7 +49,7 @@ def fake_run_ffmpeg(_in_file, tmp, _env, _settings=None, **kwargs):
 
 
 class TestUpscaleHelpers(unittest.TestCase):
-    def test_an_upscale_is_made_once_it_is_in_either_orientations_folder_or_kinos_trash(self):
+    def test_an_upscale_is_made_once_it_is_in_either_geometries_folder_or_kinos_trash(self):
         with workspace_temp_dir() as root:
             _sorted, out = library_dirs(root)
             trash = root / "kino" / "trash"
@@ -1053,7 +1053,7 @@ class TestTheQueueLooksAtEachFolderOnce:
                 with run_reads.kept(run_reads.RunReads()):
                     queued = upscale.collect_queued_videos(upscale.UpscaleFolders.configured())
 
-        assert sorted(video for video, _source, _orient in queued) == sorted(waiting)
+        assert sorted(video for video, _source, _geometry in queued) == sorted(waiting)
         assert not [path for path in asked if path.is_relative_to(lib.kino) or path.is_relative_to(lib.genau)
                     or path.is_relative_to(lib.sorted_dir)]
         assert len(lookups) <= 1

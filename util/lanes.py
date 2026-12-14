@@ -14,7 +14,7 @@ from app_support.flick_folder import (
 from app_support.video_names import is_processed_stem
 
 import config
-from util import orientation, run_reads
+from util import geometries, run_reads
 from util.media_files import library_videos, listed_videos
 from util.versions import upscaled_stem
 
@@ -50,8 +50,8 @@ def sent_lanes() -> tuple[SentLane, ...]:
     kino, genau = upscale_lanes()
     return (
         SentLane("evolver", ORIGENERATOR_SOURCE, "evolver_exported_at", "evolver_unsent_at",
-                 upscales=tuple(kino.upscales / orient / ORIGENERATOR_SOURCE
-                                for orient in orientation.SORTED),
+                 upscales=tuple(kino.upscales / geometry / ORIGENERATOR_SOURCE
+                                for geometry in geometries.SORTED),
                  trash=kino.trash),
         SentLane("genau", genau_source(), "genau_exported_at", "genau_unsent_at",
                  upscales=() if genau.upscales is None else (genau.upscales,),
@@ -104,9 +104,9 @@ def is_genau_lane(source: str) -> bool:
     return source == genau_source()
 
 
-def upscale_of(source: str, orient: str, sorted_stem: str) -> Path | None:
+def upscale_of(source: str, geometry: str, sorted_stem: str) -> Path | None:
     if not is_genau_lane(source) and source != GENAUMACHER_SOURCE:
-        return kino_folder.upscale_in(_kino(), orient, source, sorted_stem)
+        return kino_folder.upscale_in(_kino(), geometry, source, sorted_stem)
     genau = genau_delivery_dir() if is_genau_lane(source) else genaumacher_flicks_dir()
     return None if genau is None else genau / f"{upscaled_stem(sorted_stem)}.mp4"
 
@@ -187,8 +187,8 @@ def filed_in_kino(library_relative: Path) -> tuple[str, str] | None:
     except ValueError:
         return None
     match library_relative.parts[:len(kino)] == kino and library_relative.parts[len(kino):]:
-        case (orient, source, _, *_):
-            return orient, source
+        case (geometry, source, _, *_):
+            return geometry, source
     return None
 
 
@@ -213,7 +213,7 @@ def sent_by_origenerator(source: str) -> bool:
 class AiVideo:
     video: Path
     source: str
-    orientation: str
+    geometry: str
     upscale: Path
 
 
@@ -226,19 +226,19 @@ def ai_videos() -> Iterator[AiVideo]:
     if not sorted_dir.is_dir():
         return
     for source_dir in sorted(p for p in sorted_dir.iterdir() if p.is_dir()):
-        for orient_dir in sorted(p for p in source_dir.iterdir() if p.is_dir()):
-            for video in sorted(library_videos(orient_dir)):
-                upscale = upscale_of(source_dir.name, orient_dir.name, video.stem)
+        for geometry_dir in sorted(p for p in source_dir.iterdir() if p.is_dir()):
+            for video in sorted(library_videos(geometry_dir)):
+                upscale = upscale_of(source_dir.name, geometry_dir.name, video.stem)
                 if upscale is not None:
-                    yield AiVideo(video, source_dir.name, orient_dir.name, upscale)
+                    yield AiVideo(video, source_dir.name, geometry_dir.name, upscale)
 
 
 def upscale_filed_for(video: Path) -> Path | None:
     try:
-        source, orient, *inside = video.relative_to(config.SORTED_DIR).parts
+        source, geometry, *inside = video.relative_to(config.SORTED_DIR).parts
     except ValueError:
         return None
-    return upscale_of(source, orient, video.stem) if inside else None
+    return upscale_of(source, geometry, video.stem) if inside else None
 
 
 def genau_flicks_dir() -> Path | None:

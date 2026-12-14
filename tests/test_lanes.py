@@ -7,7 +7,7 @@ from util import contract, lanes
 
 
 class TestAiVideos(unittest.TestCase):
-    def test_each_sorted_clip_knows_its_source_orientation_and_upscale(self):
+    def test_each_sorted_clip_knows_its_source_geometry_and_upscale(self):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
             with lib.config():
@@ -17,7 +17,7 @@ class TestAiVideos(unittest.TestCase):
                 clips = list(lanes.ai_videos())
                 upscales = [clip.upscale for clip in clips]
 
-        assert [(c.video, c.source, c.orientation) for c in clips] == [(video, "provider2", "portrait")]
+        assert [(c.video, c.source, c.geometry) for c in clips] == [(video, "provider2", "portrait")]
         assert upscales == [lib.kino_upscales / "portrait" / "provider2" / "clip_a_topaz.mp4"]
 
     def test_no_sorted_folder_means_no_clips(self):
@@ -26,7 +26,7 @@ class TestAiVideos(unittest.TestCase):
 
 
 class TestWhereAnUpscaleIsKept(unittest.TestCase):
-    def test_a_kino_upscale_is_kept_in_kinos_folder_by_orientation_then_source(self):
+    def test_a_kino_upscale_is_kept_in_kinos_folder_by_geometry_then_source(self):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
             with lib.config():

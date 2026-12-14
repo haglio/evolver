@@ -22,9 +22,9 @@ from tasks.origenerator_commands import GalleryRecords
 from util import (
     ffprobe,
     genau_flicks,
+    geometries,
     lanes,
     mp4_index,
-    orientation,
     origenerator_gallery,
     provenance,
     system_resources,
@@ -269,8 +269,8 @@ def _why_stop_before_another(already_worked: bool, budget: _Budget, low_disk: Lo
 def _prepare_the_lane_folders(folders: UpscaleFolders, low_disk: LowDiskWarning):
     if folders.reorganized_items is None:
         kino = lanes.kino_upscales_dir()
-        for orient in orientation.SORTED:
-            (kino / orient).mkdir(parents=True, exist_ok=True)
+        for geometry in geometries.SORTED:
+            (kino / geometry).mkdir(parents=True, exist_ok=True)
         lanes.kino_lane().trash.mkdir(parents=True, exist_ok=True)
     removed_partial_outputs = remove_partial_files(folders.unfinished, log)
     if system_resources.free_gb(folders.disk_filled) >= low_disk.floor_gb:
@@ -285,15 +285,15 @@ def _prepare_the_lane_folders(folders: UpscaleFolders, low_disk: LowDiskWarning)
 def _upscale_one(candidate: tuple[Path, str, str], env: dict, folders: UpscaleFolders,
                  budget: _Budget, filed: Callable[[Path, topaz.Settings], None],
                  session_is_live: Callable[[], bool] = live_session.is_live) -> _Outcome:
-    in_file, source, orient = candidate
-    out = _enhanced_version_of(in_file, source, orient)
+    in_file, source, geometry = candidate
+    out = _enhanced_version_of(in_file, source, geometry)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = partial_path(folders.unfinished, in_file.stem)
     tmp.parent.mkdir(parents=True, exist_ok=True)
 
-    log.info("Process: %s -> %s  [%s/%s]", in_file.name, out.name, orient, source)
+    log.info("Process: %s -> %s  [%s/%s]", in_file.name, out.name, geometry, source)
 
-    settings = _settings_for(in_file, source, orient, folders.origenerator)
+    settings = _settings_for(in_file, source, geometry, folders.origenerator)
 
     ffmpeg_ok = False
     try:
@@ -362,15 +362,15 @@ def collect_queued_videos(
                if folders.reorganized_items is None else
                ((*original, True) for original in originals_to_enhance.queued(
                    folders.reorganized_items, genau_source=lanes.genau_source())))
-    for in_file, source, orient, listed_there in waiting:
+    for in_file, source, geometry, listed_there in waiting:
         if in_file in seen or not (listed_there or in_file.exists()):
             continue
         seen.add(in_file)
-        due = _due(in_file, source, orient, made_by, listed)
+        due = _due(in_file, source, geometry, made_by, listed)
         if due is _Due.REMADE:
-            remakes.append((in_file, source, orient))
+            remakes.append((in_file, source, geometry))
         elif due is _Due.MADE:
-            candidates.append((in_file, source, orient))
+            candidates.append((in_file, source, geometry))
             if limit is not None and len(candidates) >= limit:
                 return candidates
 
@@ -387,20 +387,20 @@ def _waiting_in_todays_library(sorted_dir: Path,
             continue
         if len(rel.parts) < _SORTED_DEPTH:
             continue
-        source, orient = rel.parts[0], rel.parts[1]
-        if orient in orientation.SORTED and is_finalized_video_file(in_file):
-            yield in_file, source, orient, False
+        source, geometry = rel.parts[0], rel.parts[1]
+        if geometry in geometries.SORTED and is_finalized_video_file(in_file):
+            yield in_file, source, geometry, False
 
     for source_dir in child_dirs(sorted_dir):
         source = source_dir.name
-        for orient in orientation.SORTED:
-            in_root = sorted_dir / source / orient
+        for geometry in geometries.SORTED:
+            in_root = sorted_dir / source / geometry
             if in_root.is_dir():
                 for in_file in library_videos(in_root):
-                    yield in_file, source, orient, True
+                    yield in_file, source, geometry, True
 
     for flick in lanes.flicks_never_upscaled():
-        yield flick.video, flick.source, ffprobe.orientation_of(flick.video), True
+        yield flick.video, flick.source, ffprobe.geometry_of(flick.video), True
 
 
 def _run_ffmpeg(in_file: Path, tmp: Path, env: dict, settings: topaz.Settings,
@@ -487,16 +487,16 @@ def _made_by_superseded_settings(source: str, upscaled: Path, made_by: _MadeBy) 
     return (stamp.get(provenance.METHOD), stamp.get(provenance.METHOD_VERSION)) != (current.name, current.version)
 
 
-def _settings_for(in_file: Path, source: str, orient: str,
+def _settings_for(in_file: Path, source: str, geometry: str,
                   origenerator_dir: Path) -> topaz.Settings:
     if source == lanes.GENAUMACHER_SOURCE:
-        return topaz.framed(topaz.GENAU_FLICK_UPSCALE, orient,
+        return topaz.framed(topaz.GENAU_FLICK_UPSCALE, geometry,
                             video_size=ffprobe.video_dimensions(in_file))
     if lanes.sent_by_origenerator(source):
-        return topaz.framed(topaz.AI_UPSCALE_ORIGENERATOR, orient,
+        return topaz.framed(topaz.AI_UPSCALE_ORIGENERATOR, geometry,
                             video_fps=ffprobe.frame_rate(in_file),
                             generated_fps=origenerator_gallery.generated_fps(origenerator_dir, in_file))
-    if _is_t2v_provider(source, orient, in_file.stem, _enhanced_version_of(in_file, source, orient)):
+    if _is_t2v_provider(source, geometry, in_file.stem, _enhanced_version_of(in_file, source, geometry)):
         return topaz.AI_UPSCALE_T2V
     return topaz.AI_UPSCALE
 
@@ -508,10 +508,10 @@ def _record_the_upscale(out: Path, settings: topaz.Settings, gallery: GalleryRec
         log.warning("Origenerator's gallery did not record what made %s", out)
 
 
-def _is_t2v_provider(source: str, orient: str, stem: str, upscaled: Path | None = None) -> bool:
+def _is_t2v_provider(source: str, geometry: str, stem: str, upscaled: Path | None = None) -> bool:
     if source != config.PROVIDER_SOURCE:
         return False
-    upscaled = lanes.upscale_of(source, orient, stem) if upscaled is None else upscaled
+    upscaled = lanes.upscale_of(source, geometry, stem) if upscaled is None else upscaled
     for told in (prompt_scrape.made_from_words_alone, origenerator_gallery.made_from_words_alone):
         said = told(upscaled)
         if said is not None:
@@ -525,12 +525,12 @@ class _Due(Enum):
     REMADE = auto()
 
 
-def _enhanced_version_of(in_file: Path, source: str, orient: str) -> Path | None:
-    return lanes.enhanced_of(in_file) or lanes.upscale_of(source, orient, in_file.stem)
+def _enhanced_version_of(in_file: Path, source: str, geometry: str) -> Path | None:
+    return lanes.enhanced_of(in_file) or lanes.upscale_of(source, geometry, in_file.stem)
 
 
-def _due(in_file: Path, source: str, orient: str, made_by: _MadeBy, listed: ListedSizes) -> _Due:
-    out = _enhanced_version_of(in_file, source, orient)
+def _due(in_file: Path, source: str, geometry: str, made_by: _MadeBy, listed: ListedSizes) -> _Due:
+    out = _enhanced_version_of(in_file, source, geometry)
     if out is None:
         return _Due.NOTHING
     if not (_already_made(source, in_file.stem, listed) or _among_the_enhanced_or_the_trash(in_file, listed)):
@@ -551,17 +551,17 @@ class UpscalesLookedAt:
         self._made_by = _WhatMadeTheUpscales()
         self._listed = ListedSizes()
 
-    def awaits_its_upscale(self, sorted_copy: Path, source: str, orient: str) -> bool:
-        return _due(sorted_copy, source, orient, self._made_by, self._listed) is not _Due.NOTHING
+    def awaits_its_upscale(self, sorted_copy: Path, source: str, geometry: str) -> bool:
+        return _due(sorted_copy, source, geometry, self._made_by, self._listed) is not _Due.NOTHING
 
 
-def awaits_its_upscale(sorted_copy: Path, source: str, orient: str) -> bool:
-    return UpscalesLookedAt().awaits_its_upscale(sorted_copy, source, orient)
+def awaits_its_upscale(sorted_copy: Path, source: str, geometry: str) -> bool:
+    return UpscalesLookedAt().awaits_its_upscale(sorted_copy, source, geometry)
 
 
 def _already_made(source: str, sorted_stem: str, listed: ListedSizes | None = None) -> bool:
     listed = ListedSizes() if listed is None else listed
-    made = {lanes.upscale_of(source, orient, sorted_stem) for orient in orientation.SORTED} - {None}
+    made = {lanes.upscale_of(source, geometry, sorted_stem) for geometry in geometries.SORTED} - {None}
     return any(listed.size(spot) for upscale in made for spot in (upscale, lanes.in_trash(upscale)))
 
 

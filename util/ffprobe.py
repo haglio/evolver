@@ -4,11 +4,11 @@ from fractions import Fraction
 from pathlib import Path
 
 from app_support import video_probe
-from shared_ui.orientation import orientation_of_size
+from shared_ui.geometry import geometry_of_size
 
-from util import orientation
+from util import geometries
 
-__all__ = ["ANSWERING", "duration_seconds", "frame_rate", "has_sound", "orientation_of", "video_dimensions", "videoai_tag"]
+__all__ = ["ANSWERING", "duration_seconds", "frame_rate", "geometry_of", "has_sound", "video_dimensions", "videoai_tag"]
 
 
 ANSWERING = video_probe.BEHIND_HIM.saying_no_answer()
@@ -23,14 +23,14 @@ def video_dimensions(file: Path) -> tuple[int, int] | None:
     return None if geometry is None else (geometry.width, geometry.height)
 
 
-def orientation_of(file: Path, prober: video_probe.Prober = video_probe.BEHIND_HIM) -> str:
+def geometry_of(file: Path, prober: video_probe.Prober = video_probe.BEHIND_HIM) -> str:
     geometry = prober.geometry(file)
     if geometry is None:
-        return orientation.UNKNOWN
+        return geometries.UNKNOWN
     width, height, rotation = geometry
     if rotation % 180 != 0:
         width, height = height, width
-    return orientation_of_size(width, height)
+    return geometry_of_size(width, height)
 
 
 def frame_rate(file: Path) -> Fraction | None:

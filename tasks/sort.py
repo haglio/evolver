@@ -11,8 +11,8 @@ from app_support.video_names import generation_stem
 
 import config
 from tasks.origenerator_commands import GalleryRecords
-from util import lanes, orientation, origenerator_gallery, provenance, script_library
-from util.ffprobe import orientation_of
+from util import geometries, lanes, origenerator_gallery, provenance, script_library
+from util.ffprobe import geometry_of
 from util.library_moves import move_with_its_script
 from util.media_files import child_dirs, library_videos, remove_empty_dirs, retry_while_in_use
 from util.stage_result import StageResult
@@ -53,30 +53,30 @@ def run(*, inbox_dir: Path | None = None, sorted_dir: Path | None = None,
         log.info("--- Sorting source: %s ---", source)
 
         for src in library_videos(src_root):
-            orient = orientation_of(src)
+            geometry = geometry_of(src)
 
-            if orient not in orientation.SORTED:
+            if geometry not in geometries.SORTED:
                 log.info("UNKNOWN (leaving in inbox): %s", src)
                 result.skipped_unknown += 1
                 continue
 
             rel = src.relative_to(src_root)
-            dest = sorted_dir / source / orient / rel
+            dest = sorted_dir / source / geometry / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
 
-            log.info("MOVE  [%s/%s] %s", source, orient, rel)
+            log.info("MOVE  [%s/%s] %s", source, geometry, rel)
             remade = _the_copy_it_remakes(dest, src, source, made_again)
             if remade is not None:
-                upscale = lanes.upscale_of(source, orient, dest.stem)
+                upscale = lanes.upscale_of(source, geometry, dest.stem)
                 if remade != dest:
                     _rename_to_the_remakes_name(
-                        remade, dest, lanes.upscale_of(source, orient, remade.stem), upscale)
+                        remade, dest, lanes.upscale_of(source, geometry, remade.stem), upscale)
                 _take_the_remake(src, dest, upscale, gallery)
                 result.made_again += 1
                 result.moved_files.append(dest)
-            elif (played := _the_flick_it_remakes(src, source, orient, dest, made_again)) is not None:
+            elif (played := _the_flick_it_remakes(src, source, geometry, dest, made_again)) is not None:
                 src.replace(dest)
-                _make_way_for_the_remake(played, lanes.upscale_of(source, orient, dest.stem),
+                _make_way_for_the_remake(played, lanes.upscale_of(source, geometry, dest.stem),
                                          gallery)
                 result.made_again += 1
                 result.moved_files.append(dest)
@@ -108,13 +108,13 @@ def _the_copy_it_remakes(dest: Path, handed_over: Path, source: str,
     return copy
 
 
-def _the_flick_it_remakes(handed_over: Path, source: str, orient: str, dest: Path,
+def _the_flick_it_remakes(handed_over: Path, source: str, geometry: str, dest: Path,
                           made_again: Callable[[], set[str]]) -> Path | None:
     if not lanes.is_genau_lane(source) or dest.exists():
         return None
     if generation_stem(handed_over.stem) not in made_again():
         return None
-    upscale = lanes.upscale_of(source, orient, dest.stem)
+    upscale = lanes.upscale_of(source, geometry, dest.stem)
     return None if upscale is None else origenerator_gallery.the_one_version_in(upscale.parent, upscale.name)
 
 

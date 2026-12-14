@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from app_support import testing
 
-from util.ffprobe import frame_rate, has_sound, orientation_of, video_dimensions, videoai_tag
+from util.ffprobe import frame_rate, geometry_of, has_sound, video_dimensions, videoai_tag
 
 GEOMETRY = "stream=width,height:stream_tags=rotate"
 
@@ -55,10 +55,10 @@ def test_an_untagged_video_reads_as_empty(answering):
     ("1080,1080", "landscape"),
     (",1080", "unknown"),
 ])
-def test_a_videos_orientation_is_what_the_viewer_sees(answering, said, expected):
+def test_a_videos_geometry_is_what_the_viewer_sees(answering, said, expected):
     answering({GEOMETRY: said})
 
-    assert orientation_of(Path("x.mp4")) == expected
+    assert geometry_of(Path("x.mp4")) == expected
 
 
 def test_a_rotated_video_is_measured_as_stored(answering):
@@ -91,6 +91,6 @@ def test_a_file_with_no_audio_stream_has_none(answering):
 def test_a_missing_ffprobe_is_no_answer_not_a_crash():
     with testing.ffprobe_missing():
         assert video_dimensions(Path("x.mp4")) is None, "Evolver runs windowless, with no console to show a crash in"
-        assert orientation_of(Path("x.mp4")) == "unknown"
+        assert geometry_of(Path("x.mp4")) == "unknown"
         assert videoai_tag(Path("x.mp4")) == ""
         assert not has_sound(Path("x.mp4"))

@@ -30,9 +30,9 @@ from tests.temp_helpers import (
     nonai_library_overrides as library_overrides,
 )
 from util import (
+    geometries,
     media_files,
     nonai_job,
-    orientation,
     provenance,
     script_library,
     sidecar,
@@ -292,7 +292,7 @@ def asked_listening_for_no_answer(probe) -> int:
 
 class TestAStartPCloudNeverAnswersAbout(unittest.TestCase):
     def test_lists_no_video_as_never_enhanced_and_tries_no_other_this_run(self):
-        for unanswered in ("duration", "orientation", "videoai"):
+        for unanswered in ("duration", "geometry", "videoai"):
             with self.subTest(unanswered=unanswered), workspace_temp_dir() as root:
                 overrides = library_overrides(root)
                 make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
@@ -557,7 +557,7 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
             tmp = (overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe")
             make_video(tmp)
             arguments = topaz.command(
-                source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, orientation.LANDSCAPE))
+                source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometries.LANDSCAPE))
 
             stack, _ = probes(topaz_pids=(31337,), arguments=arguments, duration=581.0)
             with override_config(**overrides), stack:
@@ -659,7 +659,7 @@ class TestOrphanAdoption(unittest.TestCase):
             tmp = overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe"
             make_video(tmp)
             arguments = topaz.command(
-                source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, orientation.LANDSCAPE))
+                source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometries.LANDSCAPE))
 
             stack, mocks = probes(topaz_pids=(31337,), arguments=arguments, duration=581.0)
             with override_config(**overrides), stack:
@@ -699,7 +699,7 @@ class TestOrphanAdoption(unittest.TestCase):
         source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
         tmp = make_video(overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe")
         arguments = topaz.command(
-            source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, orientation.LANDSCAPE))
+            source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometries.LANDSCAPE))
         return probes(topaz_pids=(31337,), arguments=arguments, duration=581.0)
 
     def test_multiple_topaz_processes_are_not_adopted(self):
@@ -1156,7 +1156,7 @@ class TestPortraitTargets(unittest.TestCase):
             overrides = library_overrides(root)
             make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "tall.mp4")
 
-            stack, mocks = probes(orientation="portrait")
+            stack, mocks = probes(geometry="portrait")
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 

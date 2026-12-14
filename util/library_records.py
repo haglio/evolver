@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from app_support import favorites, video_ids, watch_weights
 from app_support.video_kind import TYPES
-from shared_ui.orientation import ORIENTATIONS
+from shared_ui.geometry import GEOMETRIES
 
 from util import scene_links, video_kind, watch
 from util.sidecar import WRONG_ACTION_FIELD
@@ -11,7 +11,7 @@ VIDEO_BLOCK = video_kind.BLOCK
 
 VIDEO_TYPE_FIELD = video_kind.FIELD
 VIDEO_DURATION_FIELD = video_kind.DURATION_FIELD
-VIDEO_ORIENTATION_FIELD = video_kind.ORIENTATION_FIELD
+VIDEO_GEOMETRY_KEY = video_kind.RECORDED_GEOMETRY_KEY
 VIDEO_ACTION_FIELD = "action"
 VIDEO_WRONG_ACTION_FIELD = WRONG_ACTION_FIELD
 VIDEO_FIELDS_FUN_TIME_WRITES = (VIDEO_WRONG_ACTION_FIELD,)
@@ -47,7 +47,7 @@ def promised_to_fun_time() -> dict:
                 "fields": [
                     VIDEO_TYPE_FIELD,
                     VIDEO_DURATION_FIELD,
-                    VIDEO_ORIENTATION_FIELD,
+                    VIDEO_GEOMETRY_KEY,
                     VIDEO_ACTION_FIELD,
                     VIDEO_WRONG_ACTION_FIELD,
                 ],
@@ -62,5 +62,5 @@ def promised_to_fun_time() -> dict:
         "top_level_keys": [TITLE_KEY, FAVORITE_KEY, PAGE_KEY, ID_KEY],
         "top_level_written_by_the_reader": [FAVORITE_KEY, PAGE_KEY, ID_KEY],
         "video_kinds": list(VIDEO_KINDS),
-        "video_orientations": list(ORIENTATIONS),
+        "video_geometries": list(GEOMETRIES),
     }

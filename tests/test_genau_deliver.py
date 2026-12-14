@@ -31,9 +31,9 @@ def _genau_lane(**extra):
             yield lib
 
 
-def _upscaled(lib: LaneLibrary, stem="loop_1", orient="landscape", contents="upscaled"):
-    original = touch_video(lib.sorted_dir / GENAU_SOURCE / orient / f"{stem}.mp4")
-    flick = lanes.upscale_of(GENAU_SOURCE, orient, stem)
+def _upscaled(lib: LaneLibrary, stem="loop_1", geometry="landscape", contents="upscaled"):
+    original = touch_video(lib.sorted_dir / GENAU_SOURCE / geometry / f"{stem}.mp4")
+    flick = lanes.upscale_of(GENAU_SOURCE, geometry, stem)
     flick.parent.mkdir(parents=True, exist_ok=True)
     flick.write_text(contents, encoding="utf-8")
     return flick, original
@@ -145,10 +145,10 @@ class TestFinishingAGenauUpscale(unittest.TestCase):
             assert kino.is_file()
             assert kino_original.is_file()
 
-    def test_flicks_sorted_under_either_orientation_are_finished(self):
+    def test_flicks_sorted_under_either_geometry_are_finished(self):
         with _genau_lane() as lib:
-            _wide, wide_original = _upscaled(lib, stem="wide", orient="landscape")
-            _tall, tall_original = _upscaled(lib, stem="tall", orient="portrait")
+            _wide, wide_original = _upscaled(lib, stem="wide", geometry="landscape")
+            _tall, tall_original = _upscaled(lib, stem="tall", geometry="portrait")
 
             result = genau_deliver.run()
 
@@ -196,7 +196,7 @@ class TestAFlickMadeAgain(unittest.TestCase):
             tmp.write_text("upscaled again", encoding="utf-8")
             return True
 
-        with patch("tasks.sort.orientation_of", return_value="landscape"), \
+        with patch("tasks.sort.geometry_of", return_value="landscape"), \
              patch("tasks.upscale._run_ffmpeg", side_effect=encode), \
              patch("tasks.upscale.ffprobe.frame_rate", return_value=None), \
              patch("tasks.upscale.system_resources.free_bytes", return_value=10**15):
@@ -251,7 +251,7 @@ def _listings_of_the_sorted_folders_with(delivered_before: int) -> int:
     with _genau_lane() as lib:
         for number in range(delivered_before):
             _upscaled(lib, stem=f"loop {number}")[1].unlink()
-        _, original = _upscaled(lib, stem="loop new", orient="portrait")
+        _, original = _upscaled(lib, stem="loop new", geometry="portrait")
         sorted_dir = str(lib.sorted_dir / GENAU_SOURCE)
         listed = []
         real_scandir = os.scandir

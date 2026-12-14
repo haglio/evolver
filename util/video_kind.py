@@ -1,21 +1,21 @@
 from __future__ import annotations
 
 from app_support.video_kind import TYPES
-from shared_ui.orientation import ORIENTATIONS
+from shared_ui.geometry import GEOMETRIES
 
 BLOCK = "video"
 FIELD = "type"
 
 DURATION_FIELD = "duration_seconds"
 
-ORIENTATION_FIELD = "orientation"
+RECORDED_GEOMETRY_KEY = "orientation"
 
 def kind_of(payload: dict) -> str:
     return _word_recorded(payload, FIELD, TYPES)
 
 
-def orientation_of(payload: dict) -> str:
-    return _word_recorded(payload, ORIENTATION_FIELD, ORIENTATIONS)
+def geometry_of(payload: dict) -> str:
+    return _word_recorded(payload, RECORDED_GEOMETRY_KEY, GEOMETRIES)
 
 
 def _word_recorded(payload: dict, field: str, words: tuple[str, ...]) -> str:
@@ -43,9 +43,9 @@ def timed(payload: dict, duration_seconds: float) -> dict:
     return _recorded(payload, DURATION_FIELD, float(duration_seconds))
 
 
-def oriented(payload: dict, orientation: str) -> dict:
-    return _recorded(payload, ORIENTATION_FIELD,
-                     _one_of(ORIENTATIONS, orientation, "an orientation"))
+def with_geometry(payload: dict, geometry: str) -> dict:
+    return _recorded(payload, RECORDED_GEOMETRY_KEY,
+                     _one_of(GEOMETRIES, geometry, "a geometry"))
 
 
 def _one_of(words: tuple[str, ...], word: str, what: str) -> str:

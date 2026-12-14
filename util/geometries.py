@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from shared_ui.orientation import LANDSCAPE, PORTRAIT
+from shared_ui.geometry import LANDSCAPE, PORTRAIT
 
 UNKNOWN = "unknown"
 

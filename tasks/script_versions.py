@@ -25,18 +25,18 @@ class VersionCopies:
 @dataclass(frozen=True)
 class AiFiling:
     source: str | None = None
-    orientation: str | None = None
+    geometry: str | None = None
 
 
 def ai_filing(rel: Path) -> AiFiling:
     if (in_kino := lanes.filed_in_kino(rel)) is not None:
-        orientation, source = in_kino
-        return AiFiling(source, orientation)
+        geometry, source = in_kino
+        return AiFiling(source, geometry)
     match rel.parts[:-1]:
         case ("2D", "AI", "0_inbox", source, *_):
             return AiFiling(source)
-        case ("2D", "AI", "1_sorted", source, orientation, *_):
-            return AiFiling(source, orientation)
+        case ("2D", "AI", "1_sorted", source, geometry, *_):
+            return AiFiling(source, geometry)
     return AiFiling()
 
 
@@ -113,8 +113,8 @@ def version_key(video_path: Path, videos_root: Path) -> tuple[tuple[str, ...], s
 def _version_bucket(video_path: Path, videos_root: Path) -> tuple[str, ...]:
     rel = video_path.relative_to(videos_root)
     filing = ai_filing(rel)
-    if filing.source and filing.orientation:
-        return ("2D", "AI", filing.source, filing.orientation)
+    if filing.source and filing.geometry:
+        return ("2D", "AI", filing.source, filing.geometry)
     match rel.parts:
         case ("2D", "non_AI", source, *_):
             return ("2D", "non_AI", source)

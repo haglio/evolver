@@ -31,12 +31,12 @@ def _library():
             yield lib
 
 
-def _sorted(lib: LaneLibrary, source: str, orient: str, name: str) -> Path:
-    return touch_video(lib.sorted_dir / source / orient / name)
+def _sorted(lib: LaneLibrary, source: str, geometry: str, name: str) -> Path:
+    return touch_video(lib.sorted_dir / source / geometry / name)
 
 
-def _kino(lib: LaneLibrary, source: str, orient: str, name: str) -> Path:
-    return touch_video(lib.kino_upscales / orient / source / name)
+def _kino(lib: LaneLibrary, source: str, geometry: str, name: str) -> Path:
+    return touch_video(lib.kino_upscales / geometry / source / name)
 
 
 def _sent(prompt_id: str, name: str, **columns) -> dict:
@@ -122,9 +122,9 @@ class TestTheKinoLane:
 
     def test_two_upscales_sharing_a_name_are_reported(self):
         with _library() as lib:
-            for orient in ("landscape", "portrait"):
-                _sorted(lib, "sourceA", orient, "clip-a.mp4")
-                _kino(lib, "sourceA", orient, "clip-a_topaz.mp4")
+            for geometry in ("landscape", "portrait"):
+                _sorted(lib, "sourceA", geometry, "clip-a.mp4")
+                _kino(lib, "sourceA", geometry, "clip-a_topaz.mp4")
 
             result = check_correspondence.run(show_popup=False)
 
