@@ -18,6 +18,11 @@ def sidecar_path(video: Path) -> Path:
     return path
 
 
+def counts_key(video: Path) -> str:
+    record = _mirrored(video, ".json")
+    return video_ids.key_in({} if record is None else read_json_or_empty(record), video)
+
+
 def sidecar_folder(folder: Path) -> Path | None:
     return _mirrored(folder, folder.suffix)
 
