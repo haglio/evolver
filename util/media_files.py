@@ -144,10 +144,10 @@ def take_its_place(new: Path, old: Path) -> None:
     try:
         dated = old.stat().st_mtime
     except FileNotFoundError:
-        new.replace(old)
-        return
-    new.replace(old)
-    date_as_made(old, dated + 1)
+        dated = None
+    move_a_whole_file(new, old)
+    if dated is not None:
+        date_as_made(old, dated + 1)
 
 
 def move_a_whole_file(whole: Path, final: Path) -> None:

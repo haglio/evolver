@@ -373,3 +373,24 @@ def test_a_move_onto_another_drive_that_fails_partway_keeps_the_file_and_leaves_
         move_a_whole_file(encode, final)
 
     assert (encode.read_bytes(), list(final.parent.iterdir())) == (b"whole", [])
+
+
+def test_an_encode_takes_the_place_of_an_upscale_on_another_drive(tmp_path):
+    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
+
+    with each_folder_on_a_drive_of_its_own():
+        take_its_place(encode, final)
+
+    assert (final.read_bytes(), list(final.parent.iterdir()), encode.exists()) == (b"whole", [final], False)
+
+
+def test_an_encode_replaces_an_older_upscale_on_another_drive_and_keeps_its_place_by_date(tmp_path):
+    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
+    final.write_bytes(b"old")
+    os.utime(final, (_THE_OLD_FILES_DATE, _THE_OLD_FILES_DATE))
+
+    with each_folder_on_a_drive_of_its_own():
+        take_its_place(encode, final)
+
+    assert (final.read_bytes(), encode.exists()) == (b"whole", False)
+    assert _THE_OLD_FILES_DATE < final.stat().st_mtime <= _THE_OLD_FILES_DATE + 1

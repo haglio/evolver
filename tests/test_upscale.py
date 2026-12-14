@@ -952,6 +952,21 @@ class TestOrigeneratorsVideos(unittest.TestCase):
             assert upscaled.read_bytes() == b"video"
             assert sorted(p.name for p in upscaled.parent.iterdir()) == [upscaled.name]
 
+    def test_an_upscale_that_cannot_be_put_in_place_is_logged_with_the_reason_windows_gave(self):
+        refused = OSError(0, "The system cannot move the file to a different disk drive", "encode", 17)
+        with workspace_temp_dir() as root:
+            lib = LaneLibrary(root)
+            with lib.config():
+                self._upscaled_before(lib, lanes.ORIGENERATOR_SOURCE, "scene one", topaz.AI_UPSCALE)
+            with patch("tasks.upscale.retry_while_in_use", side_effect=refused), \
+                    self.assertLogs("tasks.upscale", level="INFO") as logged:
+                self._upscale(root, lanes.ORIGENERATOR_SOURCE)
+
+        failed = [line for line in logged.output if "FAILED" in line]
+        assert len(failed) == 1
+        assert "different disk drive" in failed[0]
+        assert "player" not in failed[0]
+
     def test_upscaled_again_keep_their_place_by_date_a_second_after_the_old_one(self):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
