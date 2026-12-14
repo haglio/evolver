@@ -322,8 +322,8 @@ class _Settled:
         return True
 
     def _written_by_no_person_and_not_by_goblinscript(self, script: Path) -> bool:
-        return (written_by_no_person(script, origenerator_scripts=self._origenerators)
-                and not made_by_goblinscript(script))
+        return (not made_by_goblinscript(script)
+                and written_by_no_person(script, origenerator_scripts=self._origenerators))
 
 
 def _held_flat_by_goblinscript(script: Path) -> bool:
