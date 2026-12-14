@@ -68,3 +68,13 @@ def test_a_flick_and_a_video_whose_funscript_is_kept_are_sent_nowhere(library):
 
     assert goblin.sent == []
     assert (result.started, result.already_scripted) == (0, 1)
+
+
+def test_a_vr_flick_is_sent_nowhere(library):
+    _kept(library, "originals", "flicks/VR/equirect_180_sbs/non_AI/genaumacher/other", "flick two.mp4")
+    goblin = _Goblin()
+
+    result = _drafted(library, goblin)
+
+    assert goblin.sent == []
+    assert result.started == 0
