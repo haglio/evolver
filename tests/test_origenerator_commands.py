@@ -25,12 +25,13 @@ def _checkout(tmp_path, **published):
 class _Answered:
     stdout: str
     stderr: str = ""
+    returncode: int = 0
 
 
-def _answering(stdout: str, ran: list, stderr: str = ""):
+def _answering(stdout: str, ran: list, stderr: str = "", returncode: int = 0):
     def runner(args, **options):
         ran.append((args, options))
-        return _Answered(stdout, stderr)
+        return _Answered(stdout, stderr, returncode)
     return runner
 
 
@@ -140,6 +141,25 @@ def test_a_command_that_answers_nothing_has_its_last_word_of_error_logged(tmp_pa
 
     assert "AttributeError: no attribute 'example_setting'" in caplog.text
     assert "list index out of range" not in caplog.text
+
+
+def test_a_command_that_crashes_without_a_word_has_how_it_ended_logged(tmp_path, caplog):
+    checkout = _checkout(tmp_path, downtime_command=DOWNTIME)
+    aborted = _answering("", [], returncode=0xC0000409)
+
+    with caplog.at_level(logging.WARNING):
+        assert origenerator_commands.run_downtime(checkout, runner=aborted).failed
+
+    assert "it ended with exit code 0xC0000409 and said nothing" in caplog.text
+
+
+def test_a_command_that_says_nothing_and_ends_cleanly_says_so(tmp_path, caplog):
+    checkout = _checkout(tmp_path, downtime_command=DOWNTIME)
+
+    with caplog.at_level(logging.WARNING):
+        origenerator_commands.run_downtime(checkout, runner=_answering("", []))
+
+    assert "it ended with exit code 0 and said nothing" in caplog.text
 
 
 def test_a_gallery_command_that_never_comes_back_is_given_up_on(tmp_path):
