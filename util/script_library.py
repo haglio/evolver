@@ -57,7 +57,8 @@ def _contents_of(script: Path) -> str | None:
 
 
 def _still_as_generated(script: Path, generated_as: object) -> bool:
-    return not generated_as or generated_as == _contents_of(script)
+    contents = _contents_of(script)
+    return not generated_as or contents is None or generated_as == contents
 
 
 def record_marked_for(script: Path, filing: library_layout.Filing) -> Path | None:
