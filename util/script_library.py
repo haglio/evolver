@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -48,6 +49,15 @@ def generated_mark(script: Path) -> Path | None:
 
 
 GENERATED = "funscript_generated"
+GENERATED_AS = "funscript_generated_sha256"
+
+
+def _contents_of(script: Path) -> str | None:
+    return hashlib.sha256(script.read_bytes()).hexdigest() if script.is_file() else None
+
+
+def _still_as_generated(script: Path, generated_as: object) -> bool:
+    return not generated_as or generated_as == _contents_of(script)
 
 
 def record_marked_for(script: Path, filing: library_layout.Filing) -> Path | None:
@@ -68,23 +78,45 @@ def _record_marked_in_a_reorganized_library(script: Path) -> Path | None:
     return record_marked_for(script, config.FILING)
 
 
+def _marked(remembered: dict, contents: str | None) -> dict:
+    unmarked = {key: value for key, value in remembered.items() if key != GENERATED_AS}
+    return {**unmarked, GENERATED: True, **({GENERATED_AS: contents} if contents else {})}
+
+
 def mark_generated(script: Path) -> None:
     record = _record_marked_in_a_reorganized_library(script)
     if record is not None:
-        locked_update(record, lambda remembered: {**remembered, GENERATED: True})
+        contents = _contents_of(script)
+        locked_update(record, lambda remembered: _marked(remembered, contents))
         return
     mark = generated_mark(script)
     if mark is not None:
         mark.parent.mkdir(parents=True, exist_ok=True)
-        mark.touch()
+        mark.write_text(_contents_of(script) or "", encoding="utf-8")
+
+
+def _mark_of(script: Path) -> tuple[bool, object]:
+    record = _record_marked_in_a_reorganized_library(script)
+    if record is not None:
+        remembered = read_json_or_empty(record)
+        return remembered.get(GENERATED) is True, remembered.get(GENERATED_AS)
+    mark = generated_mark(script)
+    if mark is None or not mark.exists():
+        return False, None
+    return True, mark.read_text(encoding="utf-8").strip()
 
 
 def is_marked_generated(script: Path) -> bool:
-    record = _record_marked_in_a_reorganized_library(script)
-    if record is not None:
-        return read_json_or_empty(record).get(GENERATED) is True
-    mark = generated_mark(script)
-    return mark is not None and mark.exists()
+    marked, generated_as = _mark_of(script)
+    return marked and _still_as_generated(script, generated_as)
+
+
+def remember_what_was_generated(script: Path) -> bool:
+    marked, generated_as = _mark_of(script)
+    if marked and not generated_as:
+        mark_generated(script)
+        return True
+    return False
 
 
 def written_by_no_person(script: Path, *, origenerator_scripts: Path) -> bool:
@@ -120,7 +152,8 @@ def carry_mark(script: Path, moved_to: Path) -> None:
 
 
 def _all_but_the_mark(remembered: dict) -> dict | None:
-    return {key: value for key, value in remembered.items() if key != GENERATED} if GENERATED in remembered else None
+    marks = (GENERATED, GENERATED_AS)
+    return {key: value for key, value in remembered.items() if key not in marks} if GENERATED in remembered else None
 
 
 def drop_mark(script: Path) -> None:

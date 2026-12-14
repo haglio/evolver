@@ -108,3 +108,14 @@ def test_carrying_the_mark_between_two_funscripts_that_share_one_record_keeps_it
     script_library.carry_mark(_non_ai_script(library), named_for_the_copy)
 
     assert script_library.is_marked_generated(named_for_the_copy)
+
+
+def test_a_marked_funscript_someone_replaced_afterwards_is_no_longer_marked(library):
+    script = _script(library)
+    script.parent.mkdir(parents=True)
+    script.write_text('{"actions": [], "metadata": {"creator": "GoblinScript"}}', encoding="utf-8")
+    script_library.mark_generated(script)
+
+    script.write_text('{"actions": [], "metadata": {"creator": "a person"}}', encoding="utf-8")
+
+    assert not script_library.is_marked_generated(script)
