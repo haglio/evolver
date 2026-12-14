@@ -8,14 +8,14 @@ from pathlib import Path
 from app_support import library_layout
 from app_support.gallery_rows import is_video_name, output_names
 from app_support.trash_names import name_before_trash
-from app_support.video_names import generation_stem
+from app_support.video_names import generation_stem, is_processed_stem
 
 import config
 from util import lanes, origenerator_gallery, trash_folders
 from util.alert import report_check
 from util.media_files import library_videos
 from util.stage_result import StageResult
-from util.versions import is_processed_stem, upscaled_stem
+from util.versions import upscaled_stem
 
 log = logging.getLogger(__name__)
 

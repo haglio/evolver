@@ -4,11 +4,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support.video_names import strip_processing_suffixes
+from app_support.video_names import is_processed_stem, strip_processing_suffixes
 
 from util import sidecar, video_kind
 from util.nonai_library import videos_by_bucket
-from util.versions import is_processed_stem
 
 
 @dataclass(frozen=True)

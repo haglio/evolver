@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from app_support.video_names import UPSCALE_SUFFIX, strip_processing_suffixes
+from app_support.video_names import UPSCALE_SUFFIX
 
 
 def upscaled_stem(sorted_stem: str) -> str:
@@ -29,8 +29,4 @@ _HAND_ADDED_VERSION_WORDS = frozenset({"trimmed"})
 
 def is_version_marker(token: str) -> bool:
     return token.strip("()").isdigit() or token in _HAND_ADDED_VERSION_WORDS
-
-
-def is_processed_stem(stem: str) -> bool:
-    return strip_processing_suffixes(stem) != stem
 

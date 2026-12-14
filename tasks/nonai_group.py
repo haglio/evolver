@@ -7,7 +7,7 @@ from itertools import combinations
 from pathlib import Path
 
 from app_support.mirrored_tree import records_under
-from app_support.video_names import strip_processing_suffixes
+from app_support.video_names import is_processed_stem, strip_processing_suffixes
 
 import config
 from util import same_footage, sidecar, trash_folders
@@ -16,7 +16,6 @@ from util.media_files import file_size
 from util.nonai_library import buckets, videos_by_bucket
 from util.stage_result import StageResult
 from util.version_groups import group_ids
-from util.versions import is_processed_stem
 from util.video_kind import duration_of
 
 log = logging.getLogger(__name__)
