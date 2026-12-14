@@ -11,7 +11,7 @@ from app_support.flick_folder import (
     non_ai_flicks_in,
     trash_folder_beside,
 )
-from app_support.video_names import strip_processing_suffixes
+from app_support.video_names import is_processed_stem
 
 import config
 from util import orientation, run_reads
@@ -264,7 +264,7 @@ def flicks_never_upscaled() -> Iterator[UnupscaledFlick]:
         if folder is None or not folder.is_dir():
             continue
         for video in sorted(library_videos(folder)):
-            if strip_processing_suffixes(video.stem) == video.stem:
+            if not is_processed_stem(video.stem):
                 yield UnupscaledFlick(video, source)
 
 

@@ -6,11 +6,10 @@ from pathlib import Path
 
 from app_support.file_channel import write_whole
 from app_support.json_store import read_json_or_empty
-from app_support.video_names import strip_processing_suffixes
+from app_support.video_names import is_processed_stem, strip_processing_suffixes
 
 from util import nonai_library, script_library
 from util.media_files import ListedSizes
-from util.versions import is_processed_stem
 
 log = logging.getLogger(__name__)
 

@@ -5,20 +5,11 @@ from app_support.video_names import UPSCALE_SUFFIX, strip_processing_suffixes
 
 from tests.product_sources import PROJECT_ROOT, literals_in, product_sources
 from util.versions import (
-    is_processed_stem,
     is_upscaled_stem,
     sorted_stem_of,
     source_stem,
     upscaled_stem,
 )
-
-
-class TestIsProcessedStem:
-    def test_true_when_a_suffix_is_present(self):
-        assert is_processed_stem("clip_apo8_iris2")
-
-    def test_false_for_plain_stem(self):
-        assert not is_processed_stem("clip")
 
 
 class TestTheUpscaleNamingRule:

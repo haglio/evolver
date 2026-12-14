@@ -18,6 +18,7 @@ from app_support import (
 from app_support.json_store import read_json_or_empty
 from app_support.library_layout import Place
 from app_support.pcloud.places import library_in_pcloud
+from app_support.video_names import is_processed_stem
 
 from util import ffprobe, lanes, script_library
 from util import video_kind as recorded
@@ -31,7 +32,7 @@ from util.library_reorganization import (
     planned,
 )
 from util.media_files import is_finished_video_name
-from util.versions import is_processed_stem, sorted_stem_of
+from util.versions import sorted_stem_of
 
 NOTHING_PLANS_IT = "nothing plans a home for it"
 IN_NO_FOLDER = "other"
