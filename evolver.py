@@ -489,14 +489,17 @@ def _run_stage(stage: Stage, this_run: ThisRun, watchers: _Watchers) -> StageRec
         watchers.on_start(stage.key)
     t0 = time.monotonic()
     this_run.reads.files_may_move(not stage.moves_no_videos)
+    unmeant_changes: list[str] = []
     with run_reads.kept(this_run.reads), out_of_time.watched() as ran_out_of_time, \
-            _checked_if_asked(stage, watchers.tell_of_changes) as this_run.library_job:
+            _checked_if_asked(stage, unmeant_changes.append) as this_run.library_job:
         outcome = stage.run(this_run)
     this_run.outcomes[stage.key] = outcome
     if isinstance(outcome, Skipped):
         if watchers.on_complete:
             watchers.on_complete(stage.key, None, 0.0, SKIPPED)
         return StageRecord(stage.key, SKIPPED, 0.0, skip_reason=outcome.reason)
+    for message in unmeant_changes:
+        watchers.tell_of_changes(message)
 
     elapsed = time.monotonic() - t0
     status = _status_of(outcome)
