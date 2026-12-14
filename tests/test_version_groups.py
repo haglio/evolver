@@ -28,6 +28,14 @@ class TestGroupIds:
         ids = group_ids(["Ada-Roe-1", "Ada-Roe-2"])
         assert ids["Ada-Roe-1"] != ids["Ada-Roe-2"]
 
+    def test_a_number_in_brackets_names_a_different_scene_not_a_version(self):
+        stems = ["Jane Doe - Example Studio", "Jane Doe - Example Studio (2)",
+                 "Jane Doe - Example Studio (3)_apo8_iris2"]
+
+        ids = group_ids(stems)
+
+        assert len(set(ids.values())) == 3, "he ruled every bracketed-number pair a different scene (2026-12-14)"
+
     def test_singleton_maps_to_its_own_id(self):
         assert group_ids(["solo"]) == {"solo": "solo"}
 
@@ -80,14 +88,6 @@ class TestGroupIds:
 
     def test_a_pair_declared_across_buckets_joins_nothing(self):
         assert group_ids(["beta cut"], {"beta cut": "video one"}) == {"beta cut": "beta cut"}
-
-    def test_a_second_download_of_one_video_keeps_its_family(self):
-        stems = ["Jane Doe - Scene Two", "Jane Doe - Scene Two (2)",
-                 "Jane Doe - Scene Two (3)_apo8_iris2"]
-
-        ids = group_ids(stems)
-
-        assert len(set(ids.values())) == 1
 
     def test_a_hand_trimmed_cut_stays_with_the_video_it_came_from(self):
         stems = ["Jane Doe 4471_720p", "Jane Doe 4471_720p - trimmed_2_apo8_iris2"]

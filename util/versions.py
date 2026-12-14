@@ -28,5 +28,5 @@ _HAND_ADDED_VERSION_WORDS = frozenset({"trimmed"})
 
 
 def is_version_marker(token: str) -> bool:
-    return token.strip("()").isdigit() or token in _HAND_ADDED_VERSION_WORDS
+    return token.isdigit() or token in _HAND_ADDED_VERSION_WORDS
 
