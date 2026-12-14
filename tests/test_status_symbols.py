@@ -6,7 +6,7 @@ import unittest
 from shared_ui.colors import GREEN, RED, TEXT_MUTED
 
 from gui import status_symbols
-from gui.status_symbols import status_icon, symbol_for
+from gui.status_symbols import status_icon, symbol_for, turning_icon
 
 
 class TestMarkFor(unittest.TestCase):
@@ -39,6 +39,16 @@ class TestMarkFor(unittest.TestCase):
     def test_an_unknown_status_draws_nothing_rather_than_crashing(self):
         symbol, _ = symbol_for("something_new")
         assert symbol == ""
+
+
+class TestTheRunGoingMark:
+    def test_it_takes_the_same_space_as_a_check(self):
+        assert turning_icon(0).availableSizes()[0] == status_icon("success").availableSizes()[0]
+
+    def test_it_turns(self):
+        size = status_symbols._MARK_PX
+        assert (turning_icon(0).pixmap(size).toImage()
+                != turning_icon(90).pixmap(size).toImage())
 
 
 class TestAStatusWithNoMark:
