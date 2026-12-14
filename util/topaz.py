@@ -12,7 +12,7 @@ from pathlib import Path
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 import config
-from util import orientation
+from util import geometries
 
 log = logging.getLogger(__name__)
 
@@ -133,7 +133,7 @@ def settings_noted(note: str) -> Settings | None:
                  if _REWORDED_CLOSING_PARENTHETICAL.sub("", settings.videoai_tag) == said), None)
 
 
-def framed(settings: Settings, orient: str, video_fps: Fraction | None = None,
+def framed(settings: Settings, geometry: str, video_fps: Fraction | None = None,
            generated_fps: Fraction | None = None,
            video_size: tuple[int, int] | None = None) -> Settings:
     every = _generated_frame_spacing(video_fps, generated_fps)
@@ -141,7 +141,7 @@ def framed(settings: Settings, orient: str, video_fps: Fraction | None = None,
     if settings.frame is not None:
         long_edge, short_edge = settings.frame
         settled["width"], settled["height"] = ((long_edge, short_edge)
-                                               if orient == orientation.LANDSCAPE
+                                               if geometry == geometries.LANDSCAPE
                                                else (short_edge, long_edge))
     if settings.long_edge is not None and video_size is not None:
         settled["width"], settled["height"] = _grown_to_the_long_edge(video_size, settings.long_edge)

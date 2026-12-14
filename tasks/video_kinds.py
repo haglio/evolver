@@ -10,8 +10,8 @@ from app_support.kino_folder import is_ai_video
 from app_support.video_kind import classify, free_kind
 
 import config
-from util import lanes, orientation, sidecar, video_kind
-from util.ffprobe import duration_seconds, orientation_of
+from util import geometries, lanes, sidecar, video_kind
+from util.ffprobe import duration_seconds, geometry_of
 from util.library_records import CLIP_BLOCK
 from util.stage_result import StageResult
 
@@ -27,7 +27,7 @@ class _Listed:
     payload: dict
     genau: bool = False
     clip: bool = False
-    orientation: str | None = ""
+    geometry: str | None = ""
     on_the_cloud_drive: bool = False
 
 
@@ -56,7 +56,7 @@ class VideoKindsResult(StageResult):
     deferred: int = 0
 
 
-def run(probe=duration_seconds, orientation_probe=orientation_of) -> VideoKindsResult:
+def run(probe=duration_seconds, geometry_probe=geometry_of) -> VideoKindsResult:
     log.info("=== Stage: record video kinds ===")
     result = VideoKindsResult()
     measurements = _Measurements(config.VIDEO_KIND_PROBES_PER_RUN, config.CLOUD_DRIVE_PROBES_PER_RUN)
@@ -78,26 +78,26 @@ def run(probe=duration_seconds, orientation_probe=orientation_of) -> VideoKindsR
                 result.deferred += 1
             continue
 
-        oriented = listed.orientation is not _NEITHER_PORTRAIT_NOR_LANDSCAPE
-        orient = (listed.orientation or video_kind.orientation_of(listed.payload)) if oriented else ""
-        if oriented and not orient and measurements.spent_on(listed):
-            orient = _orientation_measured(listed.video, orientation_probe)
+        with_geometry = listed.geometry is not _NEITHER_PORTRAIT_NOR_LANDSCAPE
+        geometry = (listed.geometry or video_kind.geometry_of(listed.payload)) if with_geometry else ""
+        if with_geometry and not geometry and measurements.spent_on(listed):
+            geometry = _geometry_measured(listed.video, geometry_probe)
 
         def record_what_is_known(
             current: dict, genau=listed.genau, clip=listed.clip, seconds=seconds,
-            orient=orient,
+            geometry=geometry,
         ) -> dict | None:
             written = video_kind.stamped(
                 current, classify(genau=genau, excerpt=clip, duration_seconds=seconds))
             if seconds is not None:
                 written = video_kind.timed(written, seconds)
-            if orient:
-                written = video_kind.oriented(written, orient)
+            if geometry:
+                written = video_kind.with_geometry(written, geometry)
             return written if written != current else None
 
         if sidecar.update(listed.sidecar, record_what_is_known) is not None:
             result.recorded += 1
-        elif seconds is None or (oriented and not orient):
+        elif seconds is None or (with_geometry and not geometry):
             result.deferred += 1
         else:
             result.already += 1
@@ -108,9 +108,9 @@ def run(probe=duration_seconds, orientation_probe=orientation_of) -> VideoKindsR
     return result
 
 
-def _orientation_measured(video: Path, orientation_probe) -> str:
-    measured = orientation_probe(video)
-    if measured == orientation.UNKNOWN:
+def _geometry_measured(video: Path, geometry_probe) -> str:
+    measured = geometry_probe(video)
+    if measured == geometries.UNKNOWN:
         log.info("Could not tell whether %s is portrait or landscape; leaving it "
                  "for the next run", video)
         return ""
@@ -137,7 +137,7 @@ def _non_ai_videos():
     if all(filed.values()):
         for video, place in filed.items():
             yield _Listed(video, sidecar.sidecar_path(video), payloads[video],
-                          clip=place.category == library_layout.CLIPS, orientation=place.geometry)
+                          clip=place.category == library_layout.CLIPS, geometry=place.geometry)
         return
     carved = {video for video, payload in payloads.items() if _was_carved(video, payload)}
     cuts = _cut_folders(
@@ -153,7 +153,7 @@ def _vr_videos():
     for vr in lanes.vr_videos():
         path = sidecar.sidecar_path(vr.in_library)
         yield _Listed(vr.video, path, sidecar.read(path),
-                      orientation=_NEITHER_PORTRAIT_NOR_LANDSCAPE, on_the_cloud_drive=True)
+                      geometry=_NEITHER_PORTRAIT_NOR_LANDSCAPE, on_the_cloud_drive=True)
 
 
 def _was_carved(video: Path, payload: dict) -> bool:

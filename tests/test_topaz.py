@@ -12,15 +12,15 @@ from unittest.mock import patch
 import pytest
 
 import config
-from util import orientation, topaz
+from util import geometries, topaz
 
 _EXAMPLE = topaz.Settings(name="example", version="v000",
                         filter_complex="the-filter", videoai_tag="the-tag")
 
 
-def _turned_to_an_example_video(settings: topaz.Settings, orient: str) -> topaz.Settings:
-    return topaz.framed(settings, orient, video_fps=Fraction(112), generated_fps=Fraction(16),
-                        video_size=(1280, 720) if orient == orientation.LANDSCAPE else (720, 1280))
+def _turned_to_an_example_video(settings: topaz.Settings, geometry: str) -> topaz.Settings:
+    return topaz.framed(settings, geometry, video_fps=Fraction(112), generated_fps=Fraction(16),
+                        video_size=(1280, 720) if geometry == geometries.LANDSCAPE else (720, 1280))
 
 
 class TestCommand(unittest.TestCase):
@@ -48,7 +48,7 @@ class TestCommand(unittest.TestCase):
     def test_all_settings_keep_the_soundtrack(self):
         for settings in topaz.ALL_SETTINGS:
             with self.subTest(settings=settings.name):
-                runnable = _turned_to_an_example_video(settings, orientation.LANDSCAPE)
+                runnable = _turned_to_an_example_video(settings, geometries.LANDSCAPE)
                 assert "-an" not in topaz.command(Path("in.mp4"), Path("tmp.mp4"), runnable)
 
     def test_names_the_container_outright_since_the_file_it_writes_has_no_extension(self):
@@ -69,13 +69,13 @@ _TRIAL_CHAIN = (
 
 
 def _frames_given_to_topaz(**rates) -> str:
-    turned = topaz.framed(topaz.AI_UPSCALE_ORIGENERATOR, orientation.PORTRAIT, **rates)
+    turned = topaz.framed(topaz.AI_UPSCALE_ORIGENERATOR, geometries.PORTRAIT, **rates)
     return turned.filter_complex[:turned.filter_complex.index(",tvai_up=")]
 
 
 class TestTheOrigeneratorSettings(unittest.TestCase):
     def test_a_video_written_at_seven_times_its_generated_rate_runs_the_trials_chain(self):
-        turned = topaz.framed(topaz.AI_UPSCALE_ORIGENERATOR, orientation.PORTRAIT,
+        turned = topaz.framed(topaz.AI_UPSCALE_ORIGENERATOR, geometries.PORTRAIT,
                               video_fps=Fraction(112), generated_fps=Fraction(16))
 
         assert turned.filter_complex == _TRIAL_CHAIN, "the chain a trial chose by comparing versions side by side; a change to it wants another such trial"
@@ -95,7 +95,7 @@ class TestTheOrigeneratorSettings(unittest.TestCase):
 
 
 def _flick_filters(size: tuple[int, int]) -> str:
-    return topaz.framed(topaz.GENAU_FLICK_UPSCALE, orientation.LANDSCAPE, video_size=size).filter_complex
+    return topaz.framed(topaz.GENAU_FLICK_UPSCALE, geometries.LANDSCAPE, video_size=size).filter_complex
 
 
 class TestTheGenauFlickSettings(unittest.TestCase):
@@ -135,13 +135,13 @@ SHIPPED = {
 _PLACEHOLDER_FILES = (Path("in"), Path("out"))
 
 
-def _argv_without_the_computers_paths(settings: topaz.Settings, orient: str) -> list[str]:
-    _path_to_topaz, *settings_argv = topaz.command(*_PLACEHOLDER_FILES, _turned_to_an_example_video(settings, orient))
+def _argv_without_the_computers_paths(settings: topaz.Settings, geometry: str) -> list[str]:
+    _path_to_topaz, *settings_argv = topaz.command(*_PLACEHOLDER_FILES, _turned_to_an_example_video(settings, geometry))
     return settings_argv
 
 
 def _fingerprint(settings: topaz.Settings) -> str:
-    argvs = [_argv_without_the_computers_paths(settings, orient) for orient in orientation.SORTED]
+    argvs = [_argv_without_the_computers_paths(settings, geometry) for geometry in geometries.SORTED]
     return hashlib.sha256(json.dumps(argvs).encode("utf-8")).hexdigest()[:16]
 
 

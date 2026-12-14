@@ -9,7 +9,7 @@ from app_support import file_held_alone, library_layout, library_moves, vr_proje
 from app_support.json_store import read_json_or_empty
 
 from tasks.sort import SortResult
-from util import ffprobe, genau_flicks, lanes, orientation, provenance
+from util import ffprobe, genau_flicks, geometries, lanes, provenance
 from util.media_files import library_videos, retry_while_in_use
 
 log = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ def _is_a_cut_genaumacher_finished(waiting: Path) -> bool:
             and sound.is_file() and not _held_by_another(sound))
 
 
-def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientation_of,
+def run(items: Path, *, geometry_of: Callable[[Path], str] = ffprobe.geometry_of,
         now: Callable[[], float] = time.time) -> SortResult:
     result = SortResult()
     for waiting in library_videos(Path(items) / library_layout.INBOX):
@@ -48,7 +48,7 @@ def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientat
         if _is_still_arriving(waiting, now):
             log.info("Still arriving (leaving in the inbox): %s", waiting.name)
             continue
-        geometry = _geometry_of(waiting, orientation_of)
+        geometry = _geometry_of(waiting, geometry_of)
         if geometry is None:
             result.skipped_unknown += 1
             continue
@@ -61,11 +61,11 @@ def run(items: Path, *, orientation_of: Callable[[Path], str] = ffprobe.orientat
     return result
 
 
-def _geometry_of(waiting: Path, orientation_of: Callable[[Path], str]) -> str | None:
+def _geometry_of(waiting: Path, geometry_of: Callable[[Path], str]) -> str | None:
     if library_layout.place_filed_at(waiting).presentation == library_layout.VR:
         return vr_projection.of_a_vr_video(waiting.name)
-    measured = orientation_of(waiting)
-    return measured if measured in orientation.SORTED else None
+    measured = geometry_of(waiting)
+    return measured if measured in geometries.SORTED else None
 
 
 def _move(kept: Path, home: Path) -> None:
@@ -75,4 +75,4 @@ def _move(kept: Path, home: Path) -> None:
 
 def _is_a_sent_copy(waiting: Path) -> bool:
     return lanes.reaches_the_inbox_only_as_a_sent_copy(library_layout.place_filed_at(waiting)) or any(library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=measured).is_file()
-               for measured in orientation.SORTED)
+               for measured in geometries.SORTED)

@@ -16,7 +16,7 @@ from tests.temp_helpers import (
     workspace_temp_dir,
     write_sidecar,
 )
-from util import orientation, sidecar, video_kind
+from util import geometries, sidecar, video_kind
 
 GENAU_SOURCE = "example-loop-clips"
 
@@ -25,12 +25,12 @@ def _probe(durations: dict[str, float]):
     return lambda video: durations.get(video.stem)
 
 
-def _orientations(by_stem: dict[str, str]):
-    return lambda video: by_stem.get(video.stem, orientation.UNKNOWN)
+def _geometries(by_stem: dict[str, str]):
+    return lambda video: by_stem.get(video.stem, geometries.UNKNOWN)
 
 
-def _orientation_unknown(_video):
-    return orientation.UNKNOWN
+def _geometry_unknown(_video):
+    return geometries.UNKNOWN
 
 
 def _scene(lib: LaneLibrary, name: str) -> tuple[Path, Path]:
@@ -38,9 +38,9 @@ def _scene(lib: LaneLibrary, name: str) -> tuple[Path, Path]:
     return video, sidecar.sidecar_path(video)
 
 
-def _oriented_scene(lib: LaneLibrary, name: str) -> tuple[Path, Path]:
+def _scene_with_geometry(lib: LaneLibrary, name: str) -> tuple[Path, Path]:
     video, path = _scene(lib, name)
-    write_sidecar(path, video_kind.oriented({}, orientation.PORTRAIT))
+    write_sidecar(path, video_kind.with_geometry({}, geometries.PORTRAIT))
     return video, path
 
 
@@ -55,7 +55,7 @@ class TestAnAiVideo(unittest.TestCase):
                 touch_video(lib.genau_flicks / "2D" / "AI" / "loop_2_topaz.mp4")
 
                 result = video_kinds.run(probe=_refuses_to_be_called,
-                                         orientation_probe=_refuses_to_be_called)
+                                         geometry_probe=_refuses_to_be_called)
 
             assert not lib.metadata.exists()
             assert (result.recorded, result.already, result.skipped, result.deferred) == (0, 0, 0, 0)
@@ -74,7 +74,7 @@ class TestANonAiVideo(unittest.TestCase):
                     return 5.0
 
                 video_kinds.run(probe=measure_while_a_viewer_rejects,
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 payload = sidecar.read(path)
             assert payload["video"]["wrong_action"] == "Alpha"
@@ -90,7 +90,7 @@ class TestGenauLane(unittest.TestCase):
                 clip = touch_video(lib.genau_flicks / "loop_2_topaz.mp4")
 
                 result = video_kinds.run(probe=_unmeasurable,
-                                         orientation_probe=_orientation_unknown)
+                                         geometry_probe=_geometry_unknown)
 
                 payload = sidecar.read(sidecar.sidecar_path(clip))
             assert recorded_kind(payload) == GENAU_FLICK
@@ -110,7 +110,7 @@ class TestNonAiLane(unittest.TestCase):
                 path = sidecar.sidecar_path(video)
                 write_sidecar(path, {"clip": {"index": 2, "count": 9}})
 
-                video_kinds.run(probe=_unmeasurable, orientation_probe=_orientation_unknown)
+                video_kinds.run(probe=_unmeasurable, geometry_probe=_geometry_unknown)
 
                 assert recorded_kind(sidecar.read(path)) == EXCERPT
 
@@ -121,7 +121,7 @@ class TestNonAiLane(unittest.TestCase):
                 video = touch_video(self._bucket(lib) / "excerpts" / "0 unsorted" / "Ada-Roe-7.mp4")
 
                 video_kinds.run(probe=_probe({video.stem: 900.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 assert recorded_kind(sidecar.read(sidecar.sidecar_path(video))) == EXCERPT
 
@@ -132,7 +132,7 @@ class TestNonAiLane(unittest.TestCase):
                 video = touch_video(self._bucket(lib) / "3_good_to_go" / "Jane-Doe-scene-1.mp4")
 
                 video_kinds.run(probe=_probe({video.stem: 1800.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 assert recorded_kind(sidecar.read(sidecar.sidecar_path(video))) == FULL_LENGTH
 
@@ -143,11 +143,11 @@ class TestRunningItAgain(unittest.TestCase):
             lib = LaneLibrary(root)
             with lib.config(GENAU_SOURCE):
                 video, path = _scene(lib, "clip_c")
-                write_sidecar(path, video_kind.oriented(video_kind.timed(
-                    video_kind.stamped({}, FULL_LENGTH), 240.0), orientation.PORTRAIT))
+                write_sidecar(path, video_kind.with_geometry(video_kind.timed(
+                    video_kind.stamped({}, FULL_LENGTH), 240.0), geometries.PORTRAIT))
 
                 result = video_kinds.run(probe=_refuses_to_be_called,
-                                         orientation_probe=_refuses_to_be_called)
+                                         geometry_probe=_refuses_to_be_called)
 
                 assert recorded_kind(sidecar.read(path)) == FULL_LENGTH
             assert (result.recorded, result.already) == (0, 1)
@@ -158,13 +158,13 @@ class TestRunningItAgain(unittest.TestCase):
             lib = LaneLibrary(root)
             with lib.config(GENAU_SOURCE):
                 _video, path = _scene(lib, "clip_i")
-                write_sidecar(path, video_kind.oriented(
-                    video_kind.stamped({}, FULL_LENGTH), orientation.PORTRAIT))
+                write_sidecar(path, video_kind.with_geometry(
+                    video_kind.stamped({}, FULL_LENGTH), geometries.PORTRAIT))
 
                 first = video_kinds.run(probe=_probe({"clip_i": 240.0}),
-                                        orientation_probe=_orientation_unknown)
+                                        geometry_probe=_geometry_unknown)
                 again = video_kinds.run(probe=_refuses_to_be_called,
-                                        orientation_probe=_refuses_to_be_called)
+                                        geometry_probe=_refuses_to_be_called)
 
                 assert video_kind.duration_of(sidecar.read(path)) == 240.0
             assert (first.recorded, again.already) == (1, 1)
@@ -176,9 +176,9 @@ class TestRunningItAgain(unittest.TestCase):
                 video, _path = _scene(lib, "clip_d")
 
                 video_kinds.run(probe=_probe({video.stem: 6.0}),
-                                orientation_probe=_orientations({video.stem: orientation.PORTRAIT}))
+                                geometry_probe=_geometries({video.stem: geometries.PORTRAIT}))
                 again = video_kinds.run(probe=_refuses_to_be_called,
-                                        orientation_probe=_refuses_to_be_called)
+                                        geometry_probe=_refuses_to_be_called)
 
             assert (again.recorded, again.already) == (0, 1), "a probe starts a process, and a video never changes length"
 
@@ -199,7 +199,7 @@ class TestKeepingTheRunningTime(unittest.TestCase):
                 video = touch_video(lib.non_ai / "alpha" / "0 unsorted" / "Jane-Doe-scene-4.mp4")
 
                 video_kinds.run(probe=_probe({video.stem: 1800.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 payload = sidecar.read(sidecar.sidecar_path(video))
             assert video_kind.duration_of(payload) == 1800.0
@@ -214,7 +214,7 @@ class TestKeepingTheRunningTime(unittest.TestCase):
                 write_sidecar(path, {"clip": {"index": 5, "count": 9}})
 
                 video_kinds.run(probe=_probe({video.stem: 240.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 payload = sidecar.read(path)
             assert recorded_kind(payload) == EXCERPT
@@ -229,7 +229,7 @@ class TestKeepingTheRunningTime(unittest.TestCase):
                 measured = []
 
                 video_kinds.run(probe=lambda video: measured.append(video) or 4.0,
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
             assert len(measured) == 1
 
@@ -240,7 +240,7 @@ class TestKeepingTheRunningTime(unittest.TestCase):
                 clip = touch_video(lib.genau_flicks / "loop_4_topaz.mp4")
 
                 result = video_kinds.run(probe=_unmeasurable,
-                                         orientation_probe=_orientation_unknown)
+                                         geometry_probe=_geometry_unknown)
 
                 payload = sidecar.read(sidecar.sidecar_path(clip))
             assert recorded_kind(payload) == GENAU_FLICK
@@ -248,8 +248,8 @@ class TestKeepingTheRunningTime(unittest.TestCase):
             assert (result.recorded, result.skipped) == (1, 0)
 
 
-class TestRecordingTheOrientation(unittest.TestCase):
-    def test_a_scene_s_orientation_is_measured_and_lands_beside_its_kind(self):
+class TestRecordingTheGeometry(unittest.TestCase):
+    def test_a_scene_s_geometry_is_measured_and_lands_beside_its_kind(self):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
             with lib.config(GENAU_SOURCE):
@@ -257,13 +257,13 @@ class TestRecordingTheOrientation(unittest.TestCase):
 
                 video_kinds.run(
                     probe=_probe({video.stem: 1800.0}),
-                    orientation_probe=_orientations({video.stem: orientation.PORTRAIT}))
+                    geometry_probe=_geometries({video.stem: geometries.PORTRAIT}))
 
                 payload = sidecar.read(sidecar.sidecar_path(video))
-            assert video_kind.orientation_of(payload) == orientation.PORTRAIT
+            assert video_kind.geometry_of(payload) == geometries.PORTRAIT
             assert recorded_kind(payload) == FULL_LENGTH
 
-    def test_a_genau_flick_s_orientation_is_measured_too(self):
+    def test_a_genau_flick_s_geometry_is_measured_too(self):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
             with lib.config(GENAU_SOURCE):
@@ -271,13 +271,13 @@ class TestRecordingTheOrientation(unittest.TestCase):
 
                 video_kinds.run(
                     probe=_probe({flick.stem: 4.0}),
-                    orientation_probe=_orientations({flick.stem: orientation.LANDSCAPE}))
+                    geometry_probe=_geometries({flick.stem: geometries.LANDSCAPE}))
 
                 payload = sidecar.read(sidecar.sidecar_path(flick))
-            assert video_kind.orientation_of(payload) == orientation.LANDSCAPE
+            assert video_kind.geometry_of(payload) == geometries.LANDSCAPE
 
 
-    def test_an_orientation_is_measured_once(self):
+    def test_a_geometry_is_measured_once(self):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
             with lib.config(GENAU_SOURCE):
@@ -285,13 +285,13 @@ class TestRecordingTheOrientation(unittest.TestCase):
 
                 video_kinds.run(
                     probe=_probe({video.stem: 1800.0}),
-                    orientation_probe=_orientations({video.stem: orientation.LANDSCAPE}))
+                    geometry_probe=_geometries({video.stem: geometries.LANDSCAPE}))
                 again = video_kinds.run(probe=_refuses_to_be_called,
-                                        orientation_probe=_refuses_to_be_called)
+                                        geometry_probe=_refuses_to_be_called)
 
             assert (again.recorded, again.already) == (0, 1)
 
-    def test_a_video_whose_orientation_nothing_could_tell_waits_for_a_run_that_can(self):
+    def test_a_video_whose_geometry_nothing_could_tell_waits_for_a_run_that_can(self):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
             with lib.config(GENAU_SOURCE):
@@ -299,16 +299,16 @@ class TestRecordingTheOrientation(unittest.TestCase):
                 path = sidecar.sidecar_path(video)
 
                 video_kinds.run(probe=_probe({video.stem: 1800.0}),
-                                orientation_probe=_orientation_unknown)
-                unmeasured = video_kind.orientation_of(sidecar.read(path))
+                                geometry_probe=_geometry_unknown)
+                unmeasured = video_kind.geometry_of(sidecar.read(path))
                 video_kinds.run(
                     probe=_refuses_to_be_called,
-                    orientation_probe=_orientations({video.stem: orientation.PORTRAIT}))
+                    geometry_probe=_geometries({video.stem: geometries.PORTRAIT}))
 
-                measured = video_kind.orientation_of(sidecar.read(path))
-            assert (unmeasured, measured) == ("", orientation.PORTRAIT)
+                measured = video_kind.geometry_of(sidecar.read(path))
+            assert (unmeasured, measured) == ("", geometries.PORTRAIT)
 
-    def test_measuring_an_orientation_counts_against_the_batch_limit(self):
+    def test_measuring_a_geometry_counts_against_the_batch_limit(self):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
             with lib.config(GENAU_SOURCE, VIDEO_KIND_PROBES_PER_RUN=1):
@@ -320,7 +320,7 @@ class TestRecordingTheOrientation(unittest.TestCase):
 
                 result = video_kinds.run(
                     probe=_refuses_to_be_called,
-                    orientation_probe=lambda video: measured.append(video) or orientation.PORTRAIT)
+                    geometry_probe=lambda video: measured.append(video) or geometries.PORTRAIT)
 
             assert len(measured) == 1
             assert (result.recorded, result.deferred) == (1, 2)
@@ -334,7 +334,7 @@ class TestWhatItRefusesToGuess(unittest.TestCase):
                 _video, path = _scene(lib, "clip_e")
 
                 result = video_kinds.run(probe=_unmeasurable,
-                                         orientation_probe=_orientation_unknown)
+                                         geometry_probe=_geometry_unknown)
 
                 assert recorded_kind(sidecar.read(path)) == ""
             assert (result.recorded, result.skipped) == (0, 1)
@@ -348,7 +348,7 @@ class TestReachingEveryVideoTheMainFunestraPlays(unittest.TestCase):
                 video = touch_video(lib.non_ai / "loose" / "landscape" / "clip_f_topaz.mp4")
 
                 video_kinds.run(probe=_probe({video.stem: 4.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 assert recorded_kind(sidecar.read(sidecar.sidecar_path(video))) == EXCERPT
 
@@ -359,7 +359,7 @@ class TestReachingEveryVideoTheMainFunestraPlays(unittest.TestCase):
             video = touch_video(vr_root / "finished" / "scene one.mp4")
             with lib.config(VR_VIDEO_DIR=vr_root):
                 video_kinds.run(probe=_probe({video.stem: 1800.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
             recorded = sidecar.read(lib.metadata / "VR" / "finished" / "scene one.json")
             assert video_kind.duration_of(recorded) == 1800.0
@@ -371,7 +371,7 @@ class TestReachingEveryVideoTheMainFunestraPlays(unittest.TestCase):
             video = touch_video(vr_root / "finished" / "scene one.mp4")
             with lib.config(VR_VIDEO_DIR=vr_root):
                 result = video_kinds.run(probe=_probe({video.stem: 1800.0}),
-                                         orientation_probe=_refuses_to_be_called)
+                                         geometry_probe=_refuses_to_be_called)
 
             assert result.recorded == 1
 
@@ -384,7 +384,7 @@ class TestReachingEveryVideoTheMainFunestraPlays(unittest.TestCase):
                           video_kind.timed(video_kind.stamped({}, FULL_LENGTH), 1800.0))
             with lib.config(VR_VIDEO_DIR=vr_root):
                 result = video_kinds.run(probe=_refuses_to_be_called,
-                                         orientation_probe=_refuses_to_be_called)
+                                         geometry_probe=_refuses_to_be_called)
 
             assert (result.already, result.deferred) == (1, 0)
 
@@ -393,7 +393,7 @@ class TestReachingEveryVideoTheMainFunestraPlays(unittest.TestCase):
             lib = LaneLibrary(root)
             with lib.config(VR_VIDEO_DIR=a_drive_that_is_not_there() / "VR"):
                 result = video_kinds.run(probe=_refuses_to_be_called,
-                                         orientation_probe=_refuses_to_be_called)
+                                         geometry_probe=_refuses_to_be_called)
 
             assert result == video_kinds.VideoKindsResult()
 
@@ -406,7 +406,7 @@ class TestReachingEveryVideoTheMainFunestraPlays(unittest.TestCase):
             measured = []
             with lib.config(VR_VIDEO_DIR=vr_root, CLOUD_DRIVE_PROBES_PER_RUN=2):
                 result = video_kinds.run(probe=lambda video: measured.append(video) or 1800.0,
-                                         orientation_probe=_refuses_to_be_called)
+                                         geometry_probe=_refuses_to_be_called)
 
             assert (len(measured), result.recorded, result.deferred) == (2, 2, 3)
 
@@ -419,7 +419,7 @@ class TestReachingEveryVideoTheMainFunestraPlays(unittest.TestCase):
             asked = []
             with lib.config(VR_VIDEO_DIR=vr_root):
                 result = video_kinds.run(probe=asked.append,
-                                         orientation_probe=_refuses_to_be_called)
+                                         geometry_probe=_refuses_to_be_called)
 
             assert (len(asked), result.skipped, result.deferred) == (1, 1, 2)
 
@@ -431,15 +431,15 @@ class TestNotHoldingTheRestOfThePipelineUp(unittest.TestCase):
             lib = LaneLibrary(root)
             with lib.config(VIDEO_KIND_PROBES_PER_RUN=2):
                 for index in range(5):
-                    _oriented_scene(lib, f"clip_{index}")
+                    _scene_with_geometry(lib, f"clip_{index}")
                 measured = []
 
                 first = video_kinds.run(probe=lambda video: measured.append(video) or 4.0,
-                                        orientation_probe=_orientation_unknown)
+                                        geometry_probe=_geometry_unknown)
                 second = video_kinds.run(probe=lambda video: measured.append(video) or 4.0,
-                                         orientation_probe=_orientation_unknown)
+                                         geometry_probe=_geometry_unknown)
                 third = video_kinds.run(probe=lambda video: measured.append(video) or 4.0,
-                                        orientation_probe=_orientation_unknown)
+                                        geometry_probe=_geometry_unknown)
 
             assert [first.recorded, second.recorded, third.recorded] == [2, 2, 1]
             assert len(measured) == 5
@@ -449,10 +449,10 @@ class TestNotHoldingTheRestOfThePipelineUp(unittest.TestCase):
             lib = LaneLibrary(root)
             with lib.config(VIDEO_KIND_PROBES_PER_RUN=1):
                 for index in range(3):
-                    _oriented_scene(lib, f"clip_{index}")
+                    _scene_with_geometry(lib, f"clip_{index}")
 
                 result = video_kinds.run(probe=_probe({f"clip_{i}": 4.0 for i in range(3)}),
-                                         orientation_probe=_orientation_unknown)
+                                         geometry_probe=_geometry_unknown)
 
             assert (result.recorded, result.already, result.deferred) == (1, 0, 2)
 
@@ -461,10 +461,10 @@ class TestNotHoldingTheRestOfThePipelineUp(unittest.TestCase):
             lib = LaneLibrary(root)
             with lib.config(VIDEO_KIND_PROBES_PER_RUN=0):
                 clip = touch_video(lib.genau_flicks / "loop_3_topaz.mp4")
-                _oriented_scene(lib, "clip_g")
+                _scene_with_geometry(lib, "clip_g")
 
                 result = video_kinds.run(probe=_refuses_to_be_called,
-                                         orientation_probe=_refuses_to_be_called)
+                                         geometry_probe=_refuses_to_be_called)
 
                 assert recorded_kind(sidecar.read(sidecar.sidecar_path(clip))) == GENAU_FLICK
             assert (result.recorded, result.deferred) == (1, 1)
@@ -478,12 +478,12 @@ class TestAnAnswerThatCostsNothingIsAskedAgain(unittest.TestCase):
             with lib.config(GENAU_SOURCE):
                 touch_video(video)
                 video_kinds.run(probe=_probe({video.stem: 900.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
                 assert recorded_kind(sidecar.read(sidecar.sidecar_path(video))) == FULL_LENGTH
 
             with lib.config(GENAU_SOURCE, CLIP_FOLDERS=("2D/non_AI/alpha/excerpts",)):
                 result = video_kinds.run(probe=_refuses_to_be_called,
-                                         orientation_probe=_orientation_unknown)
+                                         geometry_probe=_geometry_unknown)
 
                 assert recorded_kind(sidecar.read(sidecar.sidecar_path(video))) == EXCERPT
             assert (result.recorded, result.already) == (1, 0)
@@ -495,11 +495,11 @@ class TestAnAnswerThatCostsNothingIsAskedAgain(unittest.TestCase):
             with lib.config(GENAU_SOURCE):
                 touch_video(video)
                 video_kinds.run(probe=_probe({video.stem: 900.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 path = sidecar.sidecar_path(video)
                 write_sidecar(path, dict(sidecar.read(path), clip={"index": 3}))
-                video_kinds.run(probe=_refuses_to_be_called, orientation_probe=_orientation_unknown)
+                video_kinds.run(probe=_refuses_to_be_called, geometry_probe=_geometry_unknown)
 
                 assert recorded_kind(sidecar.read(path)) == EXCERPT
 
@@ -510,10 +510,10 @@ class TestAnAnswerThatCostsNothingIsAskedAgain(unittest.TestCase):
             with lib.config(GENAU_SOURCE, CLIP_FOLDERS=("2D/non_AI/alpha/excerpts",)):
                 touch_video(video)
                 video_kinds.run(probe=_probe({video.stem: 900.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
             with lib.config(GENAU_SOURCE):
-                video_kinds.run(probe=_refuses_to_be_called, orientation_probe=_orientation_unknown)
+                video_kinds.run(probe=_refuses_to_be_called, geometry_probe=_geometry_unknown)
 
                 assert recorded_kind(sidecar.read(sidecar.sidecar_path(video))) == FULL_LENGTH
 
@@ -521,12 +521,12 @@ class TestAnAnswerThatCostsNothingIsAskedAgain(unittest.TestCase):
         with workspace_temp_dir() as root:
             lib = LaneLibrary(root)
             with lib.config(GENAU_SOURCE):
-                _oriented_scene(lib, "clip_h")
+                _scene_with_geometry(lib, "clip_h")
 
                 video_kinds.run(probe=_probe({"clip_h": 4.0}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
                 again = video_kinds.run(probe=_refuses_to_be_called,
-                                        orientation_probe=_refuses_to_be_called)
+                                        geometry_probe=_refuses_to_be_called)
 
             assert (again.recorded, again.already) == (0, 1)
 
@@ -548,7 +548,7 @@ class TestFindingTheExcerptFoldersItself(unittest.TestCase):
                 wholes = [self._batch(lib, "wholes", f"whole-{i}.mp4") for i in range(3)]
 
                 video_kinds.run(probe=_probe({v.stem: 900.0 for v in [*carved, unrecorded, *wholes]}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 kinds = {
                     v.name: recorded_kind(sidecar.read(sidecar.sidecar_path(v)))
@@ -568,7 +568,7 @@ class TestFindingTheExcerptFoldersItself(unittest.TestCase):
                 every = [*carved, straggler, unrecorded, *wholes]
 
                 video_kinds.run(probe=_probe({v.stem: 900.0 for v in every}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 kinds = {v.name: recorded_kind(sidecar.read(sidecar.sidecar_path(v))) for v in every}
             assert kinds["carved-4.mp4"] == EXCERPT
@@ -582,7 +582,7 @@ class TestFindingTheExcerptFoldersItself(unittest.TestCase):
                 wholes = [self._batch(lib, "batch", f"whole-{i}.mp4") for i in range(3)]
 
                 video_kinds.run(probe=_probe({v.stem: 900.0 for v in [carved, *wholes]}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 kinds = {
                     v.name: recorded_kind(sidecar.read(sidecar.sidecar_path(v)))
@@ -602,7 +602,7 @@ class TestFindingTheExcerptFoldersItself(unittest.TestCase):
                 write_sidecar(sidecar.sidecar_path(carved), {"clip": {"full_video": str(source)}})
 
                 video_kinds.run(probe=_probe({v.stem: 900.0 for v in [*wholes, source, carved]}),
-                                orientation_probe=_orientation_unknown)
+                                geometry_probe=_geometry_unknown)
 
                 kind = recorded_kind(sidecar.read(sidecar.sidecar_path(source)))
             assert kind == FULL_LENGTH
@@ -616,10 +616,10 @@ def test_in_a_reorganized_library_the_folder_a_non_ai_video_is_filed_in_says_its
     with override_config(FILING=filing, VIDEO_LIBRARY_DIR=filing.items, VIDEO_SEARCH_ROOT=tmp_path,
                          METADATA_DIR=filing.records, GENAU_SOURCE=GENAU_SOURCE):
         result = video_kinds.run(probe=_probe({"video one": 30.0, "video two_apo8_iris2": 1800.0}),
-                                 orientation_probe=_orientation_unknown)
+                                 geometry_probe=_geometry_unknown)
         recorded = {video: sidecar.read(sidecar.sidecar_path(video)) for video in (clip, whole)}
 
     assert result.recorded == 2
     assert [recorded_kind(recorded[clip]), recorded_kind(recorded[whole])] == [EXCERPT, FULL_LENGTH]
-    assert [video_kind.orientation_of(recorded[clip]), video_kind.orientation_of(recorded[whole])] == [
+    assert [video_kind.geometry_of(recorded[clip]), video_kind.geometry_of(recorded[whole])] == [
         "portrait", "landscape"]

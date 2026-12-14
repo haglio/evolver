@@ -22,7 +22,7 @@ def _waiting(library: Path, name: str = "video one.mp4", filed: str = FILED) -> 
 def test_an_arrival_is_filed_among_the_originals_under_the_geometry_it_measures(tmp_path):
     waiting = _waiting(tmp_path)
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape")
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape")
 
     assert (tmp_path / "items/originals" / FILED.format("landscape") / "video one.mp4").read_bytes() == b"a video"
     assert not waiting.exists()
@@ -40,7 +40,7 @@ def test_its_record_and_funscript_are_filed_with_it(tmp_path):
         kept.parent.mkdir(parents=True)
         kept.write_text(name, encoding="utf-8")
 
-    arrivals.run(tmp_path / "items", orientation_of=lambda video: "portrait")
+    arrivals.run(tmp_path / "items", geometry_of=lambda video: "portrait")
 
     assert _beside(tmp_path, "metadata/originals", "portrait", "video one.json").read_text(
         encoding="utf-8") == "video one.json"
@@ -51,7 +51,7 @@ def test_its_record_and_funscript_are_filed_with_it(tmp_path):
 def test_an_arrival_whose_shape_cannot_be_measured_waits_in_the_inbox(tmp_path):
     waiting = _waiting(tmp_path)
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "unknown")
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "unknown")
 
     assert waiting.is_file()
     assert (result.moved, result.skipped_unknown) == (0, 1)
@@ -63,7 +63,7 @@ def test_a_copy_origenerator_sent_of_an_item_it_already_filed_is_left_for_enhanc
     original.parent.mkdir(parents=True)
     original.write_bytes(b"a video")
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "portrait")
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "portrait")
 
     assert sent.is_file()
     assert result.moved == 0
@@ -75,7 +75,7 @@ MADE_IN_ORIGENERATOR = "videos/2D/{}/AI/origenerator/a_workflow"
 def test_a_copy_origenerator_sent_stays_to_be_enhanced_while_its_original_cannot_be_seen(tmp_path):
     sent = _waiting(tmp_path, filed=MADE_IN_ORIGENERATOR)
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "portrait")
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "portrait")
 
     assert sent.is_file()
     assert not (tmp_path / "items/originals" / MADE_IN_ORIGENERATOR.format("portrait") / sent.name).exists()
@@ -85,7 +85,7 @@ def test_a_copy_origenerator_sent_stays_to_be_enhanced_while_its_original_cannot
 def test_an_arrival_written_to_in_the_last_minutes_is_left_as_still_downloading(tmp_path):
     waiting = _waiting(tmp_path)
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape",
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape",
                           now=lambda: LAST_WRITTEN + arrivals.QUIET_SECONDS - 1)
 
     assert waiting.is_file()
@@ -96,8 +96,8 @@ def test_an_arrival_is_held_open_for_as_long_as_any_program_has_it_open(tmp_path
     waiting = _waiting(tmp_path)
 
     with waiting.open("rb"):
-        while_open = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape")
-    once_closed = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape")
+        while_open = arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape")
+    once_closed = arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape")
 
     assert (while_open.moved, once_closed.moved) == (0, 1)
 
@@ -107,7 +107,7 @@ def test_a_vr_arrival_is_filed_under_the_projection_its_name_says_without_being_
     _waiting(tmp_path, "video one_360.mp4", in_vr)
     _waiting(tmp_path, "video two.mp4", in_vr)
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "unknown")
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "unknown")
 
     originals = tmp_path / "items/originals"
     assert (originals / in_vr.format("equirect_360") / "video one_360.mp4").is_file()
@@ -125,7 +125,7 @@ def test_a_flick_that_arrives_with_sound_has_its_sound_saved_once(tmp_path):
     saved = []
 
     with patch("util.genau_flicks.has_sound", return_value=True),             patch("util.genau_flicks.save_as_mp3", side_effect=lambda flick, mp3: saved.append((flick, mp3))):
-        arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape")
+        arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape")
 
     assert saved == [(tmp_path / "items/originals" / cut.format("landscape") / "flick one.mp4",
                       its_sound / "flick one.mp3")]
@@ -135,7 +135,7 @@ def test_a_video_that_arrives_is_never_asked_for_its_sound(tmp_path):
     _waiting(tmp_path)
 
     with patch("util.genau_flicks.has_sound", side_effect=AssertionError("a video keeps no sound of its own")):
-        assert arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape").moved == 1
+        assert arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape").moved == 1
 
 
 CUT = "flicks/2D/{}/non_AI/genaumacher/other"
@@ -159,7 +159,7 @@ def test_a_cut_genaumacher_recorded_and_saved_the_sound_of_is_filed_without_the_
     _its_sound(tmp_path).parent.mkdir(parents=True)
     _its_sound(tmp_path).write_bytes(b"its sound")
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape",
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape",
                           now=lambda: RIGHT_AFTER_IT_WAS_WRITTEN)
 
     assert result.moved == 1
@@ -169,7 +169,7 @@ def test_a_cut_genaumacher_recorded_and_saved_the_sound_of_is_filed_without_the_
 def test_a_cut_whose_sound_genaumacher_has_yet_to_save_waits_as_a_download_does(tmp_path):
     waiting = _cut_genaumacher_recorded(tmp_path)
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape",
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape",
                           now=lambda: RIGHT_AFTER_IT_WAS_WRITTEN)
 
     assert (result.moved, waiting.is_file()) == (0, True)
@@ -180,7 +180,7 @@ def test_a_cut_no_record_says_genaumacher_made_waits_as_a_download_does(tmp_path
     _its_sound(tmp_path).parent.mkdir(parents=True)
     _its_sound(tmp_path).write_bytes(b"its sound")
 
-    result = arrivals.run(tmp_path / "items", orientation_of=lambda video: "landscape",
+    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape",
                           now=lambda: RIGHT_AFTER_IT_WAS_WRITTEN)
 
     assert (result.moved, waiting.is_file()) == (0, True)

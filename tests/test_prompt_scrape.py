@@ -28,8 +28,8 @@ class TestPromptScrape(unittest.TestCase):
     def _dirs(self, root):
         return self._ai_dir(root) / "1_sorted", root / "videos" / "metadata"
 
-    def _make_video(self, sorted_dir, source, orient, name):
-        video = sorted_dir / source / orient / name
+    def _make_video(self, sorted_dir, source, geometry, name):
+        video = sorted_dir / source / geometry / name
         video.parent.mkdir(parents=True, exist_ok=True)
         video.write_text("x", encoding="utf-8")
         return video
@@ -42,8 +42,8 @@ class TestPromptScrape(unittest.TestCase):
                                KINO_DIR=root / "videos" / "videos" / "kino",
                                ORIGENERATOR_DB_PATH=root / "gallery.db")
 
-    def _upscale(self, root, orient, source, stem):
-        return root / "videos" / "videos" / "kino" / "2D" / "AI" / orient / source / f"{stem}_topaz.mp4"
+    def _upscale(self, root, geometry, source, stem):
+        return root / "videos" / "videos" / "kino" / "2D" / "AI" / geometry / source / f"{stem}_topaz.mp4"
 
     def _run(self, root, fetch, *, gallery=None, browser=Path("chrome.exe")):
         self.staged = ScrapedRecords(root / "state" / "scraped.json")
@@ -71,7 +71,7 @@ class TestPromptScrape(unittest.TestCase):
             assert self.staged.staged(upscale) == {"video": {"prompt": "video prompt text", "model": "Video v3", "seed": "123", "created": "2026-03-21"}, "source_image": {"positive_prompt": "positive prompt text", "negative_prompt": "negative prompt text", "model": "X Dream", "seed": "999", "created": "2026-03-26", "style": "Realistic", "creativity": "Balance"}}
             assert list(metadata_dir.rglob("*")) == []
 
-    def test_a_video_outside_an_orientation_folder_has_no_place_for_its_record_and_is_never_scraped(self):
+    def test_a_video_outside_a_geometry_folder_has_no_place_for_its_record_and_is_never_scraped(self):
         with workspace_temp_dir() as root:
             sorted_dir, _metadata_dir = self._dirs(root)
             self._make_video(sorted_dir, config.PROVIDER_SOURCE, "extras", "stray.mp4")

@@ -295,7 +295,7 @@ def make_run_record(**overrides):
 IDLE_SECONDS_AWAY = 10_000.0
 
 _PROBE_DEFAULTS = {
-    "videoai": "", "orientation": "landscape", "duration": 100.0, "free_bytes": 10**15,
+    "videoai": "", "geometry": "landscape", "duration": 100.0, "free_bytes": 10**15,
     "popen": None, "is_running": True, "image": "ffmpeg.exe", "terminate": True,
     "topaz_pids": (), "arguments": (), "available_ram": 64.0,
     "idle_seconds": IDLE_SECONDS_AWAY, "computer_started_at": 0.0, "pcloud_started_at": None, "upload": Upload.NOT_PCLOUDS,
@@ -323,8 +323,8 @@ def probes(**given):
         "resume": stack.enter_context(process_resumed(return_value=True)),
         "videoai": stack.enter_context(
             patch("util.ffprobe.videoai_tag", return_value=options["videoai"])),
-        "orientation": stack.enter_context(
-            patch("util.ffprobe.orientation_of", return_value=options["orientation"])),
+        "geometry": stack.enter_context(
+            patch("util.ffprobe.geometry_of", return_value=options["geometry"])),
         "duration": stack.enter_context(
             patch("util.ffprobe.duration_seconds", return_value=options["duration"])),
         "free_bytes": stack.enter_context(

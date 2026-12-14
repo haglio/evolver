@@ -14,7 +14,7 @@ from app_support.win32 import seconds_since_input
 import config
 from tasks.nonai_files import StageFiles
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, queue_key
-from util import ffprobe, nonai_job, nonai_library, orientation, provenance, system_resources, topaz
+from util import ffprobe, geometries, nonai_job, nonai_library, provenance, system_resources, topaz
 from util.media_files import partial_path, remove_partial_files
 
 log = logging.getLogger(__name__)
@@ -148,8 +148,8 @@ def delete_tmp(tmp: Path) -> None:
         log.exception("Could not delete partial output %s yet.", tmp)
 
 
-def launch(source: Path, tmp: Path, orient: str) -> int:
-    ffmpeg, *arguments = topaz.command(source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, orient))
+def launch(source: Path, tmp: Path, geometry: str) -> int:
+    ffmpeg, *arguments = topaz.command(source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometry))
     with open(config.NONAI_FFMPEG_LOG, "w", encoding="utf-8") as ffmpeg_log:
         proc = subprocess.Popen(
             [ffmpeg, *_LOG_WARNINGS_AND_PROGRESS_ONLY, *arguments],
@@ -169,21 +169,21 @@ def waits_for_pcloud(source: Path) -> StartAttempt:
 def start(queued_video: QueuedVideo, files: StageFiles, *, on_request: bool = False) -> bool:
     source = queued_video.path
     expected_duration = ffprobe.duration_seconds(source, ffprobe.ANSWERING)
-    orient = ffprobe.orientation_of(source, ffprobe.ANSWERING)
+    geometry = ffprobe.geometry_of(source, ffprobe.ANSWERING)
     if ffprobe.videoai_tag(source, ffprobe.ANSWERING):
         add_to_skip_list(files.skip_list, source,
                              "already carries a Topaz videoai tag")
         return False
-    if expected_duration is None or orient == orientation.UNKNOWN:
+    if expected_duration is None or geometry == geometries.UNKNOWN:
         add_to_skip_list(files.skip_list, source,
-                             "ffprobe could not read duration or orientation")
+                             "ffprobe could not read duration or geometry")
         return False
 
     out = _output_path(source, queued_video.bucket)
     tmp = partial_path(_unfinished_encodes(), source.stem)
     tmp.parent.mkdir(parents=True, exist_ok=True)
     nonai_job.bump_attempts(files.attempts, queue_key(source))
-    pid = launch(source, tmp, orient)
+    pid = launch(source, tmp, geometry)
     job = nonai_job.Job.started(
         pid=pid, source=source, tmp=tmp, out=out, expected_duration=expected_duration,
         started_at=time.time(),

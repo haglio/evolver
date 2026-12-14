@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from util import orientation, topaz
+from util import geometries, topaz
 
 NOTHING_TO_DO = "nothing to do"
 DONE, WRONG, FOUND = "done", "wrong", "found"
@@ -113,7 +113,7 @@ def nothing_to_do(found: list[str]) -> str:
     return f"{NOTHING_TO_DO} ({', '.join(found)})" if found else NOTHING_TO_DO
 
 
-_NEITHER = f"{orientation.PORTRAIT} nor {orientation.LANDSCAPE}"
+_NEITHER = f"{geometries.PORTRAIT} nor {geometries.LANDSCAPE}"
 
 SENTENCES: dict[str, Sentence] = {
     "strays": Sentence((

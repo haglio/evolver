@@ -5,7 +5,7 @@ import unittest
 import pytest
 from app_support.video_kind import EXCERPT, FULL_LENGTH
 
-from util import orientation, video_kind
+from util import geometries, video_kind
 
 
 class TestRecording(unittest.TestCase):
@@ -49,27 +49,27 @@ class TestTheRunningTime(unittest.TestCase):
             video_kind.timed({}, -1.0)
 
 
-class TestTheOrientation(unittest.TestCase):
-    def test_reads_the_orientation_off_the_video_block(self):
-        assert video_kind.orientation_of({"video": {"orientation": orientation.PORTRAIT}}) == orientation.PORTRAIT
+class TestTheGeometry(unittest.TestCase):
+    def test_reads_the_geometry_off_the_video_block(self):
+        assert video_kind.geometry_of({"video": {"orientation": geometries.PORTRAIT}}) == geometries.PORTRAIT
 
     def test_a_sidecar_that_records_none_reads_as_nothing(self):
-        assert video_kind.orientation_of({"video": {"type": EXCERPT}}) == ""
-        assert video_kind.orientation_of({}) == ""
+        assert video_kind.geometry_of({"video": {"type": EXCERPT}}) == ""
+        assert video_kind.geometry_of({}) == ""
 
-    def test_a_word_that_is_neither_orientation_reads_as_nothing(self):
-        assert video_kind.orientation_of({"video": {"orientation": orientation.UNKNOWN}}) == ""
+    def test_a_word_that_is_neither_geometry_reads_as_nothing(self):
+        assert video_kind.geometry_of({"video": {"orientation": geometries.UNKNOWN}}) == ""
 
-    def test_orienting_keeps_the_rest_of_the_block_and_the_payload(self):
+    def test_giving_a_geometry_keeps_the_rest_of_the_block_and_the_payload(self):
         payload = {"video": {"type": EXCERPT}, "version": {"group": "g"}}
 
-        oriented = video_kind.oriented(payload, orientation.LANDSCAPE)
+        with_geometry = video_kind.with_geometry(payload, geometries.LANDSCAPE)
 
-        assert oriented == {"video": {"type": EXCERPT, "orientation": orientation.LANDSCAPE}, "version": {"group": "g"}}
+        assert with_geometry == {"video": {"type": EXCERPT, "orientation": geometries.LANDSCAPE}, "version": {"group": "g"}}
         assert payload == {"video": {"type": EXCERPT}, "version": {"group": "g"}}
 
     def test_the_third_answer_is_never_written_down(self):
-        with pytest.raises(ValueError, match="not an orientation: 'unknown'"):
-            video_kind.oriented({}, orientation.UNKNOWN)
+        with pytest.raises(ValueError, match="not a geometry: 'unknown'"):
+            video_kind.with_geometry({}, geometries.UNKNOWN)
 
 

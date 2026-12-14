@@ -123,7 +123,7 @@ def test_an_original_left_beside_its_enhanced_version_goes_to_the_archive_once_o
     assert (library / "archive/originals" / FULL / "video one.mp4").is_file()
 
 
-def test_an_original_of_the_other_orientation_is_not_taken_for_the_original_of_an_enhanced_version(library):
+def test_an_original_of_the_other_geometry_is_not_taken_for_the_original_of_an_enhanced_version(library):
     portrait = "videos/2D/portrait/non_AI/full/other"
     landscape_original = make_video(library / "items/originals" / FULL / "video one.mp4")
     make_video(library / "items/originals" / portrait / "video one.mp4")

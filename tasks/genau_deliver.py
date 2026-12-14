@@ -40,9 +40,9 @@ def _fresh_upscales(genau_sorted_dir: Path):
 
 def _sorted_copies_by_stem(genau_sorted_dir: Path) -> dict[str, Path]:
     found: dict[str, Path] = {}
-    for orient_dir in child_dirs(genau_sorted_dir):
-        for candidate in sorted(listed_videos(orient_dir)):
-            if candidate.parent == orient_dir:
+    for geometry_dir in child_dirs(genau_sorted_dir):
+        for candidate in sorted(listed_videos(geometry_dir)):
+            if candidate.parent == geometry_dir:
                 found.setdefault(candidate.stem, candidate)
     return found
 

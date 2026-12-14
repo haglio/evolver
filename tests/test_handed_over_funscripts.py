@@ -32,7 +32,7 @@ class TestAFunscriptHandedOverWithItsClip(unittest.TestCase):
                 touch_video(lane / "made_00001.funscript")
 
                 stray_files.run()
-                with patch("tasks.sort.orientation_of", return_value="portrait"):
+                with patch("tasks.sort.geometry_of", return_value="portrait"):
                     sort.run(gallery=FakeGallery())
                 upscale = touch_video(lanes.upscale_of(
                     lanes.ORIGENERATOR_SOURCE, "portrait", "made_00001"))
@@ -62,7 +62,7 @@ class TestAFunscriptHandedOverWithItsClip(unittest.TestCase):
                 (lane / "made_00001.funscript").write_text("again", encoding="utf-8")
 
                 stray_files.run()
-                with patch("tasks.sort.orientation_of", return_value="portrait"):
+                with patch("tasks.sort.geometry_of", return_value="portrait"):
                     sort.run(gallery=FakeGallery())
                 synced = scripts_sync.run()
 

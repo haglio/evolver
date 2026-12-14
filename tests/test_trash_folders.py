@@ -70,7 +70,7 @@ class TestWhereAVideoMarkedTrashCameFrom(_InALibrary):
         assert found.restores_to == self.lib.kino_upscales / "portrait" / "example-source-two" / "loop_3_topaz.mp4"
         assert found.upscaled_from == self.lib.sorted_dir / "example-source-two" / "portrait" / "loop_3.mkv"
 
-    def test_a_copy_left_outside_the_orientation_folders_is_no_upscale_s_source(self):
+    def test_a_copy_left_outside_the_geometry_folders_is_no_upscale_s_source(self):
         touch_video(self.lib.sorted_dir / "example-source" / "loop_4.mp4")
         touch_video(self.lib.trash / "loop_4_topaz.mp4")
 

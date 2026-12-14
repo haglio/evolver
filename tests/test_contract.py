@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app_support import favorites, video_ids, watch_weights
 from app_support.video_kind import EXCERPT, TYPES
-from shared_ui.orientation import ORIENTATIONS, PORTRAIT
+from shared_ui.geometry import GEOMETRIES, PORTRAIT
 
 import config
 from tests.temp_helpers import workspace_temp_dir
@@ -55,8 +55,8 @@ class TheLibraryRecord(unittest.TestCase):
     def test_every_kind_it_names_is_one_this_repo_records(self):
         assert self.record["video_kinds"] == list(TYPES)
 
-    def test_the_orientations_it_names_are_the_familys_two_words(self):
-        assert self.record["video_orientations"] == list(ORIENTATIONS)
+    def test_the_geometries_it_names_are_the_familys_two_words(self):
+        assert self.record["video_geometries"] == list(GEOMETRIES)
 
     def test_the_field_the_reader_writes_is_the_one_this_repo_clears(self):
         video = self.record["blocks"][video_kind.BLOCK]
@@ -75,10 +75,10 @@ class TheLibraryRecord(unittest.TestCase):
         assert set(written) <= set(self.record["top_level_keys"])
         assert self.record["top_level_written_by_the_reader"] == written
 
-    def test_the_kind_the_running_time_and_the_orientation_sit_where_it_says(self):
-        stamped = video_kind.oriented(
+    def test_the_kind_the_running_time_and_the_geometry_sit_where_it_says(self):
+        stamped = video_kind.with_geometry(
             video_kind.timed(video_kind.stamped({}, EXCERPT), 12.5), PORTRAIT)
-        own = {video_kind.FIELD, video_kind.DURATION_FIELD, video_kind.ORIENTATION_FIELD}
+        own = {video_kind.FIELD, video_kind.DURATION_FIELD, video_kind.RECORDED_GEOMETRY_KEY}
 
         assert set(stamped[video_kind.BLOCK]) == own
         declared = self.record["blocks"][video_kind.BLOCK]["fields"]

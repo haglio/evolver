@@ -167,7 +167,7 @@ class RecordsNameNoKindOrNoShape(Exception):
 
 
 def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHERE, *,
-            shape_measured: Callable[[Path], str] = ffprobe.orientation_of) -> Plan:
+            shape_measured: Callable[[Path], str] = ffprobe.geometry_of) -> Plan:
     sizes = _sizes_of_every_file_under(was.filing.records.parent, was.kept_only_in_pcloud)
     found = _Found(was)
     found.take(chain(_planned_elsewhere(elsewhere, was, sizes), _placed(was, sizes, elsewhere),
@@ -264,7 +264,7 @@ def _place_of_an_ai_video(stage: str, shape: str, source: str, was: AsItWas) -> 
 
 def _place_of_a_non_ai_video(video: Path, was: AsItWas, record: dict) -> Place | str:
     category = _CATEGORY_OF_A_KIND.get(recorded.kind_of(record))
-    shape = recorded.orientation_of(record)
+    shape = recorded.geometry_of(record)
     if category is None or not shape:
         return _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE
     stage = library_layout.ENHANCED if is_processed_stem(video.stem) else library_layout.ORIGINALS
@@ -369,7 +369,7 @@ def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhe
             if not vr and not cut.is_relative_to(flick_folder.non_ai_flicks_in(kept_in)):
                 continue
             record = read_json_or_empty(was.filing.record_of(cut))
-            geometry = vr_projection.filed_under(cut.name, record) if vr else recorded.orientation_of(record)
+            geometry = vr_projection.filed_under(cut.name, record) if vr else recorded.geometry_of(record)
             if not geometry:
                 yield Left(cut, ITS_RECORD_NAMES_NO_SHAPE)
                 continue
