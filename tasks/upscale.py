@@ -331,8 +331,8 @@ def _promote_the_output(in_file: Path, tmp: Path, out: Path,
     mp4_index.put_the_index_in_front(tmp)
     try:
         retry_while_in_use(partial(take_its_place, tmp, out))
-    except OSError:
-        log.info("FAILED (a player still holds the enhanced video it replaces): %s", out)
+    except OSError as refused:
+        log.info("FAILED (it could not be put in place, %s): %s", refused, out)
         return _Outcome.FAILED
     else:
         log.info("Wrote: %s", out)
