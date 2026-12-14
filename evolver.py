@@ -435,24 +435,26 @@ def withdraw_upscale_now() -> None:
 @dataclass(frozen=True)
 class _Watchers:
     on_start: Callable[[str], None] | None
-    on_complete: Callable[[str, object | None, float, str], None] | None
+    on_complete: Callable[[StageRecord], None] | None
     should_stop: Callable[[], bool] | None
     tell_of_changes: Callable[[str], None]
+    on_begin: Callable[[datetime, int | None], None] | None = None
 
 
 def run_pipeline(
     on_stage_start: Callable[[str], None] | None = None,
-    on_stage_complete: Callable[[str, object | None, float, str], None] | None = None,
+    on_stage_complete: Callable[[StageRecord], None] | None = None,
     on_stage_progress: Callable[[str, int, int], None] | None = None,
     nonai_enabled: bool | None = None,
     should_stop: Callable[[], bool] | None = None,
     *,
     stages: Sequence[Stage] = STAGES,
     tell_of_changes: Callable[[str], None] | None = None,
+    on_run_start: Callable[[datetime, int | None], None] | None = None,
 ) -> PipelineResult:
     this_run = ThisRun(nonai_enabled=nonai_enabled, on_progress=on_stage_progress)
     watchers = _Watchers(on_stage_start, on_stage_complete, should_stop,
-                         tell_of_changes or _show_the_unmeant_changes)
+                         tell_of_changes or _show_the_unmeant_changes, on_run_start)
     with run_lock.held(config.PIPELINE_LOCK_FILE):
         return _run_stages(stages, this_run, watchers)
 
@@ -464,6 +466,8 @@ def _run_stages(stages: Sequence[Stage], this_run: ThisRun, watchers: _Watchers)
     log_path = config.LOG_FILE
     log_start = run_log.size(log_path)
     log.info(run_log.banner(run_log.run_id(started_at)))
+    if watchers.on_begin:
+        watchers.on_begin(started_at, log_start)
 
     records: list[StageRecord] = []
     try:
@@ -497,18 +501,21 @@ def _run_stage(stage: Stage, this_run: ThisRun, watchers: _Watchers) -> StageRec
     if isinstance(outcome, StageResult):
         unmeant_changes.extend(outcome.unexpected_library_changes)
     if isinstance(outcome, Skipped):
-        if watchers.on_complete:
-            watchers.on_complete(stage.key, None, 0.0, SKIPPED)
-        return StageRecord(stage.key, SKIPPED, 0.0, skip_reason=outcome.reason)
+        return _told(watchers, StageRecord(stage.key, SKIPPED, 0.0, skip_reason=outcome.reason))
     for message in unmeant_changes:
         watchers.tell_of_changes(message)
 
-    elapsed = time.monotonic() - t0
-    status = _status_of(outcome)
-    if watchers.on_complete:
-        watchers.on_complete(stage.key, outcome, elapsed, status)
+    record = StageRecord(stage.key, _status_of(outcome), time.monotonic() - t0, outcome,
+                         ran_out_of_time=ran_out_of_time())
+    _told(watchers, record)
     logging.getLogger(__name__).info("")
-    return StageRecord(stage.key, status, elapsed, outcome, ran_out_of_time=ran_out_of_time())
+    return record
+
+
+def _told(watchers: _Watchers, record: StageRecord) -> StageRecord:
+    if watchers.on_complete:
+        watchers.on_complete(record)
+    return record
 
 
 def _checked_if_asked(stage: Stage, tell: Callable[[str], None]):

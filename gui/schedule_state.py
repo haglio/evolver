@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from gui.run_record import GOING_WORDS
+
 RUNNING = "running"
 PAUSED = "paused"
 SCHEDULED = "scheduled"
@@ -43,7 +45,7 @@ class ScheduleStatus:
 
     def activity(self) -> str:
         if self.state == RUNNING:
-            return "Running..."
+            return GOING_WORDS
         if self.state == PAUSED:
             return "Paused"
         return self.next_run_text()

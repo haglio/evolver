@@ -112,7 +112,7 @@ class TestAppStartup:
 class TestRetiringAnApp:
     def test_its_windows_are_gone_when_the_teardown_returns(self):
         app = build_evolver_app(SimpleNamespace(addfinalizer=lambda _finalizer: None))
-        with patch("gui.app.run_log.read_run", return_value=""):
+        with patch("gui.run_record.run_log.read_run", return_value=""):
             app._show_run_log(make_run_record())
         windows = {app._window, app._log_window}
 
@@ -202,7 +202,7 @@ class TestQuitting:
 class TestTheRunLogWindow:
     def test_a_second_runs_log_closes_the_first(self, request):
         app = build_evolver_app(request)
-        with patch("gui.app.run_log.read_run", return_value=""):
+        with patch("gui.run_record.run_log.read_run", return_value=""):
             app._show_run_log(make_run_record())
             first = app._log_window
             app._show_run_log(make_run_record())
@@ -691,7 +691,7 @@ def _the_queue_window(app):
 
 
 def _the_log_window(app):
-    with patch("gui.app.run_log.read_run", return_value=""):
+    with patch("gui.run_record.run_log.read_run", return_value=""):
         app._show_run_log(make_run_record())
 
 

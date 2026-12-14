@@ -28,7 +28,7 @@ from gui.presence_throttle import PresenceThrottle
 from gui.queue_controller import QueueController
 from gui.run_controller import RunController
 from gui.run_history import RunHistory
-from gui.run_record import RunRecord, format_run_label
+from gui.run_record import RunRecord, run_label
 from gui.scheduler import PipelineScheduler
 from gui.settings import EvolverSettings
 from gui.settings_dialog import SettingsDialog
@@ -36,7 +36,7 @@ from gui.sign_in_notice import SignInNotice
 from gui.single_instance import InstanceGateway, Outcome
 from gui.stats_window import StatsWindow
 from gui.tray import EvolverTray
-from util import crash_log, run_log
+from util import crash_log
 from util.alert import show_error
 
 log = logging.getLogger(__name__)
@@ -137,6 +137,9 @@ class EvolverApp:
         self._queue.run_wanted.connect(self._runs.start_when_free)
         self._queue.presence_poll_wanted.connect(self._presence.poll)
         self._runs.run_ended.connect(self._scheduler.mark_idle)
+        self._runs.run_began.connect(self._window.show_run_going)
+        self._runs.stage_finished.connect(self._window.add_finished_stage)
+        self._runs.run_failed.connect(self._window.drop_run_going)
         self._runs.run_finished.connect(self._window.add_run)
         self._runs.run_ended.connect(self._queue.refresh)
 
@@ -242,11 +245,10 @@ class EvolverApp:
             self._log_window.close()
             self._log_window.deleteLater()
         log_path = config.LOG_FILE
-        text = run_log.read_run(
-            log_path, record.id, record.log_start, record.log_end)
+        text = record.lines_in(log_path)
         note = "" if text is not None else _unmarked_note(record, log_path)
         self._log_window = RunLogWindow(
-            format_run_label(record.started_at, record.duration_seconds),
+            run_label(record),
             text or "", note, self._window,
         )
         self._log_window.show()

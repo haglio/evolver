@@ -16,6 +16,9 @@ from util import run_log
 
 log = logging.getLogger(__name__)
 
+GOING = "running"
+GOING_WORDS = "Running..."
+
 
 @dataclass
 class RunRecord:
@@ -37,19 +40,7 @@ class RunRecord:
         started_at = started.strftime("%Y-%m-%dT%H:%M:%S")
         finished_at = finished.strftime("%Y-%m-%dT%H:%M:%S")
 
-        stages = []
-        for sr in result.stages:
-            stage_dict: dict[str, Any] = {
-                "name": sr.name,
-                "status": sr.status,
-                "duration_seconds": sr.duration_seconds,
-                "result": result_to_dict(sr.result),
-            }
-            if sr.skip_reason:
-                stage_dict["skip_reason"] = sr.skip_reason
-            if sr.ran_out_of_time:
-                stage_dict["ran_out_of_time"] = True
-            stages.append(stage_dict)
+        stages = [stage_entry(sr) for sr in result.stages]
 
         return cls(
             id=run_id,
@@ -62,6 +53,43 @@ class RunRecord:
             log_start=result.log_start,
             log_end=result.log_end,
         )
+
+    @classmethod
+    def going(cls, started: datetime, log_start: int | None, trigger: str = "scheduled") -> RunRecord:
+        return cls(
+            id=run_log.run_id(started),
+            started_at=started.strftime("%Y-%m-%dT%H:%M:%S"),
+            finished_at="",
+            duration_seconds=0.0,
+            trigger=trigger,
+            status=GOING,
+            log_start=log_start,
+        )
+
+    @property
+    def is_going(self) -> bool:
+        return self.status == GOING
+
+    def add_stage(self, stage) -> None:
+        self.stages.append(stage_entry(stage))
+
+    def lines_in(self, log_path: Path) -> str | None:
+        end = run_log.size(log_path) if self.is_going else self.log_end
+        return run_log.read_run(log_path, self.id, self.log_start, end)
+
+
+def stage_entry(stage) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "name": stage.name,
+        "status": stage.status,
+        "duration_seconds": stage.duration_seconds,
+        "result": result_to_dict(stage.result),
+    }
+    if stage.skip_reason:
+        entry["skip_reason"] = stage.skip_reason
+    if stage.ran_out_of_time:
+        entry["ran_out_of_time"] = True
+    return entry
 
 
 def utc_time(stamp: str) -> datetime:
@@ -80,8 +108,9 @@ def format_run_start(started_at: str) -> str:
     return when_words(utc_time(started_at), zone=display_zone())
 
 
-def format_run_label(started_at: str, duration_seconds: float) -> str:
-    return f"{format_run_start(started_at)} ({duration_seconds:.0f}s)"
+def run_label(record: RunRecord) -> str:
+    how_long = GOING_WORDS if record.is_going else f"{record.duration_seconds:.0f}s"
+    return f"{format_run_start(record.started_at)} ({how_long})"
 
 
 def result_to_dict(result: Any) -> dict[str, Any] | None:

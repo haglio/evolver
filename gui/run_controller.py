@@ -16,6 +16,8 @@ STAGE_GRACE_SECONDS = 5.0
 
 class RunController(QObject):
     run_started = Signal()
+    run_began = Signal(object)
+    stage_finished = Signal(str, object)
     run_ended = Signal()
     run_finished = Signal(object)
     run_failed = Signal(str)
@@ -44,6 +46,8 @@ class RunController(QObject):
         self._worker = PipelineWorker(
             trigger=trigger, nonai_enabled=self._nonai_enabled(),
         )
+        self._worker.run_began.connect(self.run_began)
+        self._worker.stage_completed.connect(self.stage_finished)
         self._worker.pipeline_finished.connect(self._on_finished)
         self._worker.pipeline_error.connect(self._on_error)
         self._worker.finished.connect(self._start_what_was_waiting)

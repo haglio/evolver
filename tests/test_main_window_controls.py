@@ -21,8 +21,9 @@ from shared_ui.spacing import BUTTON_GAP, MARGIN_STANDARD
 from shared_ui.testing import questions_answered
 from shared_ui.type_scale import FONT_CODE
 
-from evolver import STAGE_LABELS, STAGE_TOOLTIPS
+from evolver import STAGE_LABELS, STAGE_TOOLTIPS, StageRecord
 from gui.main_window import EvolverMainWindow, RunDetailWidget, details_document
+from gui.run_record import RunRecord
 from gui.schedule_state import ScheduleStatus
 from gui.stage_details import details_of as _summarize_result
 from gui.tray import EvolverTray
@@ -203,6 +204,61 @@ class TestRunHistoryMarks:
         assert self.window._history_list.count() == 2
         assert self.window._history_list.currentRow() == 0
         assert "34" in _words_of(self.window._detail_widget._run_line)
+
+    def _with_one_run_shown(self):
+        self.window = EvolverMainWindow()
+        self.finished = make_run_record(id="2026-07-25T15-10-02", duration_seconds=99.0)
+        with patch("gui.main_window.newest_runs", return_value=[self.finished]):
+            self.window.refresh_history()
+        self.going = RunRecord.going(datetime(2026, 7, 25, 15, 20, 2, tzinfo=UTC), None)
+
+    def test_a_run_going_sits_on_top_reading_running_and_shows_its_details(self):
+        self._with_one_run_shown()
+
+        self.window.show_run_going(self.going)
+
+        assert self.window._history_list.count() == 2
+        assert self.window._history_list.item(0).text().endswith("(Running...)")
+        assert self.window._history_list.currentRow() == 0
+        assert "Running..." in _words_of(self.window._detail_widget._run_line)
+
+    def test_each_stage_of_the_run_going_joins_its_details_as_it_finishes(self):
+        self._with_one_run_shown()
+        self.window.show_run_going(self.going)
+
+        self.window.add_finished_stage("sort", StageRecord("sort", "completed", 1.0))
+
+        assert _row_of(self.window._detail_widget, STAGE_LABELS["sort"]) is not None
+
+    def test_the_run_going_gives_its_row_to_the_run_when_it_finishes(self):
+        self._with_one_run_shown()
+        self.window.show_run_going(self.going)
+        done = make_run_record(id=self.going.id, duration_seconds=34.0)
+
+        self.window.add_run(done)
+
+        assert [self.window._history_list.item(row).text().endswith("(Running...)")
+                for row in range(self.window._history_list.count())] == [False, False]
+        assert self.window._records == [done, self.finished]
+
+    def test_a_run_that_fails_takes_its_running_row_away(self):
+        self._with_one_run_shown()
+        self.window.show_run_going(self.going)
+
+        self.window.drop_run_going()
+
+        assert self.window._history_list.count() == 1
+        assert "99" in _words_of(self.window._detail_widget._run_line)
+
+    def test_an_older_run_he_picked_stays_picked_while_the_run_going_moves_on(self):
+        self._with_one_run_shown()
+        self.window.show_run_going(self.going)
+        self.window._history_list.setCurrentRow(1)
+
+        self.window.add_finished_stage("sort", StageRecord("sort", "completed", 1.0))
+
+        assert self.window._history_list.currentRow() == 1
+        assert "99" in _words_of(self.window._detail_widget._run_line)
 
     def test_closing_the_window_hides_it_to_the_tray_instead(self):
         self.window = EvolverMainWindow()

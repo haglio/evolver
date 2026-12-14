@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import UTC, datetime
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -14,6 +15,7 @@ from shared_ui.testing import appending_to
 import gui.main_window
 from gui.log_window import RunLogWindow
 from gui.main_window import EvolverMainWindow, RunDetailWidget
+from gui.run_record import RunRecord
 from tests.gui_support import build_evolver_app
 from tests.product_sources import gui_modules_imported_by
 from tests.temp_helpers import make_run_record, override_config, workspace_temp_dir
@@ -215,11 +217,24 @@ class TestLogWindowOpens(unittest.TestCase):
         assert self._shown() == ""
         assert "no longer holds" in self.app._log_window._view.placeholderText()
 
+    def test_a_run_still_going_shows_its_lines_so_far_under_a_title_saying_so(self):
+        started = datetime(2026, 7, 25, 15, 20, 2, tzinfo=UTC)
+        self.log.write_bytes(_log_bytes([
+            ("08:20:02", run_log.banner(run_log.run_id(started))),
+            ("08:20:05", "Stage 1 done."),
+        ]))
+
+        with override_config(LOG_FILE=self.log):
+            self.app._show_run_log(RunRecord.going(started, 0))
+
+        assert self._shown().endswith("Stage 1 done.")
+        assert self.app._log_window.windowTitle().endswith("(Running...)")
+
     def test_it_reads_the_configured_log_and_not_a_path_of_its_own(self):
         record = self._marked_record()
 
         with override_config(LOG_FILE=self.log), \
-                patch("gui.app.run_log.read_run", return_value="") as read:
+                patch("gui.run_record.run_log.read_run", return_value="") as read:
             self.app._show_run_log(record)
 
         assert read.call_args.args[0] == self.log
