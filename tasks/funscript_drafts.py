@@ -23,6 +23,7 @@ from util.script_library import (
     delete_script,
     made_by_goblinscript,
     mark_generated,
+    remember_what_was_generated,
     script_path_for_video,
     written_by_no_person,
 )
@@ -38,6 +39,7 @@ GOBLINSCRIPT_FAILED = "goblinscript_failed"
 GOBLINSCRIPT_MISSING = "goblinscript_not_installed"
 HOLD_OFF_AFTER_A_FAILURE_SECONDS = 60 * 60
 DRAFTS_PER_RUN = 60
+REMEMBERED_PER_RUN = 100
 BARELY_MOVING_TRAVEL_PER_SECOND = 20.0
 BARELY_MOVING_SPREAD = 15
 
@@ -304,6 +306,7 @@ class _Settled:
     def __init__(self, library: Library) -> None:
         self._origenerators = library.origenerator_scripts
         self.flat: dict[Path, None] = {}
+        self._remembered = 0
         self._twin = {}
         for ai in lanes.ai_videos():
             self._twin[ai.upscale] = ai.video
@@ -319,6 +322,8 @@ class _Settled:
         if _held_flat_by_goblinscript(script):
             self.flat[script] = None
             return False
+        if made_by_goblinscript(script) and self._remembered < REMEMBERED_PER_RUN:
+            self._remembered += remember_what_was_generated(script)
         return True
 
     def _written_by_no_person_and_not_by_goblinscript(self, script: Path) -> bool:

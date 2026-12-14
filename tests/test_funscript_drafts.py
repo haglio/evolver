@@ -15,6 +15,7 @@ from app_support.testing import process_alive, process_exe
 from tasks import funscript_drafts, vr_draft
 from tasks.script_versions import copy_missing_version_scripts
 from tests.temp_helpers import LaneLibrary, override_config, touch_video
+from util import script_library
 from util.script_library import is_marked_generated, mark_generated
 
 
@@ -564,6 +565,10 @@ def test_a_vr_video_with_a_funscript_in_the_library_is_left_alone(library, vr_fo
     assert (fake.started, result.waiting) == ([], 0)
 
 
+def _mark_holds_contents(script: Path) -> bool:
+    return bool(script_library._mark_of(script)[1])
+
+
 def _written_by(script: Path, creator: str, *, marked: bool = False) -> Path:
     funscript.write(script, {"actions": _ACTIONS, "metadata": {"creator": creator}})
     if marked:
@@ -613,6 +618,37 @@ def test_a_library_funscript_marked_as_written_by_no_person_is_replaced_and_one_
     assert _handed(fake) == [handed_over.name]
     assert funscript.actions_of(funscript.read(machine)) == _ACTIONS[1:]
     assert funscript.read(person)["metadata"]["creator"] == "Jane Doe"
+
+
+def test_a_person_s_funscript_put_over_a_goblinscript_one_marked_before_its_contents_were_remembered_is_kept(
+        library, goblin_home, tmp_path):
+    video = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+    script = _script_for(library, video)
+    script.parent.mkdir(parents=True, exist_ok=True)
+    mark_generated(script)
+    _written_by(script, "GoblinScript v0.6.0")
+    fake = FakeGoblin()
+    _drafted(goblin_home, tmp_path, fake)
+
+    _written_by(script, "Jane Doe")
+    _drafted(goblin_home, tmp_path, fake)
+
+    assert (fake.started, funscript.read(script)["metadata"]["creator"]) == ([], "Jane Doe")
+
+
+def test_one_run_remembers_the_contents_of_only_so_many_goblinscript_funscripts(
+        library, goblin_home, tmp_path, monkeypatch):
+    monkeypatch.setattr(funscript_drafts, "REMEMBERED_PER_RUN", 1)
+    folder = library.kino_upscales / "portrait" / "example-source"
+    scripts = [_script_for(library, touch_video(folder / f"video {n}_topaz.mp4")) for n in ("one", "two")]
+    for script in scripts:
+        script.parent.mkdir(parents=True, exist_ok=True)
+        mark_generated(script)
+        _written_by(script, "GoblinScript v0.6.0")
+
+    _drafted(goblin_home, tmp_path, FakeGoblin())
+
+    assert sorted(_mark_holds_contents(script) for script in scripts) == [False, True]
 
 
 def test_a_kino_video_whose_sorted_video_has_only_a_funscript_no_person_wrote_is_drafted(
