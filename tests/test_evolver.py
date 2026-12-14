@@ -145,15 +145,23 @@ class TestTheListOfStagesRunsItself:
 
         assert started == ["first", "second"]
 
+    def test_the_run_is_announced_with_the_start_its_record_will_carry_before_any_stage(self):
+        heard = []
+
+        result = _run(_made_up("first"), on_run_start=lambda *begun: heard.append(begun),
+                      on_stage_start=heard.append)
+
+        assert heard == [(result.started_at, result.log_start), "first"]
+
     def test_each_stage_reports_what_it_did_how_long_it_took_and_how_it_went(self):
         did = _Done(wants_an_eye=True)
         completed = Mock()
 
         _run(_made_up("first", run=lambda _: did), on_stage_complete=completed)
 
-        key, result, seconds, status = completed.call_args.args
-        assert (key, result, status) == ("first", did, "warning")
-        assert isinstance(seconds, float)
+        [record] = completed.call_args.args
+        assert (record.name, record.result, record.status) == ("first", did, "warning")
+        assert isinstance(record.duration_seconds, float)
 
     def test_a_stage_that_has_nothing_to_do_is_recorded_as_skipped_with_its_reason(self):
         completed = Mock()
@@ -164,7 +172,7 @@ class TestTheListOfStagesRunsItself:
         record = result.stages[0]
         assert (record.status, record.skip_reason, record.duration_seconds, record.result) == (
             "skipped", "no_pending_work", 0.0, None)
-        completed.assert_called_once_with("first", None, 0.0, "skipped")
+        completed.assert_called_once_with(record)
 
     def test_a_stage_whose_origenerator_step_ran_out_of_time_is_recorded_as_having_run_out(self):
         def never_answers(args, **options):

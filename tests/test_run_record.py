@@ -14,12 +14,12 @@ from gui import run_record
 from gui.run_record import (
     RunRecord,
     every_run,
-    format_run_label,
     newest_runs,
     result_to_dict,
+    run_label,
     save_run,
 )
-from tests.temp_helpers import override_config, workspace_temp_dir
+from tests.temp_helpers import make_run_record, override_config, workspace_temp_dir
 from util import run_log
 
 
@@ -346,21 +346,21 @@ class TestRunRecordFromPipelineResult:
         assert [r.log_start for r in loaded] == [None]
 
 
-class TestFormatRunLabel:
+class TestRunLabel:
     def _in_pacific(self):
         return override_config(DISPLAY_TIMEZONE=ZoneInfo("America/Los_Angeles"))
 
     def test_formats_utc_to_the_configured_zone_in_winter(self):
         with self._in_pacific():
-            assert format_run_label("2026-01-15T06:05:00", 5.0) == "Wed 2026/01/14 22:05 (5s)"
+            assert run_label(make_run_record(started_at="2026-01-15T06:05:00", duration_seconds=5.0)) == "Wed 2026/01/14 22:05 (5s)"
 
     def test_formats_utc_to_the_configured_zone_in_summer(self):
         with self._in_pacific():
-            assert format_run_label("2026-07-15T03:20:00", 12.0) == "Tue 2026/07/14 20:20 (12s)"
+            assert run_label(make_run_record(started_at="2026-07-15T03:20:00", duration_seconds=12.0)) == "Tue 2026/07/14 20:20 (12s)"
 
     def test_rounds_duration_to_integer(self):
         with self._in_pacific():
-            assert format_run_label("2026-03-30T05:20:00", 83.7) == "Sun 2026/03/29 22:20 (84s)"
+            assert run_label(make_run_record(started_at="2026-03-30T05:20:00", duration_seconds=83.7)) == "Sun 2026/03/29 22:20 (84s)"
 
     def test_an_unset_zone_reads_the_computer_s_own(self):
         stamp = "2026-03-30T05:20:00"
@@ -368,7 +368,34 @@ class TestFormatRunLabel:
                     .astimezone().strftime("%a %Y/%m/%d %H:%M"))
 
         with override_config(DISPLAY_TIMEZONE=None):
-            assert format_run_label(stamp, 1.0) == f"{expected} (1s)"
+            assert run_label(make_run_record(started_at=stamp, duration_seconds=1.0)) == f"{expected} (1s)"
+
+
+class TestARunStillGoing:
+    _BEGUN = datetime(2026, 7, 25, 15, 20, 2, tzinfo=UTC)
+
+    def test_it_carries_the_id_start_and_log_mark_its_finished_record_will_carry(self):
+        going = RunRecord.going(self._BEGUN, 4096, trigger="manual")
+
+        assert (going.id, going.started_at, going.log_start, going.trigger) == (
+            run_log.run_id(self._BEGUN), "2026-07-25T15:20:02", 4096, "manual")
+        assert going.is_going
+        assert going.stages == []
+
+    def test_a_finished_run_is_not_going(self):
+        assert not RunRecord.from_pipeline_result(PipelineResult(stages=[])).is_going
+
+    def test_a_finished_stage_joins_it_as_the_finished_record_will_hold_it(self):
+        stage = StageRecord("upscale", "skipped", 0.0, skip_reason="cpu_busy")
+        going = RunRecord.going(self._BEGUN, None)
+
+        going.add_stage(stage)
+
+        assert going.stages == RunRecord.from_pipeline_result(PipelineResult(stages=[stage])).stages
+
+    def test_its_label_reads_running_where_a_finished_run_shows_how_long_it_took(self):
+        with override_config(DISPLAY_TIMEZONE=ZoneInfo("America/Los_Angeles")):
+            assert run_label(RunRecord.going(self._BEGUN, None)) == "Sat 2026/07/25 08:20 (Running...)"
 
 
 class TestWritingARun:

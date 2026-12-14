@@ -48,7 +48,7 @@ from gui.commands import (
     pause_or_resume,
     set_label,
 )
-from gui.run_record import RunRecord, format_run_label, format_run_start, newest_runs
+from gui.run_record import GOING_WORDS, RunRecord, format_run_start, newest_runs, run_label
 from gui.schedule_state import ScheduleStatus
 from gui.stage_details import details_of
 from gui.status_symbols import GRAY, status_icon, symbol_for
@@ -156,9 +156,10 @@ class RunDetailWidget(QWidget):
         self._record = record
         mark, color = symbol_for(record.status)
         status = inline_icon(mark, color=color, size=self._run_line.fontMetrics().height()) if mark else ""
+        duration = GOING_WORDS if record.is_going else f"{record.duration_seconds:.1f}s"
         self._run_line.setText(
             f"{format_run_start(record.started_at)}  |  Trigger: {record.trigger}"
-            f"  |  Duration: {record.duration_seconds:.1f}s  |  Status: {status}"
+            f"  |  Duration: {duration}  |  Status: {status}"
             '  |  (<a href="log">logs</a>)'
         )
         self._run_line.setToolTip(record.status)
@@ -273,6 +274,8 @@ class EvolverMainWindow(QMainWindow):
         self.resize(max(1000, self._width_on_one_row_when_paused()), 600)
 
         self._records: list[RunRecord] = []
+        self._going: RunRecord | None = None
+        self._drawn: list[RunRecord] = []
         self._runs_shown = config.RUNS_SHOWN
 
     def _build_header(self) -> QWidget:
@@ -348,25 +351,51 @@ class EvolverMainWindow(QMainWindow):
         self._show_history(newest_runs(config.RUNS_DIR, self._runs_shown))
 
     def add_run(self, record: RunRecord) -> None:
+        self._going = None
         self._show_history([record, *self._records][:self._runs_shown])
+
+    def show_run_going(self, record: RunRecord) -> None:
+        self._going = record
+        self._draw_history()
+
+    def add_finished_stage(self, _name: str, stage) -> None:
+        if self._going is not None:
+            self._going.add_stage(stage)
+            self._draw_history()
+
+    def drop_run_going(self) -> None:
+        self._going = None
+        self._draw_history()
 
     def _show_history(self, records: list[RunRecord]) -> None:
         self._records = records
+        self._draw_history()
+
+    def _shown(self) -> list[RunRecord]:
+        return [self._going, *self._records] if self._going is not None else self._records
+
+    def _draw_history(self) -> None:
+        picked = self._picked_below_the_top()
+        shown = self._drawn = self._shown()
+        self._history_list.blockSignals(True)
         self._history_list.clear()
-        for record in self._records:
-            item = QListWidgetItem(
-                status_icon(record.status),
-                format_run_label(record.started_at, record.duration_seconds),
-            )
+        for record in shown:
+            item = QListWidgetItem(status_icon(record.status), run_label(record))
             item.setToolTip(record.status)
             self._history_list.addItem(item)
+        row = shown.index(picked) if picked in shown else 0
+        if shown:
+            self._history_list.setCurrentRow(row)
+        self._history_list.blockSignals(False)
+        self._on_history_selection(row)
 
-        if self._records:
-            self._history_list.setCurrentRow(0)
+    def _picked_below_the_top(self) -> RunRecord | None:
+        row = self._history_list.currentRow()
+        return self._drawn[row] if 0 < row < len(self._drawn) else None
 
     def _on_history_selection(self, row: int):
-        if 0 <= row < len(self._records):
-            self._detail_widget.show_record(self._records[row])
+        if 0 <= row < len(self._drawn):
+            self._detail_widget.show_record(self._drawn[row])
 
     def show_schedule(self, status: ScheduleStatus):
         self.run_now_action.setEnabled(not status.is_running)

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import ast
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from PySide6.QtCore import QThread
 
 import gui.run_controller
+from evolver import StageRecord
+from gui.run_record import RunRecord
 from tests.gui_support import build_evolver_app
 from tests.product_sources import PROJECT_ROOT, gui_modules_imported_by, product_sources
 
@@ -33,6 +36,31 @@ def test_a_run_works_below_normal_priority_so_what_he_is_using_comes_first(reque
         app._runs.start("scheduled")
 
     worker.return_value.start.assert_called_once_with(QThread.Priority.LowPriority)
+
+
+def test_it_passes_on_the_run_beginning_and_each_stage_it_finishes(request):
+    app = build_evolver_app(request)
+
+    with patch("gui.run_controller.PipelineWorker") as worker:
+        app._runs.start("scheduled")
+
+    worker.return_value.run_began.connect.assert_called_once_with(app._runs.run_began)
+    worker.return_value.stage_completed.connect.assert_any_call(app._runs.stage_finished)
+
+
+def test_the_run_going_shows_in_run_history_and_leaves_it_when_the_run_fails(request):
+    app = build_evolver_app(request)
+    going = RunRecord.going(datetime(2026, 7, 25, 15, 20, 2, tzinfo=UTC), None)
+
+    app._runs.run_began.emit(going)
+    app._runs.stage_finished.emit("sort", StageRecord("sort", "completed", 1.0))
+    shown_while_going = [app._window._history_list.item(0).text(), [s["name"] for s in going.stages]]
+    app._runs._on_error("boom")
+
+    assert shown_while_going[0].endswith("(Running...)")
+    assert shown_while_going[1] == ["sort"]
+    assert all(not app._window._history_list.item(row).text().endswith("(Running...)")
+               for row in range(app._window._history_list.count()))
 
 
 def test_it_imports_nothing_that_reacts_to_its_runs():

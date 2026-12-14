@@ -26,6 +26,7 @@ class TestPipelineWorker(unittest.TestCase):
             )
 
         started = []
+        began = []
         completed = []
         finished = []
         errors = []
@@ -33,14 +34,15 @@ class TestPipelineWorker(unittest.TestCase):
 
         def fake_run_pipeline(on_stage_start=None, on_stage_complete=None,
                               on_stage_progress=None, nonai_enabled=None,
-                              should_stop=None):
+                              should_stop=None, on_run_start=None):
             if pipeline_error:
                 raise pipeline_error
+            on_run_start(pipeline_result.started_at, 4096)
             for sr in pipeline_result.stages:
                 if on_stage_start:
                     on_stage_start(sr.name)
                 if on_stage_complete:
-                    on_stage_complete(sr.name, sr.result, sr.duration_seconds, sr.status)
+                    on_stage_complete(sr)
             if on_stage_progress and progress_events:
                 for name, cur, tot in progress_events:
                     on_stage_progress(name, cur, tot)
@@ -48,6 +50,7 @@ class TestPipelineWorker(unittest.TestCase):
 
         worker = PipelineWorker(trigger=trigger)
         worker.stage_started.connect(appending_to(started))
+        worker.run_began.connect(appending_to(began))
         worker.stage_completed.connect(lambda *args: completed.append(args))
         worker.pipeline_finished.connect(appending_to(finished))
         worker.pipeline_error.connect(appending_to(errors))
@@ -64,6 +67,7 @@ class TestPipelineWorker(unittest.TestCase):
         QTimer.singleShot(50, loop.quit)
         loop.exec()
 
+        self.began = began
         return started, completed, finished, errors, progress
 
     def test_a_run_another_evolver_has_the_turn_for_says_why_it_did_not_start(self):
@@ -79,9 +83,18 @@ class TestPipelineWorker(unittest.TestCase):
         started, _, _, _, _ = self._run_worker()
         assert started == ["sort", "upscale"]
 
-    def test_emits_stage_completed_for_each_stage(self):
+    def test_emits_stage_completed_for_each_stage_with_what_it_did(self):
         _, completed, _, _, _ = self._run_worker()
-        assert completed == [("sort",), ("upscale",)]
+        assert [(name, stage.status) for name, stage in completed] == [
+            ("sort", "completed"), ("upscale", "skipped")]
+
+    def test_announces_the_run_as_going_with_the_id_and_log_mark_its_record_will_carry(self):
+        _, _, finished, _, _ = self._run_worker()
+
+        [going] = self.began
+        assert going.is_going
+        assert (going.id, going.started_at, going.trigger, going.log_start) == (
+            finished[0].id, finished[0].started_at, "manual", 4096)
 
     def test_emits_pipeline_finished_with_run_record(self):
         _, _, finished, _, _ = self._run_worker()

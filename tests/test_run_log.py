@@ -37,6 +37,18 @@ class TestRunId(unittest.TestCase):
             assert run_log.read_run(log, record.id, record.log_start, record.log_end) is not None, "the banner and the record must name the run by the one run_id, or the run is never found"
 
 
+    def test_a_run_still_going_reads_the_lines_it_has_written_so_far(self):
+        started = datetime(2026, 7, 15, 3, 20, 2, tzinfo=UTC)
+        lines = _as_logging_writes_them_on_windows(run_log.banner(run_log.run_id(started)), "Stage 1 done.")
+        going = RunRecord.going(started, 0)
+
+        with workspace_temp_dir() as root:
+            log = root / "evolver.log"
+            log.write_bytes(lines)
+
+            assert going.lines_in(log).endswith("Stage 1 done.")
+
+
 class TestSize(unittest.TestCase):
     def setUp(self):
         self._workspace = workspace_temp_dir()
