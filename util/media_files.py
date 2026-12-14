@@ -12,7 +12,7 @@ from pathlib import Path
 
 from app_support.file_channel import retried_while_held
 from app_support.video_names import PARTIAL_MARK as PARTIAL_MARKER
-from app_support.video_names import could_be_finished
+from app_support.video_names import could_be_finished, is_partial
 
 import config
 
@@ -30,7 +30,7 @@ def partial_stem(partial: Path) -> str:
 
 
 def is_partial_path(path: Path) -> bool:
-    return PARTIAL_MARKER in path.name.lower()
+    return is_partial(path.name)
 
 
 def is_a_download_still_being_written(path: Path) -> bool:
