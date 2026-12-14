@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from app_support import funscript, gallery_rows, processes
+from app_support import funscript, gallery_rows, library_layout, processes
 from app_support.file_channel import write_whole
 from app_support.json_store import read_json_or_empty
 from app_support.subprocess_utils import hidden_subprocess_kwargs
@@ -380,12 +380,17 @@ def _looked_over(library: Library) -> _LookedOver:
     waiting = sorted((one for one in [*in_the_library, *origenerators_own.waiting]
                       if not given_no_funscript(one.video)),
                      key=lambda one: one.video.stat().st_mtime, reverse=True)
-    vr_videos = list(lanes.vr_videos())
+    vr_videos = [vr for vr in lanes.vr_videos() if not _is_a_flick(vr.in_library)]
     vr = [Waiting(vr.video, script_path_for_video(vr.in_library), is_vr=True) for vr in vr_videos
           if not settled.script(script_path_for_video(vr.in_library))]
     already_scripted = (len(videos) - len(in_the_library) + origenerators_own.already_scripted
                         + len(vr_videos) - len(vr))
     return _LookedOver([*waiting, *vr], already_scripted, tuple(settled.flat))
+
+
+def _is_a_flick(video: Path) -> bool:
+    filed = library_layout.place_filed_at(video)
+    return filed is not None and filed.item_type != library_layout.VIDEOS
 
 
 def _flat_videos(library: Library) -> list[Path]:
