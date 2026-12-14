@@ -367,6 +367,20 @@ class TestALibraryCheckedStageHearsWhatItChangedBeyondItsWork:
         assert told == [library_changes.report("Made-up redater", [
             library_changes.Change(library_changes.DATED_LATER, self._ORIGINALS / "video two.mp4")])]
 
+    def test_what_changes_while_it_skips_is_not_reported_as_its_doing(self, tmp_path):
+        moved_by_someone_else, = self._library_with(tmp_path, "video one.mp4")
+        told = []
+
+        def skipping_while_another_moves_a_video(_this_run):
+            moved_by_someone_else.unlink()
+            return evolver.Skipped("nothing to do")
+
+        with override_config(FILING=Filing(tmp_path, reorganized=True)):
+            _run(replace(_made_up("skipper", run=skipping_while_another_moves_a_video), checked_for_changes=True),
+                 tell_of_changes=told.append)
+
+        assert told == []
+
 
 class TestCooperativeStop:
     def test_a_stop_asked_mid_stage_lets_that_stage_finish(self):
