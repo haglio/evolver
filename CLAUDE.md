@@ -84,6 +84,36 @@ window shows each one, so a stage taken out of `STAGES` goes into
 commit. Without it his old runs show the code's key ("references") and a dash, which
 he called "leaking of bizarre internals" (2026-11-08).
 
+## When "Evolver - Unexpected library changes" comes up
+
+The window says "Enhance AI videos changed files in the library that it did not mean
+to change" and lists them under Gone, Moved or Changed. It comes from the `upscale`
+stage's `checked_for_changes=True`: app_support's `library_changes.checked()` records
+every library file's size and modified time before the stage and after it, and reports
+whatever changed that the stage did not mark as its own work. Runs where the stage
+skipped report nothing (#613).
+
+The record cannot say which program changed a file, so another session moving library
+files while Enhance AI videos is actually enhancing shows up here as if Enhance AI
+videos did it. Those runs came to about 2 hours a week (measured 2026-12-14). Windows
+file auditing (Security event 4663 names the program) would tell the two apart, but
+turning it on and reading it needs an administrator; he chose to leave that gap open
+(2026-12-14). So most of these windows are another session's doing, and the quick path is:
+
+1. Find the run: the newest `runs/*.json` before the window, and its `upscale` stage
+   (completed or error, never skipped), with `evolver.log` around that time.
+2. Take a file name or folder from the window and grep the transcripts under
+   `~/.claude/projects/` written around that minute (`find -newermt`), and any scripts
+   or logs those sessions kept in their scratchpads, for it. A session that moved files
+   in a loop (an archive script, a library reorganization) is the usual answer.
+3. Tell that session what it set off, and check that every listed file is where that
+   session meant to put it, so you can say whether any data was lost.
+4. Only when no session touched those files is it Enhance AI videos' own bug: then look
+   for work the stage did without marking it as meant (`checking.meant`).
+
+The first one, at 01:01 on 2026-12-14, was a session's script moving 19 originals into
+`P:\_ARCHIVE\haglio_source_archive\originals`; nothing was lost.
+
 ## Test fixtures must be fabricated, never copied from the real library
 
 Every fixture value that stands in for library data — a video title, a filename,
