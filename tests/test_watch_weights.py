@@ -111,16 +111,6 @@ class TestCountsOfAnAiVideo(unittest.TestCase):
 
         assert (result.stamped, result.already) == (0, 1)
 
-    def test_counts_kept_under_the_path_it_was_moved_from_are_handed_over_for_where_it_is(self):
-        gallery = FakeGallery()
-        with _setting() as s:
-            _, upscale = s.sorted_clip("clip_a")
-            s.fun_time_counts(a=(upscale.parent / "moved from here" / upscale.name, _counts(completions=3)))
-
-            watch_weights.run(gallery=gallery)
-
-        assert gallery.watched_totals == [{upscale: _counts(completions=3)}]
-
     def test_counts_kept_under_its_old_record_id_and_under_its_path_are_added_together(self):
         gallery = FakeGallery()
         with _setting() as s:
@@ -202,15 +192,6 @@ class TestCountsOfANonAiVideo(unittest.TestCase):
 
             assert _watch(scene) == {"completions": 3, "skips": 0, "locks": 0, "weight": 2.0}
         assert result.stamped == 1
-
-    def test_counts_kept_under_the_path_a_scene_was_moved_from_land_on_its_sidecar(self):
-        with _setting() as s:
-            scene = s.non_ai_scene("scene one")
-            s.fun_time_counts(a=(scene.parent / "moved from here" / scene.name, _counts(completions=3)))
-
-            watch_weights.run(gallery=FakeGallery())
-
-            assert _watch(scene) == {"completions": 3, "skips": 0, "locks": 0, "weight": 2.0}
 
     def test_a_sidecar_already_holding_its_counts_is_counted_as_up_to_date(self):
         with _setting() as s:

@@ -8,7 +8,7 @@ from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support import moved_videos, video_ids, watch_weights
+from app_support import video_ids, watch_weights
 from app_support.file_channel import write_whole
 from app_support.gallery_rows import VideoRows
 from app_support.json_store import read_json_or_empty
@@ -87,10 +87,9 @@ def _records_brought_up_to_what_was_watched(gallery: GalleryRecords) -> WatchWei
         if is_ai_video(video):
             continue
         key = path_key(video)
-        counted_at_its_path = _counted_where(video, fun_time_counts)
 
-        def stamp_the_watching(payload: dict, key=key, counted=counted_at_its_path) -> dict | None:
-            fun_times = fun_time_counts.get(video_ids.recorded_id(payload), counted)
+        def stamp_the_watching(payload: dict, key=key, video=video) -> dict | None:
+            fun_times = fun_time_counts.get(video_ids.key_in(payload, video))
             stamped = watch.stamped(payload, watch_weights.add_counts(fun_times, phone_counts.get(key)))
             return stamped if stamped != payload else None
 
@@ -120,16 +119,9 @@ def _ai_totals(videos: list[Path], fun_time_counts: dict,
         return None if key is None else fun_time_counts.get(key)
 
     return {video: watch_weights.add_counts(counted_under(library_id_of(video)),
-                                            _counted_where(video, fun_time_counts),
+                                            counted_under(video_ids.key_of(video)),
                                             phone_counts.get(path_key(video)))
             for video in videos if video in made}
-
-
-def _counted_where(video: Path, fun_time_counts: dict) -> dict | None:
-    key = path_key(video)
-    if key not in fun_time_counts:
-        key = moved_videos.key_it_was_kept_under(fun_time_counts, video)
-    return None if key is None else fun_time_counts.get(key)
 
 
 def _library_ids() -> Callable[[Path], str | None]:

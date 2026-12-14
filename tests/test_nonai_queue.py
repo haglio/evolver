@@ -9,6 +9,7 @@ from tests.temp_helpers import (
     make_video,
     override_config,
     workspace_temp_dir,
+    write_sidecar,
 )
 from tests.temp_helpers import (
     nonai_library_overrides as library_overrides,
@@ -142,6 +143,23 @@ class TestCollectCandidates(unittest.TestCase):
                 queued_videos = nonai_queue.collect_queued_videos(**queue_files(root, overrides))
 
             assert [c.path for c in queued_videos] == [fresh]
+
+    def test_counts_kept_under_a_videos_id_rank_it(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            non_ai = overrides["NON_AI_DIR"]
+            plain = make_video(non_ai / "lagoon" / "0 unsorted" / "a plain one.mp4")
+            watched = make_video(non_ai / "lagoon" / "0 unsorted" / "b watched.mp4")
+            overrides["FUN_TIME_WATCH_STATS_FILE"].write_text(json.dumps({
+                "id-of-the-watched-one": {"completions": 4, "skips": 0, "locks": 1},
+            }), encoding="utf-8")
+            write_sidecar(overrides["METADATA_DIR"] / "2D" / "non_AI" / "lagoon" / "0 unsorted" / "b watched.json",
+                          {"id": "id-of-the-watched-one"})
+
+            with override_config(**overrides):
+                queued_videos = nonai_queue.collect_queued_videos(**queue_files(root, overrides))
+
+            assert [c.path for c in queued_videos] == [watched, plain]
 
     def test_watch_scores_outrank_a_funscript_the_librarys_own_only_sign_of_interest(self):
         with workspace_temp_dir() as root:
