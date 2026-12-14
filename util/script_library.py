@@ -56,6 +56,10 @@ def _contents_of(script: Path) -> str | None:
     return hashlib.sha256(script.read_bytes()).hexdigest() if script.is_file() else None
 
 
+def _is_contents(held: str) -> bool:
+    return len(held) == len(hashlib.sha256().hexdigest()) and all(c in "0123456789abcdef" for c in held)
+
+
 def _still_as_generated(script: Path, generated_as: object) -> bool:
     contents = _contents_of(script)
     return not generated_as or contents is None or generated_as == contents
@@ -104,7 +108,8 @@ def _mark_of(script: Path) -> tuple[bool, object]:
     mark = generated_mark(script)
     if mark is None or not mark.exists():
         return False, None
-    return True, mark.read_text(encoding="utf-8").strip()
+    held = mark.read_text(encoding="utf-8", errors="replace").strip()
+    return True, held if _is_contents(held) else None
 
 
 def is_marked_generated(script: Path) -> bool:
