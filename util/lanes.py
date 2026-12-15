@@ -14,7 +14,7 @@ from app_support.flick_folder import (
 from app_support.video_names import is_processed_stem
 
 import config
-from util import geometries, run_reads
+from util import geometries, origenerator_gallery, run_reads
 from util.media_files import library_videos, listed_videos
 from util.versions import upscaled_stem
 
@@ -57,6 +57,14 @@ def sent_lanes() -> tuple[SentLane, ...]:
                  upscales=() if genau.upscales is None else (genau.upscales,),
                  trash=genau.trash),
     )
+
+
+GALLERY_COLUMNS = ("output_files",)
+
+
+def gallery_rows_with_their_stamps() -> list[dict]:
+    return origenerator_gallery.rows(
+        GALLERY_COLUMNS, optional=tuple(column for lane in sent_lanes() for column in lane.stamps))
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import config
 from tasks import originals_to_enhance
+from tests.gallery_fakes import a_gallery_of, kept_at
 from util import lanes
 
 
@@ -62,3 +64,29 @@ def test_the_enhanced_version_is_filed_at_the_same_place_among_the_enhanced(tmp_
         tmp_path / "items/enhanced" / filed / "video one_topaz.mp4")
     assert lanes.enhanced_of(tmp_path / "elsewhere/video one.mp4") is None
 
+
+def test_a_flick_origenerator_marks_as_sent_is_queued_though_its_inbox_copy_is_gone(tmp_path):
+    original = _filed(tmp_path, "originals", "flicks/2D/portrait/AI/origenerator/a_workflow")
+
+    assert list(originals_to_enhance.queued(tmp_path / "items", genau_source="genau",
+                                            still_sent={"video one"})) == [
+        (original, "genau", "portrait")]
+
+
+def test_what_origenerator_still_marks_as_sent_is_read_from_its_gallery(tmp_path, monkeypatch):
+    gallery = a_gallery_of(tmp_path / "gallery.db", [
+        kept_at("p1", tmp_path / "sent.mp4", genau_exported_at="2026-12-01"),
+        kept_at("p2", tmp_path / "taken_back.mp4", genau_exported_at="2026-12-01",
+                genau_unsent_at="2026-12-02"),
+        kept_at("p3", tmp_path / "kept_in_kino.mp4", evolver_exported_at="2026-12-01"),
+        kept_at("p4", tmp_path / "never_sent.mp4"),
+    ])
+    monkeypatch.setattr(config, "ORIGENERATOR_DB_PATH", gallery)
+
+    assert originals_to_enhance.still_sent() == {"sent", "kept_in_kino"}
+
+
+def test_nothing_is_marked_as_sent_where_origenerator_has_no_gallery(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ORIGENERATOR_DB_PATH", tmp_path / "gallery.db")
+
+    assert originals_to_enhance.still_sent() == set()

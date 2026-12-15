@@ -44,7 +44,7 @@ class UnsentVideosResult(StageResult):
 def run(reorganized_items: Path | None = None) -> UnsentVideosResult:
     result = UnsentVideosResult()
     try:
-        rows = _gallery_rows()
+        rows = lanes.gallery_rows_with_their_stamps()
     except FileNotFoundError:
         return result
 
@@ -61,15 +61,6 @@ def run(reorganized_items: Path | None = None) -> UnsentVideosResult:
 
 
 SILENT_COPY_ROLE = "silent"
-
-COLUMNS = ("output_files",)
-
-
-def _gallery_rows() -> list[dict]:
-    return origenerator_gallery.rows(
-        COLUMNS,
-        optional=tuple(column for lane in lanes.sent_lanes() for column in lane.stamps),
-    )
 
 
 def _names_only_withdrawn_videos_hold(rows: list[dict], lane: lanes.SentLane) -> set[str]:

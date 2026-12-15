@@ -58,7 +58,7 @@ class OrigeneratorGalleryContract(unittest.TestCase):
         promised = {*self.promise["columns"], *self.promise["optional_columns"]}
         read = {
             *prompt_scrape.GALLERY_COLUMNS,
-            *unsent_videos.COLUMNS,
+            *lanes.GALLERY_COLUMNS,
             origenerator_gallery.REMADE_AT,
             *(lane.unsent_column for lane in lanes.sent_lanes()),
         }

@@ -361,7 +361,8 @@ def collect_queued_videos(
     waiting = (_waiting_in_todays_library(folders.sorted, priority_files or [])
                if folders.reorganized_items is None else
                ((*original, True) for original in originals_to_enhance.queued(
-                   folders.reorganized_items, genau_source=lanes.genau_source())))
+                   folders.reorganized_items, genau_source=lanes.genau_source(),
+                   still_sent=originals_to_enhance.still_sent())))
     for in_file, source, geometry, listed_there in waiting:
         if in_file in seen or not (listed_there or in_file.exists()):
             continue
