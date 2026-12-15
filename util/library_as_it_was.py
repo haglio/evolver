@@ -174,7 +174,7 @@ def plan_of(was: AsItWas, elsewhere: PlannedElsewhere = NOTHING_PLANNED_ELSEWHER
                      _vr_videos_placed(was, sizes)))
     found.take(_trashed_enhanced_placed(was, sizes, elsewhere, found.wanted))
     ties = []
-    found.take(_cuts_placed(was, sizes, elsewhere, _VideosCutFrom.among(found.wanted), ties, shape_measured))
+    found.take(_cuts_placed(was, sizes, elsewhere, _videos_cut_from(found.wanted), ties, shape_measured))
     if unfiled := sum(stays.why == _ITS_RECORD_NAMES_NO_KIND_OR_NO_SHAPE for stays in found.left):
         raise RecordsNameNoKindOrNoShape(f"the records of {unfiled} non-AI videos name no kind or no shape")
     return replace(planned(found.wanted, [*found.left, *(
@@ -318,34 +318,14 @@ def _what_is_kept_for(video: Path, home: Path, was: AsItWas, sizes: dict[Path, i
             yield Move(kept, its_home, kind_filed_at(its_home, was.library), sizes[kept])
 
 
-CUT_FROM_A_VIDEO_FOUND_BY_ITS_ID = "by its id"
-CUT_FROM_A_VIDEO_FOUND_BY_ITS_FILE_NAME = "by its file name"
-CUT_FROM_NO_VIDEO_FOUND = "not at all"
 ITS_RECORD_NAMES_NO_SHAPE = "its record names no shape"
 
 
-@dataclass(frozen=True)
-class _VideosCutFrom:
-    by_id: Mapping[str, Place]
-    by_name: Mapping[str, frozenset[Place]] = field(default_factory=dict)
-
-    @classmethod
-    def among(cls, wanted: Mapping[Move, None]) -> _VideosCutFrom:
-        by_id, by_name = {}, {}
-        for move in (move for move in wanted if move.kind == KIND_KEPT_IN_A_TREE[library_layout.METADATA]):
-            filed = library_layout.place_filed_at(move.home)
-            by_name.setdefault(move.source.stem, set()).add(filed)
-            if (given := video_ids.recorded_id(read_json_or_empty(move.source))) is not None:
-                by_id[given] = filed
-        return cls(by_id, {stem: frozenset(places) for stem, places in by_name.items()})
-
-    def named_by(self, reference: Mapping[str, str]) -> tuple[Place | None, str]:
-        if (filed := self.by_id.get(reference.get(video_ids.REFERENCE_ID_KEY, ""))) is not None:
-            return filed, CUT_FROM_A_VIDEO_FOUND_BY_ITS_ID
-        match tuple(self.by_name.get(Path(reference.get(video_ids.REFERENCE_PATH_KEY, "")).stem, ())):
-            case (filed,):
-                return filed, CUT_FROM_A_VIDEO_FOUND_BY_ITS_FILE_NAME
-        return None, CUT_FROM_NO_VIDEO_FOUND
+def _videos_cut_from(wanted: Mapping[Move, None]) -> cut_sessions.VideosCutFrom[Place]:
+    return cut_sessions.VideosCutFrom.among(
+        (library_layout.place_filed_at(move.home), move.source,
+         video_ids.recorded_id(read_json_or_empty(move.source)))
+        for move in wanted if move.kind == KIND_KEPT_IN_A_TREE[library_layout.METADATA])
 
 
 def _is_a_cut(home: Path, was: AsItWas) -> bool:
@@ -353,7 +333,7 @@ def _is_a_cut(home: Path, was: AsItWas) -> bool:
     return was.genau is not None and filed is not None and filed.item_type == was.genau.kept_among
 
 
-def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere, videos: _VideosCutFrom,
+def _cuts_placed(was: AsItWas, sizes: dict[Path, int], elsewhere: PlannedElsewhere, videos: cut_sessions.VideosCutFrom[Place],
                  ties: list[str], shape_measured: Callable[[Path], str]) -> Iterator[Move | Left]:
     if was.genau is None or was.genau.flicks is None:
         return

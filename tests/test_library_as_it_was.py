@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from app_support import funscript, library_layout, video_kind
+from app_support import cut_sessions, funscript, library_layout, video_kind
 
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
 from util import library_as_it_was, library_reorganization
@@ -335,8 +335,8 @@ def test_a_cut_whose_video_is_found_only_by_its_file_name_or_not_at_all_is_told_
     folder = tmp_path / "items/originals/flicks/2D/landscape/non_AI/genaumacher"
     assert {move.home for move in plan.moves if move.source.parent == was.genau.flicks / "2D/non_AI"} == {
         folder / "a source/cut one.mp4", folder / "other/cut two.mp4", folder / "other/cut three.mp4"}
-    assert sorted(plan.ties) == [library_as_it_was.CUT_FROM_A_VIDEO_FOUND_BY_ITS_FILE_NAME,
-                                 *[library_as_it_was.CUT_FROM_NO_VIDEO_FOUND] * 2]
+    assert sorted(plan.ties) == [cut_sessions.FOUND_BY_ITS_FILE_NAME,
+                                 *[cut_sessions.NOT_FOUND] * 2]
 
 
 def test_a_cut_kept_only_in_pcloud_moves_within_pcloud_and_its_record_and_sound_move_here(tmp_path):
