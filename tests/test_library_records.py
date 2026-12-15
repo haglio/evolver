@@ -39,8 +39,8 @@ class TestWhereTheNamesComeFrom(unittest.TestCase):
 
     @pytest.mark.repo_check
     def test_the_clip_blocks_words_are_spelled_only_where_they_are_declared(self):
-        words = {library_records.CLIP_BLOCK, *library_records.CLIP_FIELDS_WRITTEN_WHEN_A_CLIP_IS_CUT,
-                 *library_records.CLIP_FIELDS_THE_CLIP_MATCH_ADDS} - {_A_JOBS_AND_A_PROVIDERS_WORD_TOO}
+        words = {library_records.CLIP_BLOCK,
+                 *library_records.CLIP_FIELDS_WRITTEN_WHEN_A_CLIP_IS_CUT} - {_A_JOBS_AND_A_PROVIDERS_WORD_TOO}
         declared_in = dict.fromkeys(words, "no module, under no name")
         declared_in |= {value: name for name in product_sources(PROJECT_ROOT)
                         for value in _module_level_strings(name) if value in words}

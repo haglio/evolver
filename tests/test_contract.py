@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-from app_support import favorites, video_ids, watch_weights
+from app_support import video_ids, watch_weights
 from app_support.video_kind import EXCERPT, TYPES
 from shared_ui.geometry import GEOMETRIES, PORTRAIT
 
@@ -69,11 +69,9 @@ class TheLibraryRecord(unittest.TestCase):
 
         assert sorted(stamped[watch.BLOCK]) == sorted(self.record["blocks"][watch.BLOCK]["fields"])
 
-    def test_a_favorite_its_page_and_the_videos_id_are_the_ones_the_other_apps_write(self):
-        written = [favorites.FAVORITE_KEY, favorites.PAGE_KEY, video_ids.ID_KEY]
-
-        assert set(written) <= set(self.record["top_level_keys"])
-        assert self.record["top_level_written_by_the_reader"] == written
+    def test_the_videos_id_is_the_one_the_other_apps_write(self):
+        assert self.record["top_level_keys"] == [video_ids.ID_KEY]
+        assert self.record["top_level_written_by_the_reader"] == [video_ids.ID_KEY]
 
     def test_the_kind_the_running_time_and_the_geometry_sit_where_it_says(self):
         stamped = video_kind.with_geometry(

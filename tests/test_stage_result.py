@@ -7,8 +7,6 @@ from check_duplicate_sizes import DuplicateSizesResult
 from tasks.bookmarks_sync import BookmarksSyncResult
 from tasks.clip_scripts import ClipScriptsResult
 from tasks.genau_deliver import GenauDeliverResult
-from tasks.nonai_group import NonAiGroupResult
-from tasks.nonai_titles import NonAiTitleResult
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.origenerator_commands import DowntimeResult
 from tasks.prompt_scrape import PromptScrapeResult
@@ -80,8 +78,6 @@ WENT_WRONG_AND_WANTS_AN_EYE = (False, True)
                  id="scripts left unchecked while a folder cannot be reached"),
     pytest.param(ScriptsSyncResult(unmatched=1, not_checked=3), WENT_WRONG_AND_WANTS_AN_EYE,
                  id="a script that matches no video"),
-    pytest.param(NonAiGroupResult(grouped=2), WENT_WELL, id="version families recorded"),
-    pytest.param(NonAiTitleResult(titled=2), WENT_WELL, id="titles recorded"),
     pytest.param(VideoKindsResult(recorded=2), WENT_WELL, id="video kinds recorded"),
     pytest.param(ProvenanceResult(from_notes=2), WENT_WELL, id="provenance recorded"),
     pytest.param(DuplicateSizesResult(scanned_count=4), WENT_WELL, id="no duplicate sizes"),

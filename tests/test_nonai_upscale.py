@@ -1805,7 +1805,6 @@ class TestPromotionCarriesTheRecord(unittest.TestCase):
             stack, _mocks = probes(is_running=False, duration=100.0)
             with override_config(**overrides), stack:
                 write_sidecar(sidecar.sidecar_path(source), {
-                    "version": {"group": "Lee-Poe", "processed": False},
                     "video": {"action": "alpha"},
                     "clip": {"compilation": "Volume One", "index": 1, "count": 4},
                 })
@@ -1815,28 +1814,6 @@ class TestPromotionCarriesTheRecord(unittest.TestCase):
                 carried = sidecar.read(sidecar.sidecar_path(out))
             assert carried["clip"] == {"compilation": "Volume One", "index": 1, "count": 4}
             assert carried["video"] == {"action": "alpha"}
-
-    def test_the_carried_sidecar_leaves_the_version_block_to_the_grouping_stage(self):
-        with workspace_temp_dir() as root:
-            archive = root / "archive"
-            overrides = library_overrides(root, NONAI_RETIRED_ROOT=archive)
-            source, _tmp, out = write_job(
-                root, overrides, expected=100.0,
-                source=make_video(
-                    overrides["NON_AI_DIR"] / "lagoon" / "1 clips to upscale" / "Lee-Poe.mp4"
-                ),
-            )
-
-            stack, _mocks = probes(is_running=False, duration=100.0)
-            with override_config(**overrides), stack:
-                write_sidecar(sidecar.sidecar_path(source), {
-                    "version": {"group": "Lee-Poe", "processed": False},
-                    "clip": {"compilation": "Volume One", "index": 1},
-                })
-
-                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
-
-                assert "version" not in sidecar.read(sidecar.sidecar_path(out))
 
     def test_the_upscale_keeps_the_funscript_the_original_takes_to_the_archive(self):
         with workspace_temp_dir() as root:

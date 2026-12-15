@@ -216,6 +216,7 @@ def nonai_library_overrides(root: Path, **extra):
         "NONAI_FFMPEG_LOG": root / "ffmpeg.log",
         "NONAI_UNFINISHED_ENCODES_DIR": root / "unfinished encodes",
         "FUN_TIME_WATCH_STATS_FILE": root / "watch_stats.json",
+        "ORIGENERATOR_DB_PATH": root / "gallery.db",
     }
     overrides.update(extra)
     return overrides

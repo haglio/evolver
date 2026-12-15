@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tasks import nonai_group, nonai_titles, provenance_sweep, video_kinds
+from tasks import provenance_sweep, video_kinds
 from tests.temp_helpers import LaneLibrary, override_config, touch_video, workspace_temp_dir
 from util import geometries, media_files, run_reads, sidecar
 
@@ -163,8 +163,6 @@ def test_the_non_ai_stages_of_one_run_read_each_sidecar_once_and_walk_the_folder
                                 lambda folder: walks.append(folder) or real_walked(folder))
             counted["read"] = 0
             with run_reads.kept(run_reads.RunReads()):
-                nonai_group.run(fingerprint=lambda video, seconds: None)
-                nonai_titles.run()
                 video_kinds.run(probe=lambda video: 60.0,
                                 geometry_probe=lambda video: geometries.LANDSCAPE)
                 provenance_sweep.run(read_note=lambda video: "")

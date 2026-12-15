@@ -11,14 +11,12 @@ from util.library_moves import move_its_records
 
 log = logging.getLogger(__name__)
 
-_FILE_SCOPED_SIDECAR_KEYS = frozenset({"version", video_ids.ID_KEY})
-
 
 def carry_metadata(source: Path, out: Path) -> bool:
     payload = sidecar.read(sidecar.sidecar_path(source))
     carried = {
         key: value for key, value in _without_the_length(payload).items()
-        if key not in _FILE_SCOPED_SIDECAR_KEYS
+        if key != video_ids.ID_KEY
     }
     if not carried:
         return False

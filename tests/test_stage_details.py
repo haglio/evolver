@@ -19,8 +19,6 @@ from tasks.clip_scripts import ClipScriptsResult
 from tasks.fit_videos import FitVideosResult
 from tasks.funscript_drafts import FunscriptDraftsResult
 from tasks.genau_deliver import GenauDeliverResult
-from tasks.nonai_group import NonAiGroupResult
-from tasks.nonai_titles import NonAiTitleResult
 from tasks.origenerator_commands import DowntimeResult
 from tasks.pcloud_stuck import PcloudStuckResult
 from tasks.prompt_scrape import PromptScrapeResult
@@ -41,11 +39,13 @@ RESULT_OF_STAGE = {
     "verify": CorrespondenceResult,
     "watch_weights": WatchWeightsResult, "bookmarks": BookmarksSyncResult,
     "clip_scripts": ClipScriptsResult, "scene_scripts": SceneScriptsResult,
-    "group_non_ai": NonAiGroupResult, "title_non_ai": NonAiTitleResult,
     "video_types": VideoKindsResult, "fit_videos": FitVideosResult, "provenance": ProvenanceResult,
     "dupes": DuplicateSizesResult, "pcloud_stuck": PcloudStuckResult,
 }
-COUNTS_OF_A_STAGE_TAKEN_OUT = {"labels": {"copied": "int", "already": "int"}}
+COUNTS_OF_A_STAGE_TAKEN_OUT = {
+    "labels": {"copied": "int", "already": "int"},
+    "group_non_ai": dict.fromkeys(("grouped", "families", "joined", "measured", "written", "pruned"), "int"),
+    "title_non_ai": dict.fromkeys(("titled", "videos", "written"), "int")}
 WHAT_A_STAGE_HANDS_ON_RATHER_THAN_SHOWS = {
     "sort": {"moved_files"}, "origenerator_downtime": {"unexpected_library_changes"}}
 

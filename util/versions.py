@@ -22,11 +22,3 @@ def source_stem(stem: str) -> str:
     if stripped_topaz != stem:
         return stripped_topaz
     return re.sub(r"_apo8_gcg5(?:_.*)?$", "", stem)
-
-
-_HAND_ADDED_VERSION_WORDS = frozenset({"trimmed"})
-
-
-def is_version_marker(token: str) -> bool:
-    return token.isdigit() or token in _HAND_ADDED_VERSION_WORDS
-

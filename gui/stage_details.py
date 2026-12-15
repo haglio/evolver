@@ -244,6 +244,8 @@ SENTENCES: dict[str, Sentence] = {
         Count("already", "already recorded"),
         Count("skipped", "could not be measured", kind=WRONG),
         Count("deferred", "left for the next run"),
+        Count("pruned", "sidecars removed because their video is gone",
+              "sidecar removed because its video is gone", kind=DONE),
     )),
     "fit_videos": Sentence((
         Count("measured", "measured", kind=DONE),

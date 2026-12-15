@@ -15,8 +15,6 @@ from gui import stage_details
 from gui.stats_window import STAGE_COLORS
 from tasks.clip_scripts import ClipScriptsResult
 from tasks.fit_videos import FitVideosResult
-from tasks.nonai_group import NonAiGroupResult
-from tasks.nonai_titles import NonAiTitleResult
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.pcloud_stuck import PcloudStuckResult
 from tasks.provenance_sweep import ProvenanceResult
@@ -49,8 +47,6 @@ WHY_IT_CANNOT_FAIL = {
     SortResult: "moves what it can identify and leaves the rest in the inbox",
     ClipScriptsResult: "writes a funscript where one is missing and leaves every existing one alone",
     SceneScriptsResult: "writes a funscript where one is missing and leaves every existing one alone",
-    NonAiGroupResult: "bookkeeping over whatever files happen to be there",
-    NonAiTitleResult: "bookkeeping over whatever files happen to be there",
     ProvenanceResult: "only fills in a record where none is; a gallery it cannot read leaves its "
                       "videos for a later run",
     VideoKindsResult: "a video it cannot measure is left for the next run",
@@ -119,15 +115,6 @@ class TestStageRegistry(unittest.TestCase):
     def test_the_non_ai_videos_are_enhanced_before_the_funscript_drafts(self):
         assert _place("upscale_non_ai") < _place("funscript_drafts"), (
             "a video enhanced this run gets its funscript drafted this run")
-
-    def test_titles_come_after_the_grouping(self):
-        assert _place("title_non_ai") > _place("group_non_ai"), (
-            "the version families are what carry a clip's name to every version of its scene")
-
-    def test_kinds_come_after_the_grouping(self):
-        assert _place("video_types") > _place("group_non_ai"), (
-            "the grouping makes a new non-AI video's sidecar, and the kind joins that one "
-            "rather than making a second")
 
     def test_provenance_comes_after_every_stage_making_or_moving_a_video(self):
         assert _place("provenance") > max(map(_place, _STAGES_THAT_MAKE_OR_MOVE_A_VIDEO)), (

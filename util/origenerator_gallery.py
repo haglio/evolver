@@ -162,6 +162,18 @@ def full_videos_cut_from() -> dict[Path, CutFrom]:
     return links
 
 
+TITLE = "title"
+
+
+def titles() -> dict[Path, str]:
+    try:
+        made = rows(("output_files", "params_json"))
+    except (FileNotFoundError, sqlite3.Error):
+        return {}
+    return {place: title for row in made if (title := _params_of(row).get(TITLE))
+            for place in places_of(row)}
+
+
 def _params_of(row: dict) -> dict:
     try:
         params = json.loads(row.get("params_json") or "{}")

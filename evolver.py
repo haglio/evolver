@@ -25,10 +25,8 @@ from tasks import (
     fit_videos,
     funscript_drafts,
     genau_deliver,
-    nonai_group,
     nonai_queue,
     nonai_request,
-    nonai_titles,
     nonai_upscale,
     nonai_upscale_queue,
     origenerator_commands,
@@ -282,16 +280,6 @@ SECTIONS: tuple[Section, ...] = (
         Stage("upscale_non_ai", "Enhance non-AI videos",
               "Enhance one `2D/non_AI` video at a time with Topaz, to 60fps and toward 4K, while you are away from the computer and no AI videos are waiting, and pause it when you come back",
               (0x76, 0x67, 0x47), run=_upscale_non_ai),
-        Stage("group_non_ai", "Group non-AI video versions",
-              "Work out which `2D/non_AI` files are one video -- the original, its Topaz-enhanced versions and copies "
-              "saved under another name, found by their file names and by comparing their frames -- and write "
-              "that group on each file's sidecar, so Fun Time knows which files are versions of one video",
-              (0x6F, 0xDB, 0x9A), run=lambda _: nonai_group.run(),
-              moves_no_videos=True),
-        Stage("title_non_ai", "Title non-AI videos",
-              "Record what to call each `2D/non_AI` video -- the performer and movie its clip record names, carried to the whole scene that clip was cut out of -- so every app reads one name instead of working it out at launch",
-              (0xAA, 0x44, 0xCC), run=lambda _: nonai_titles.run(),
-              moves_no_videos=True),
         Stage("video_types", "Set video kinds",
               f"Record on each non-AI video's sidecar whether it is a Genau {_FLICK}, a clip or a full video "
               "-- a clip being one cut from a scene, one in a folder of clips, or one of ten seconds or less -- "
@@ -342,6 +330,8 @@ TAKEN_OUT_STAGE_LABELS = MappingProxyType({
     "labels": "Transfer actions",
     "purge": "Purge Trash",
     "references": "Follow moved videos",
+    "group_non_ai": "Group non-AI video versions",
+    "title_non_ai": "Title non-AI videos",
 })
 STAGE_LABELS = MappingProxyType({stage.key: stage.label for stage in STAGES})
 STAGE_TOOLTIPS = MappingProxyType({stage.key: stage.tooltip for stage in STAGES})

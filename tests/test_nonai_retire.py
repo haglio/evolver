@@ -163,7 +163,7 @@ class TestRetireToAnArchive(unittest.TestCase):
 
 
 class TestCarryMetadata(unittest.TestCase):
-    def test_the_footage_crosses_and_the_version_block_stays(self):
+    def test_the_footage_crosses_and_the_originals_own_id_stays(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             non_ai = overrides["NON_AI_DIR"]
@@ -175,7 +175,7 @@ class TestCarryMetadata(unittest.TestCase):
 
             with override_config(**overrides):
                 write_sidecar(sidecar.sidecar_path(source), {
-                    "version": {"group": "Lee-Poe", "processed": False},
+                    "id": "the-originals-id",
                     "video": {"action": "alpha"},
                     "clip": {"compilation": "Volume One", "index": 1},
                 })
@@ -185,7 +185,7 @@ class TestCarryMetadata(unittest.TestCase):
 
             assert carried["video"] == {"action": "alpha"}
             assert carried["clip"] == {"compilation": "Volume One", "index": 1}
-            assert "version" not in carried
+            assert "id" not in carried
 
     def test_the_upscale_keeps_its_own_length_since_an_encode_runs_a_little_longer_or_shorter(self):
         with workspace_temp_dir() as root:
