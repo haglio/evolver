@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from PySide6.QtTest import QSignalSpy
 
 from gui.scheduler import PipelineScheduler
+from util.run_lock import A_LIBRARY_MOVE
 
 
 class TestPipelineScheduler(unittest.TestCase):
@@ -163,3 +164,28 @@ class TestPipelineScheduler(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTheTurnHeldByAnother:
+    def test_run_now_starts_nothing_while_a_library_move_holds_the_turn(self):
+        scheduler = PipelineScheduler(interval_minutes=10, turn_held_by=lambda: A_LIBRARY_MOVE)
+        spy = QSignalSpy(scheduler.run_requested)
+
+        scheduler.run_now()
+
+        assert spy.count() == 0
+
+    def test_a_tick_while_a_library_move_holds_the_turn_waits_for_the_next_slot(self):
+        scheduler = PipelineScheduler(interval_minutes=10, turn_held_by=lambda: A_LIBRARY_MOVE,
+                                      now=lambda: datetime(2026, 1, 1, 8, 3, tzinfo=UTC))
+        spy = QSignalSpy(scheduler.run_requested)
+
+        scheduler.tick()
+        scheduler.stop()
+
+        assert spy.count() == 0
+
+    def test_the_status_names_who_holds_the_turn(self):
+        scheduler = PipelineScheduler(interval_minutes=10, turn_held_by=lambda: A_LIBRARY_MOVE)
+
+        assert scheduler.status.held_by == A_LIBRARY_MOVE

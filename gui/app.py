@@ -36,7 +36,8 @@ from gui.sign_in_notice import SignInNotice
 from gui.single_instance import InstanceGateway, Outcome
 from gui.stats_window import StatsWindow
 from gui.tray import EvolverTray
-from util import crash_log
+from gui.turn_watch import TurnWatch
+from util import crash_log, run_lock
 from util.alert import show_error
 
 log = logging.getLogger(__name__)
@@ -113,7 +114,10 @@ class EvolverApp:
 
         self._peer = peer_watch.watch_the_broker()
 
-        self._scheduler = PipelineScheduler(interval_minutes=self._settings.interval_minutes)
+        self._turn = TurnWatch(run_lock.THE_PIPELINES_LOCK, mine=os.getpid())
+        self._scheduler = PipelineScheduler(interval_minutes=self._settings.interval_minutes,
+                                            turn_held_by=self._turn.held_by)
+        self._turn.changed.connect(lambda _held_by: self._scheduler.announce())
 
         self._window = EvolverMainWindow()
         self._window.setWindowTitle(self._session.name)

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from app_support.threading_utils import wait_until
 from PySide6.QtCore import QAbstractAnimation, QPoint, QRect, Qt
 from PySide6.QtGui import QFont, QIcon, QPalette, QTextDocument
 from PySide6.QtWidgets import (
@@ -30,6 +32,8 @@ from gui.tray import EvolverTray
 from tasks.scripts_sync import ScriptsSyncResult
 from tests.gui_support import QAPP, build_evolver_app
 from tests.temp_helpers import make_run_record, override_config
+from util import run_lock
+from util.run_lock import A_LIBRARY_MOVE
 
 
 def _column_of_names(widget) -> list[str]:
@@ -953,3 +957,34 @@ class TestEachToolbarButtonDoesItsJob:
             app._tray.quit_action.trigger()
         mock_app_quit.assert_called_once()
         assert asked == []
+
+
+class TestRunNowWhileALibraryMoveHoldsTheTurn:
+
+    @pytest.mark.parametrize("surface", ["window", "tray"])
+    def test_run_now_is_grayed_and_says_why(self, window, surface):
+        shown = window if surface == "window" else EvolverTray()
+
+        shown.show_schedule(ScheduleStatus(held_by=A_LIBRARY_MOVE))
+
+        assert not shown.run_now_action.isEnabled()
+        assert shown.run_now_action.toolTip() == "A library move is going on, so a run cannot start until it ends"
+
+    @pytest.mark.parametrize("surface", ["window", "tray"])
+    def test_run_now_comes_back_with_its_own_tooltip_once_the_move_ends(self, window, surface):
+        shown = window if surface == "window" else EvolverTray()
+        shown.show_schedule(ScheduleStatus(held_by=A_LIBRARY_MOVE))
+
+        shown.show_schedule(ScheduleStatus())
+
+        assert shown.run_now_action.isEnabled()
+        assert shown.run_now_action.toolTip() == "Run now"
+
+    def test_the_window_and_the_tray_gray_it_as_a_move_takes_the_turn_and_bring_it_back(self, request):
+        app = build_evolver_app(request)
+        run_now = (app._window.run_now_action, app._tray.run_now_action)
+        another_living_process = os.getppid()
+
+        with patch("util.run_lock.os.getpid", return_value=another_living_process), run_lock.the_pipelines_turn_held_in(run_lock.THE_PIPELINES_LOCK.parent):
+            wait_until(lambda: not any(action.isEnabled() for action in run_now), pump=QAPP.processEvents)
+        wait_until(lambda: all(action.isEnabled() for action in run_now), pump=QAPP.processEvents)
