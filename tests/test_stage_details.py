@@ -46,25 +46,24 @@ RESULT_OF_STAGE = {
     "dupes": DuplicateSizesResult, "pcloud_stuck": PcloudStuckResult,
 }
 COUNTS_OF_A_STAGE_TAKEN_OUT = {"labels": {"copied": "int", "already": "int"}}
+WHAT_A_STAGE_HANDS_ON_RATHER_THAN_SHOWS = {
+    "sort": {"moved_files"}, "origenerator_downtime": {"unexpected_library_changes"}}
 
 
 def _kinds_of_the_counts_of(stage: str) -> dict[str, str]:
     if stage in COUNTS_OF_A_STAGE_TAKEN_OUT:
         return COUNTS_OF_A_STAGE_TAKEN_OUT[stage]
     return {field.name: str(field.type).split("[")[0]
-            for field in dataclasses.fields(RESULT_OF_STAGE[stage])}
+            for field in dataclasses.fields(RESULT_OF_STAGE[stage])
+            if field.name not in WHAT_A_STAGE_HANDS_ON_RATHER_THAN_SHOWS.get(stage, set())}
 
 
 def _fields_of(stage: str) -> set[str]:
     return set(_kinds_of_the_counts_of(stage))
 
 
-THE_FILES_SORT_MOVED_ARE_FOR_THE_STAGES_AFTER_IT = {"sort": {"moved_files"}}
-
-
-def _keys_read_by(stage: str, sentence: Sentence) -> set[str]:
-    return ({part.key for part in sentence.parts}
-            | THE_FILES_SORT_MOVED_ARE_FOR_THE_STAGES_AFTER_IT.get(stage, set()))
+def _keys_read_by(sentence: Sentence) -> set[str]:
+    return {part.key for part in sentence.parts}
 
 
 def _value_of(argument: ast.expr) -> str:
@@ -110,9 +109,9 @@ def test_every_reason_a_stage_is_skipped_has_a_sentence_of_its_own():
 
 
 def test_every_count_a_stage_records_reaches_its_sentence():
-    unsaid = {stage: sorted(_fields_of(stage) ^ _keys_read_by(stage, sentence))
+    unsaid = {stage: sorted(_fields_of(stage) ^ _keys_read_by(sentence))
               for stage, sentence in SENTENCES.items()
-              if _fields_of(stage) != _keys_read_by(stage, sentence)}
+              if _fields_of(stage) != _keys_read_by(sentence)}
 
     assert unsaid == {}
 
