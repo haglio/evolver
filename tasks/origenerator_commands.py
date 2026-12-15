@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support.exit_codes import exit_code_said
 from app_support.subprocess_utils import (
     hidden_subprocess_kwargs,
     on_its_own_installs,
@@ -70,12 +71,8 @@ def _answer(name: str, checkout: Path | None, runner, *verb: str) -> dict | None
     said, complained = answered.stdout.strip().splitlines(), answered.stderr.strip().splitlines()
     if not said:
         raise ValueError(complained[-1] if complained else
-                         f"it ended with exit code {_exit_code(answered.returncode)} and said nothing")
+                         f"it ended with {exit_code_said(answered.returncode)} and said nothing")
     return json.loads(said[-1])
-
-
-def _exit_code(code: int) -> str:
-    return f"0x{code & 0xFFFFFFFF:08X}" if code < 0 or code > 0xFFFF else str(code)
 
 
 def run_downtime(checkout: Path | None = None, *, runner=None) -> DowntimeResult:
