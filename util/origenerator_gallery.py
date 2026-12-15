@@ -8,6 +8,12 @@ from fractions import Fraction
 from pathlib import Path
 
 from app_support import gallery_rows
+from app_support.gallery_records import (
+    CUT_FROM,
+    full_video_item_of,
+    seconds_into_full_video,
+    title_of,
+)
 from app_support.gallery_rows import (
     VideoRows,
     file_entries,
@@ -137,10 +143,6 @@ def places_of(row: dict) -> list[Path]:
     return list(dict.fromkeys(Path(place) for place in kept if place))
 
 
-CUT_FROM = "trimmed_from"
-SECONDS_INTO_FULL_VIDEO = "seconds_into_full_video"
-
-
 @dataclass(frozen=True)
 class CutFrom:
     full_video: Path
@@ -155,14 +157,11 @@ def full_videos_cut_from() -> dict[Path, CutFrom]:
     kept_at = {row["prompt_id"]: places_of(row) for row in made}
     links: dict[Path, CutFrom] = {}
     for row in made:
-        full = kept_at.get(row.get(CUT_FROM) or "")
-        seconds_in = _params_of(row).get(SECONDS_INTO_FULL_VIDEO)
-        if full and isinstance(seconds_in, (int, float)):
-            links.update(dict.fromkeys(places_of(row), CutFrom(full[0], float(seconds_in))))
+        full = kept_at.get(full_video_item_of(row))
+        seconds_in = seconds_into_full_video(row)
+        if full and seconds_in is not None:
+            links.update(dict.fromkeys(places_of(row), CutFrom(full[0], seconds_in)))
     return links
-
-
-TITLE = "title"
 
 
 def titles() -> dict[Path, str]:
@@ -170,13 +169,5 @@ def titles() -> dict[Path, str]:
         made = rows(("output_files", "params_json"))
     except (FileNotFoundError, sqlite3.Error):
         return {}
-    return {place: title for row in made if (title := _params_of(row).get(TITLE))
+    return {place: title for row in made if (title := title_of(row))
             for place in places_of(row)}
-
-
-def _params_of(row: dict) -> dict:
-    try:
-        params = json.loads(row.get("params_json") or "{}")
-    except (TypeError, ValueError):
-        return {}
-    return params if isinstance(params, dict) else {}
