@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from app_support import funscript
 
 import config
-from util import ffprobe, provenance, run_reads, scene_links, script_library
-from util.library_records import CLIP_BLOCK, CLIP_SCENE_OFFSET_FIELD
+from util import ffprobe, origenerator_gallery, provenance, run_reads, script_library, sidecar
+from util.library_records import CLIP_BLOCK
 from util.media_files import library_videos
 from util.stage_result import StageResult
 
@@ -28,17 +28,16 @@ def run() -> ClipScriptsResult:
     result = ClipScriptsResult()
 
     log.info("=== Stage: scene funscripts -> carved clips ===")
-    clips = {video: scene_links.moved_to_ids(video).get(CLIP_BLOCK)
-             for video in run_reads.videos_in(config.VIDEO_LIBRARY_DIR, library_videos)}
-    videos_by_id = scene_links.videos_by_id()
-    for video, clip in clips.items():
-        if not isinstance(clip, dict):
+    cut_from = origenerator_gallery.full_videos_cut_from()
+    for video in run_reads.videos_in(config.VIDEO_LIBRARY_DIR, library_videos):
+        if not isinstance(sidecar.read(sidecar.sidecar_path(video)).get(CLIP_BLOCK), dict):
             continue
 
-        scene, offset = scene_links.scene_of(clip, videos_by_id), clip.get(CLIP_SCENE_OFFSET_FIELD)
-        if not scene or offset is None:
+        link = cut_from.get(video)
+        if link is None:
             result.unmatched_clip += 1
             continue
+        scene, offset = link.full_video, link.seconds_in
 
         destination = script_library.script_path_for_video(video)
         if destination.exists():
