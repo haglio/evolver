@@ -26,17 +26,17 @@ def _video_roots() -> tuple[Path, Path]:
     return config.VIDEO_LIBRARY_DIR, config.VIDEO_SEARCH_ROOT
 
 
-def _records_root() -> Path:
+def records_root() -> Path:
     return config.METADATA_DIR
 
 
 def _mirrored(path: Path, suffix: str) -> Path | None:
-    return mirrored_path(path, roots=_video_roots(), mirror_root=_records_root(), suffix=suffix)
+    return mirrored_path(path, roots=_video_roots(), mirror_root=records_root(), suffix=suffix)
 
 
 def videos_by_id() -> dict[str, Path]:
     return run_reads.until_files_move(
-        "videos_by_id", lambda: video_ids.videos_by_id(((_records_root(), _video_roots()),)))
+        "videos_by_id", lambda: video_ids.videos_by_id(((records_root(), _video_roots()),)))
 
 
 def mark_favorite(video: Path, favorite: bool) -> bool:

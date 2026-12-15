@@ -4,6 +4,7 @@ import json
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 from app_support import (
@@ -152,11 +153,20 @@ class _BatchByBatch:
             raise _Stopped(f"{self._stop_after} batches")
 
 
-def _in_batches(done, was: library_as_it_was.AsItWas, sizes: list[str], pcloud, now) -> tuple[bool, dict]:
+def in_the_batches_asked_for(sizes: list[str], do: Callable[[int, int | None], tuple[bool, dict]]) -> tuple[bool, dict]:
     if len(sizes) not in (1, 2) or not all(number.isdigit() and int(number) for number in sizes):
         return True, {"refused": NO_BATCH_SIZE}
     files, *stop_after = map(int, sizes)
-    batch_by_batch = _BatchByBatch(pcloud, now, stop_after=next(iter(stop_after), None))
+    return do(files, next(iter(stop_after), None))
+
+
+def _in_batches(done, was: library_as_it_was.AsItWas, sizes: list[str], pcloud, now) -> tuple[bool, dict]:
+    return in_the_batches_asked_for(sizes, lambda files, stop_after: _told_batch_by_batch(
+        done, was, files, _BatchByBatch(pcloud, now, stop_after=stop_after)))
+
+
+def _told_batch_by_batch(done, was: library_as_it_was.AsItWas, files: int,
+                         batch_by_batch: _BatchByBatch) -> tuple[bool, dict]:
     try:
         failed, told = done(was, library_reorganization.Batches(of=files, then=batch_by_batch.after_a_batch))
     except _Stopped as stopped:
@@ -185,11 +195,15 @@ def _finished(was: library_as_it_was.AsItWas, batches: library_reorganization.Ba
 
 def _carried_out_with_the_apps_closed(was: library_as_it_was.AsItWas, batches: library_reorganization.Batches,
                                       part: library_reorganization.Part, apps_running) -> tuple[bool, dict]:
+    return with_the_apps_closed(lambda: _carried_out(was, batches, part), apps_running)
+
+
+def with_the_apps_closed(do: Callable[[], tuple[bool, dict]], apps_running) -> tuple[bool, dict]:
     try:
         with run_lock.the_pipelines_turn_held_in(_plan_file().parent):
             if running := apps_running():
                 return True, {"refused": AN_APP_THAT_USES_THE_LIBRARY_IS_RUNNING, "running": running}
-            return _carried_out(was, batches, part)
+            return do()
     except run_lock.Busy:
         return True, {"refused": AN_APP_THAT_USES_THE_LIBRARY_IS_RUNNING, "running": ["Evolver's pipeline"]}
 
