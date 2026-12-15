@@ -160,7 +160,7 @@ def test_a_command_that_crashes_without_a_word_has_how_it_ended_logged(tmp_path,
     with caplog.at_level(logging.WARNING):
         assert origenerator_commands.run_downtime(checkout, runner=aborted).failed
 
-    assert "it ended with exit code 0xC0000409 and said nothing" in caplog.text
+    assert "it ended with exit code 0xC0000409, a fail-fast" in caplog.text
 
 
 def test_a_command_that_says_nothing_and_ends_cleanly_says_so(tmp_path, caplog):
