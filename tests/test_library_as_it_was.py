@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from app_support import cut_sessions, funscript, library_layout, video_kind
+from app_support.recorded_geometry import RECORDED_GEOMETRY
 
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
 from util import library_as_it_was, library_reorganization
@@ -20,7 +21,7 @@ def _as_it_was(root: Path) -> AsItWas:
 
 def _recorded(was: AsItWas, video: Path, *, kind: str, shape: str) -> Path:
     record = was.filing.record_of(video)
-    write_sidecar(record, {"video": {"type": kind, "orientation": shape}})
+    write_sidecar(record, {"video": {"type": kind, RECORDED_GEOMETRY: shape}})
     return record
 
 
@@ -301,7 +302,7 @@ def test_a_cut_goes_with_its_record_and_sound_under_the_source_of_the_video_its_
     was = _with_genau(tmp_path)
     video = make_video(was.non_ai_videos / "a source/3_done/video one.mp4")
     write_sidecar(was.filing.record_of(video), {"id": "an id", "video": {"type": video_kind.FULL_LENGTH,
-                                                                          "orientation": "landscape"}})
+                                                                          RECORDED_GEOMETRY: "landscape"}})
     cut = make_video(was.genau.flicks / "2D/non_AI/cut one_topaz.mp4")
     record = _recorded(was, cut, kind=video_kind.EXCERPT, shape="portrait")
     sound = make_video(was.genau.sounds / "cut one_topaz.mp3")

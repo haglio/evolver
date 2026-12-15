@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from app_support import video_kind
+from app_support.recorded_geometry import RECORDED_GEOMETRY
 
 from tests.temp_helpers import LaneLibrary, make_video, write_sidecar
 from util import left_overs, library_as_it_was
@@ -86,7 +87,7 @@ def test_a_funscript_or_its_backup_kept_apart_goes_to_its_videos_funscripts_tras
         tmp_path):
     was = _as_it_was(tmp_path)
     video = make_video(was.non_ai_videos / "a source/video one.mp4")
-    write_sidecar(was.filing.record_of(video), {"video": {"type": video_kind.FULL_LENGTH, "orientation": "landscape"}})
+    write_sidecar(was.filing.record_of(video), {"video": {"type": video_kind.FULL_LENGTH, RECORDED_GEOMETRY: "landscape"}})
     set_apart = make_video(tmp_path / "videos/scripts/a made-up folder/video one.funscript")
     backup = make_video(tmp_path / "videos/scripts/scripts/2D/non_AI/a source/video one.funscript.bak2")
     lost = make_video(tmp_path / "videos/scripts/a made-up folder/video two.funscript")
@@ -111,7 +112,7 @@ def _with_genau(root: Path) -> AsItWas:
 def test_an_unfinished_encode_among_genaus_cuts_goes_to_the_trash_beside_its_cut(tmp_path):
     was = _with_genau(tmp_path)
     cut = make_video(was.genau.flicks / "2D/non_AI/cut one.mp4")
-    write_sidecar(was.filing.record_of(cut), {"video": {"type": video_kind.EXCERPT, "orientation": "portrait"}})
+    write_sidecar(was.filing.record_of(cut), {"video": {"type": video_kind.EXCERPT, RECORDED_GEOMETRY: "portrait"}})
     unfinished = make_video(was.genau.flicks / "2D/non_AI/cut one.partial.0123abcd")
 
     plan = _filed(was)
@@ -124,7 +125,7 @@ def test_an_unfinished_encode_among_genaus_cuts_goes_to_the_trash_beside_its_cut
 def test_an_unfinished_encode_beside_a_non_ai_video_goes_to_the_items_trash_beside_that_videos_trash_place(tmp_path):
     was = _as_it_was(tmp_path)
     video = make_video(was.non_ai_videos / "a source/video one.mp4")
-    write_sidecar(was.filing.record_of(video), {"video": {"type": video_kind.EXCERPT, "orientation": "portrait"}})
+    write_sidecar(was.filing.record_of(video), {"video": {"type": video_kind.EXCERPT, RECORDED_GEOMETRY: "portrait"}})
     unfinished = make_video(was.non_ai_videos / "a source/video one.partial.0123abcd")
 
     plan = _filed(was)
@@ -137,7 +138,7 @@ def test_an_unfinished_encode_beside_a_non_ai_video_goes_to_the_items_trash_besi
 def test_a_left_over_file_gone_since_the_library_was_read_is_neither_moved_nor_left(tmp_path):
     was = _as_it_was(tmp_path)
     video = make_video(was.non_ai_videos / "a source/video one.mp4")
-    write_sidecar(was.filing.record_of(video), {"video": {"type": video_kind.EXCERPT, "orientation": "portrait"}})
+    write_sidecar(was.filing.record_of(video), {"video": {"type": video_kind.EXCERPT, RECORDED_GEOMETRY: "portrait"}})
     unfinished = make_video(was.non_ai_videos / "a source/video one.partial.0123abcd")
     read = library_as_it_was.plan_of(was, library_as_it_was.NOTHING_PLANNED_ELSEWHERE)
     unfinished.unlink()
@@ -152,7 +153,7 @@ def test_what_belongs_to_a_name_two_videos_have_goes_to_the_trash_beside_the_fir
     first, second = (make_video(was.non_ai_videos / source / "video one.mp4") for source in ("a source", "b source"))
     for video in (first, second):
         write_sidecar(was.filing.record_of(video),
-                      {"video": {"type": video_kind.EXCERPT, "orientation": "portrait"}})
+                      {"video": {"type": video_kind.EXCERPT, RECORDED_GEOMETRY: "portrait"}})
     set_apart = make_video(tmp_path / "videos/scripts/a made-up folder/video one.funscript")
 
     plan = _filed(was)
@@ -184,7 +185,7 @@ def test_an_unfinished_encode_kept_only_in_pcloud_goes_to_the_trash_beside_its_v
     was = replace(was, pcloud_drives=(drive,), kept_only_in_pcloud={was.non_ai_videos: kept_in})
     make_video(kept_in / "a source/video one.mp4")
     write_sidecar(was.filing.record_of(was.non_ai_videos / "a source/video one.mp4"),
-                  {"video": {"type": video_kind.EXCERPT, "orientation": "portrait"}})
+                  {"video": {"type": video_kind.EXCERPT, RECORDED_GEOMETRY: "portrait"}})
     unfinished = make_video(kept_in / "a source/video one.partial.0123abcd")
 
     plan = _filed(was)

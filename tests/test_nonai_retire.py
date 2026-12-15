@@ -5,6 +5,7 @@ import json
 import unittest
 
 from app_support import funscript, video_ids
+from app_support.recorded_geometry import RECORDED_GEOMETRY
 
 from tests.temp_helpers import (
     make_video,
@@ -197,7 +198,7 @@ class TestCarryMetadata(unittest.TestCase):
 
             with override_config(**overrides):
                 write_sidecar(sidecar.sidecar_path(source), {
-                    "video": {"type": "scene", "orientation": "landscape",
+                    "video": {"type": "scene", RECORDED_GEOMETRY: "landscape",
                               "duration_seconds": 600.0},
                 })
                 write_sidecar(sidecar.sidecar_path(out),
@@ -206,7 +207,7 @@ class TestCarryMetadata(unittest.TestCase):
                 nonai_retire.carry_metadata(source, out)
                 carried = sidecar.read(sidecar.sidecar_path(out))
 
-            assert carried["video"] == {"type": "scene", "orientation": "landscape",
+            assert carried["video"] == {"type": "scene", RECORDED_GEOMETRY: "landscape",
                                         "duration_seconds": 600.04}
 
     def test_the_upscale_keeps_its_own_id_since_it_is_another_file(self):

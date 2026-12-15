@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app_support import favorites, video_ids, watch_weights
+from app_support.recorded_geometry import RECORDED_GEOMETRY
 from app_support.video_kind import TYPES
 from shared_ui.geometry import GEOMETRIES
 
@@ -11,7 +12,7 @@ VIDEO_BLOCK = video_kind.BLOCK
 
 VIDEO_TYPE_FIELD = video_kind.FIELD
 VIDEO_DURATION_FIELD = video_kind.DURATION_FIELD
-VIDEO_GEOMETRY_KEY = video_kind.RECORDED_GEOMETRY_KEY
+VIDEO_GEOMETRY_KEY = RECORDED_GEOMETRY
 VIDEO_ACTION_FIELD = "action"
 VIDEO_WRONG_ACTION_FIELD = WRONG_ACTION_FIELD
 VIDEO_FIELDS_FUN_TIME_WRITES = (VIDEO_WRONG_ACTION_FIELD,)

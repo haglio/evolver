@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app_support.recorded_geometry import RECORDED_GEOMETRY, geometry_recorded_in
 from app_support.video_kind import TYPES
 from shared_ui.geometry import GEOMETRIES
 
@@ -8,19 +9,13 @@ FIELD = "type"
 
 DURATION_FIELD = "duration_seconds"
 
-RECORDED_GEOMETRY_KEY = "orientation"
 
 def kind_of(payload: dict) -> str:
-    return _word_recorded(payload, FIELD, TYPES)
+    recorded = str(_block(payload).get(FIELD) or "")
+    return recorded if recorded in TYPES else ""
 
 
-def geometry_of(payload: dict) -> str:
-    return _word_recorded(payload, RECORDED_GEOMETRY_KEY, GEOMETRIES)
-
-
-def _word_recorded(payload: dict, field: str, words: tuple[str, ...]) -> str:
-    recorded = str(_block(payload).get(field) or "")
-    return recorded if recorded in words else ""
+geometry_of = geometry_recorded_in
 
 
 def duration_of(payload: dict) -> float | None:
@@ -44,7 +39,7 @@ def timed(payload: dict, duration_seconds: float) -> dict:
 
 
 def with_geometry(payload: dict, geometry: str) -> dict:
-    return _recorded(payload, RECORDED_GEOMETRY_KEY,
+    return _recorded(payload, RECORDED_GEOMETRY,
                      _one_of(GEOMETRIES, geometry, "a geometry"))
 
 

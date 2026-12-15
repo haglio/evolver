@@ -69,7 +69,7 @@ def library_video(journal_path: str) -> Path | None:
             return config.NON_AI_DIR.joinpath(*rest)
         case [folder, folder_named, *inside] if folder == PHONES_FOLDER_FOR_GENAU and inside:
             return _genau_flick(lanes.genau_flicks_dir(), folder_named, inside)
-        case [*_, "2_outbox", "upscaled_by_orientation", geometry, source, name]:
+        case [*_, "2_outbox", _, geometry, source, name]:
             return _where_the_retired_outbox_moved(geometry, source, name)
     named = config.LIBRARY_ROOT.joinpath(*parts)
     return named if any(named.is_relative_to(folder) for folder in lanes.upscale_folders()) else None
