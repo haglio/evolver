@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
 from collections import Counter
+from unittest import mock
+
+from app_support import haglio_settings
 
 from tasks import nonai_queue
 from tests.temp_helpers import (
@@ -156,7 +160,10 @@ class TestCollectCandidates(unittest.TestCase):
             write_sidecar(overrides["METADATA_DIR"] / "2D" / "non_AI" / "lagoon" / "0 unsorted" / "b watched.json",
                           {"id": "id-of-the-watched-one"})
 
-            with override_config(**overrides):
+            settings = root / "settings.json"
+            settings.write_text(json.dumps({"library_root": str(root), "library_reorganized": True}), encoding="utf-8")
+
+            with override_config(**overrides), mock.patch.dict(os.environ, {haglio_settings.SETTINGS_ENV: str(settings)}):
                 queued_videos = nonai_queue.collect_queued_videos(**queue_files(root, overrides))
 
             assert [c.path for c in queued_videos] == [watched, plain]

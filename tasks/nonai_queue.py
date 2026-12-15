@@ -4,11 +4,12 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support import video_ids
 from app_support.file_channel import write_whole
 from app_support.json_store import read_json_or_empty
 from app_support.video_names import is_processed_stem, strip_processing_suffixes
 
-from util import nonai_library, script_library, sidecar
+from util import nonai_library, script_library
 from util.media_files import ListedSizes
 
 log = logging.getLogger(__name__)
@@ -43,7 +44,7 @@ def collect_queued_videos(*, skip_list: Path, pin_list: Path, watch_stats_file: 
                 continue
             queued_videos.append(QueuedVideo(
                 video, bucket, triage_digit, _has_funscript(video, scripts),
-                watch_scores.get(sidecar.counts_key(video), 0.0),
+                watch_scores.get(video_ids.key_of(video), 0.0),
             ))
     queued_videos.sort(key=lambda c: (
         _pin_rank(pinned, c.path),
