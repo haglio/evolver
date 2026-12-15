@@ -117,13 +117,13 @@ class TestLibraryVideo(unittest.TestCase):
         with override_config(LIBRARY_ROOT=Path("C:/lib"), KINO_DIR=Path("C:/lib/kino"),
                              GENAU_DIR=Path("C:/lib/no genau here")):
             assert warm_gun.library_video(
-                "videos/videos/2D/AI/2_outbox/upscaled_by_orientation/portrait/provider2/clip a_topaz.mp4"
+                "videos/videos/2D/AI/2_outbox/upscaled_by_geometry/portrait/provider2/clip a_topaz.mp4"
             ) == Path("C:/lib/kino/2D/AI/portrait/provider2/clip a_topaz.mp4")
 
     def test_a_flick_the_phone_saw_in_the_retired_outbox_is_that_flick_in_genaus_folder(self):
         with _genaus_flicks_folder():
             assert warm_gun.library_video(
-                f"videos/videos/2D/AI/2_outbox/upscaled_by_orientation/portrait/{config.GENAU_SOURCE}/loop_topaz.mp4"
+                f"videos/videos/2D/AI/2_outbox/upscaled_by_geometry/portrait/{config.GENAU_SOURCE}/loop_topaz.mp4"
             ) == lanes.genau_delivery_dir() / "loop_topaz.mp4"
 
     def test_a_lane_this_library_has_no_folder_for_is_nobody_s(self):
@@ -145,7 +145,7 @@ class TestLibraryVideoInAReorganizedLibrary(unittest.TestCase):
             touch_video(root / "items/originals/videos/2D/portrait/AI/origenerator/a-model/clip a.mp4")
             enhanced = touch_video(root / "items/enhanced/videos/2D/portrait/AI/origenerator/a-model/clip a_topaz.mp4")
             for named in ("1_sorted/origenerator/portrait/clip a.mp4",
-                          "videos/videos/2D/AI/2_outbox/upscaled_by_orientation/portrait/origenerator/clip a_topaz.mp4"):
+                          "videos/videos/2D/AI/2_outbox/upscaled_by_geometry/portrait/origenerator/clip a_topaz.mp4"):
                 with self.subTest(named=named):
                     assert warm_gun.library_video(named) == enhanced
 

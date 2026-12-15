@@ -9,6 +9,7 @@ import pytest
 from app_support import funscript, haglio_settings, processes, video_kind
 from app_support.json_store import read_json_or_empty
 from app_support.pcloud.places import library_in_pcloud
+from app_support.recorded_geometry import RECORDED_GEOMETRY
 
 import config
 import move_library
@@ -52,7 +53,7 @@ IN_BATCHES_OF_A_HUNDRED = (move_library.CARRY_OUT, "100")
 def _a_full_video(library: LaneLibrary):
     video = make_video(library.non_ai / "a source/video one.mp4")
     write_sidecar(library.metadata / "2D/non_AI/a source/video one.json",
-                  {"video": {"type": video_kind.FULL_LENGTH, "orientation": "landscape"}})
+                  {"video": {"type": video_kind.FULL_LENGTH, RECORDED_GEOMETRY: "landscape"}})
     return video
 
 
@@ -266,7 +267,7 @@ def test_carried_out_a_vr_video_kept_outside_the_library_is_filed_among_the_vr_v
 def test_genaus_cuts_are_planned_from_its_folder_with_their_sounds_and_told_by_how_each_was_tied_to_its_video(
         library, tmp_path):
     cut = make_video(library.genau_flicks / "2D/non_AI/cut one.mp4")
-    write_sidecar(library.metadata / "genau/flicks/2D/non_AI/cut one.json", {"video": {"orientation": "portrait"}})
+    write_sidecar(library.metadata / "genau/flicks/2D/non_AI/cut one.json", {"video": {RECORDED_GEOMETRY: "portrait"}})
     make_video(library.genau_audio / "cut one.mp3")
 
     with LaneLibrary(tmp_path / "library").config(GENAUMACHER_SESSIONS_DIR=tmp_path / "cutter/sessions",
@@ -285,7 +286,7 @@ def non_ai_videos_only_in_pcloud(library, tmp_path, monkeypatch):
     in_pcloud = drive.joinpath(*(tmp_path / "library").parts[1:])
     _name_kept_only_in_pcloud(library.non_ai, tmp_path)
     write_sidecar(library.metadata / "2D/non_AI/a source/video one.json",
-                  {"video": {"type": video_kind.FULL_LENGTH, "orientation": "landscape"}})
+                  {"video": {"type": video_kind.FULL_LENGTH, RECORDED_GEOMETRY: "landscape"}})
     make_video(in_pcloud / "videos/videos/2D/non_AI/a source/video one.mp4")
     return in_pcloud
 
@@ -355,7 +356,7 @@ def _radio_clips(library: LaneLibrary, tmp_path, *shapes: str) -> list[Path]:
     for index, shape in enumerate(shapes):
         clips.append(make_video(library.non_ai / f"a source/clips/clip {index}.mp4"))
         write_sidecar(library.metadata / f"2D/non_AI/a source/clips/clip {index}.json",
-                      {"video": {"type": video_kind.EXCERPT, "orientation": shape}})
+                      {"video": {"type": video_kind.EXCERPT, RECORDED_GEOMETRY: shape}})
     return clips
 
 
