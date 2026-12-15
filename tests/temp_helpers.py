@@ -26,7 +26,8 @@ from app_support.testing import (
 import config
 from gui.run_record import RunRecord
 from tasks.pcloud_place import Upload
-from util import nonai_job, provenance, scene_links
+from tests.gallery_fakes import a_gallery_of, kept_at
+from util import nonai_job, provenance
 from util.media_files import partial_path
 
 CASES_OUTSIDE_THE_CHECKOUT = Path(tempfile.gettempdir()) / "evolver-tests" / "unittest"
@@ -231,6 +232,8 @@ class CarvedClipLibraryCase(unittest.TestCase):
         self.videos = self.root / "videos"
         self.scripts = self.root / "scripts"
         self.metadata = self.root / "metadata"
+        self.gallery = self.root / "gallery.db"
+        self._gallery_rows: dict[str, dict] = {}
 
     def make_scene(self, name="scene", actions=None):
         scene = self.videos / LAGOON / "scenes" / f"{name}.mp4"
@@ -253,14 +256,22 @@ class CarvedClipLibraryCase(unittest.TestCase):
         sidecar = self.metadata / LAGOON / "clips" / f"{name}.json"
         sidecar.parent.mkdir(parents=True, exist_ok=True)
         if clip is None:
-            with self.library_overrides():
-                clip = {**scene_links.link_to(scene), "scene_offset": scene_offset}
+            clip = {"compilation": "Vol1", "index": 1}
+            self.cut_from(video, scene, scene_offset)
         sidecar.write_text(json.dumps({"clip": clip}), encoding="utf-8")
         if actions is not None:
             script = self.clip_script(name)
             script.parent.mkdir(parents=True, exist_ok=True)
             script.write_text(json.dumps({"actions": actions}), encoding="utf-8")
         return video
+
+    def cut_from(self, video, scene, offset):
+        self._gallery_rows.setdefault(str(scene), kept_at(f"full {scene.stem}", scene, params_json="{}"))
+        self._gallery_rows[str(video)] = kept_at(
+            f"cut {video.stem}", video, params_json=json.dumps({"seconds_into_full_video": offset}),
+            trimmed_from=f"full {scene.stem}")
+        self.gallery.unlink(missing_ok=True)
+        a_gallery_of(self.gallery, list(self._gallery_rows.values()))
 
     def scene_script(self, name="scene"):
         return self.scripts / LAGOON / "scenes" / f"{name}.funscript"
@@ -273,6 +284,7 @@ class CarvedClipLibraryCase(unittest.TestCase):
             VIDEO_LIBRARY_DIR=self.videos,
             SCRIPT_LIBRARY_DIR=self.scripts,
             METADATA_DIR=self.metadata,
+            ORIGENERATOR_DB_PATH=self.gallery,
         )
 
 

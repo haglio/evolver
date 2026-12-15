@@ -135,3 +135,36 @@ def the_one_version_in(folder: Path, name: str) -> Path | None:
 def places_of(row: dict) -> list[Path]:
     kept = (*map(place_of_its_own, file_entries(row)), row.get(EVOLVER_UPSCALE))
     return list(dict.fromkeys(Path(place) for place in kept if place))
+
+
+CUT_FROM = "trimmed_from"
+SECONDS_INTO_FULL_VIDEO = "seconds_into_full_video"
+
+
+@dataclass(frozen=True)
+class CutFrom:
+    full_video: Path
+    seconds_in: float
+
+
+def full_videos_cut_from() -> dict[Path, CutFrom]:
+    try:
+        made = rows(("prompt_id", "output_files", "params_json"), optional=(CUT_FROM,))
+    except (FileNotFoundError, sqlite3.Error):
+        return {}
+    kept_at = {row["prompt_id"]: places_of(row) for row in made}
+    links: dict[Path, CutFrom] = {}
+    for row in made:
+        full = kept_at.get(row.get(CUT_FROM) or "")
+        seconds_in = _params_of(row).get(SECONDS_INTO_FULL_VIDEO)
+        if full and isinstance(seconds_in, (int, float)):
+            links.update(dict.fromkeys(places_of(row), CutFrom(full[0], float(seconds_in))))
+    return links
+
+
+def _params_of(row: dict) -> dict:
+    try:
+        params = json.loads(row.get("params_json") or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return params if isinstance(params, dict) else {}
