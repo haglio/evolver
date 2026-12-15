@@ -494,6 +494,8 @@ def _run_stage(stage: Stage, this_run: ThisRun, watchers: _Watchers) -> StageRec
             _checked_if_asked(stage, unmeant_changes.append) as this_run.library_job:
         outcome = stage.run(this_run)
     this_run.outcomes[stage.key] = outcome
+    if isinstance(outcome, StageResult):
+        unmeant_changes.extend(outcome.unexpected_library_changes)
     if isinstance(outcome, Skipped):
         if watchers.on_complete:
             watchers.on_complete(stage.key, None, 0.0, SKIPPED)

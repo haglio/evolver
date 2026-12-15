@@ -56,6 +56,16 @@ def test_origenerators_published_command_runs_from_its_checkout_and_its_answer_i
     assert options["creationflags"] & subprocess.CREATE_NO_WINDOW
 
 
+def test_the_library_changes_origenerators_upkeep_did_not_mean_are_passed_on(tmp_path):
+    checkout = _checkout(tmp_path, downtime_command=DOWNTIME)
+    said = json.dumps({"did": "tidied the library; nothing to do", "holds_the_graphics_card": False,
+                       "unexpected_library_changes": ["video one.mp4 was moved"]})
+
+    result = origenerator_commands.run_downtime(checkout, runner=_answering(said, []))
+
+    assert result.unexpected_library_changes == ("video one.mp4 was moved",)
+
+
 def test_origenerators_command_runs_on_its_own_installs_rather_than_evolvers_python_path(
         tmp_path, monkeypatch):
     monkeypatch.setenv("PYTHONPATH", str(tmp_path / "an older app_support"))

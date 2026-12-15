@@ -93,6 +93,11 @@ every library file's size and modified time before the stage and after it, and r
 whatever changed that the stage did not mark as its own work. Runs where the stage
 skipped report nothing (#613).
 
+The same window also carries what Origenerator's library upkeep, run by the Origenerator
+downtime tasks stage, saw change that it did not mean to: Origenerator's downtime command
+hands those reports back in its answer (`unexpected_library_changes`), and its message
+names "Origenerator's work on the library while closed". The trace below holds for both.
+
 The record cannot say which program changed a file, so another session moving library
 files while Enhance AI videos is actually enhancing shows up here as if Enhance AI
 videos did it. Those runs came to about 2 hours a week (measured 2026-12-14). Windows
