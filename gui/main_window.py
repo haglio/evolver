@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QVariantAnimation, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAbstractTextDocumentLayout, QBrush, QIcon, QPalette, QTextDocument
 from PySide6.QtWidgets import (
     QHeaderView,
@@ -32,6 +32,7 @@ from shared_ui.spacing import (
     MARGIN_STANDARD,
 )
 from shared_ui.toggle_switch import ToggleSwitch
+from shared_ui.working_icon import WorkingIcon
 
 import config
 from evolver import FLICK_WORDS, STAGE_NUMBER, STAGE_SECTION, STAGE_TOOLTIPS, stage_label
@@ -52,11 +53,10 @@ from gui.commands import (
 from gui.run_record import GOING_WORDS, RunRecord, format_run_start, newest_runs, run_label
 from gui.schedule_state import ScheduleStatus
 from gui.stage_details import details_of
-from gui.status_symbols import GRAY, status_icon, symbol_for, turning_icon
+from gui.status_symbols import GRAY, MARK_PX, status_icon, symbol_for
 from gui.switches import SwitchButton, toolbar_button
 
 _TEXT_INSET = GAP_SMALL
-_ONE_TURN_MS = 1000
 
 
 class _NoFocusRectDelegate(QItemDelegate):
@@ -278,13 +278,8 @@ class EvolverMainWindow(QMainWindow):
         self._records: list[RunRecord] = []
         self._going: RunRecord | None = None
         self._drawn: list[RunRecord] = []
-        self._turned = 0.0
-        self._turning = QVariantAnimation(self)
-        self._turning.setStartValue(0.0)
-        self._turning.setEndValue(360.0)
-        self._turning.setDuration(_ONE_TURN_MS)
-        self._turning.setLoopCount(-1)
-        self._turning.valueChanged.connect(self._turn_the_running_mark)
+        self._working = WorkingIcon(self)
+        self._working.valueChanged.connect(self._turn_the_running_mark)
         self._runs_shown = config.RUNS_SHOWN
 
     def _build_header(self) -> QWidget:
@@ -379,14 +374,13 @@ class EvolverMainWindow(QMainWindow):
     def _set_going(self, record: RunRecord | None) -> None:
         self._going = record
         if record is None:
-            self._turning.stop()
+            self._working.stop()
         else:
-            self._turning.start()
+            self._working.start()
 
-    def _turn_the_running_mark(self, degrees: float) -> None:
-        self._turned = degrees
+    def _turn_the_running_mark(self) -> None:
         if self._going is not None and self._history_list.count():
-            self._history_list.item(0).setIcon(turning_icon(degrees))
+            self._history_list.item(0).setIcon(self._working.icon(MARK_PX))
 
     def _show_history(self, records: list[RunRecord]) -> None:
         self._records = records
@@ -401,7 +395,7 @@ class EvolverMainWindow(QMainWindow):
         self._history_list.blockSignals(True)
         self._history_list.clear()
         for record in shown:
-            item = (QListWidgetItem(turning_icon(self._turned), format_run_start(record.started_at))
+            item = (QListWidgetItem(self._working.icon(MARK_PX), format_run_start(record.started_at))
                     if record is self._going else QListWidgetItem(status_icon(record.status), run_label(record)))
             item.setToolTip(record.status)
             self._history_list.addItem(item)

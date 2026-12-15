@@ -234,17 +234,17 @@ class TestRunHistoryMarks:
         assert top.text() == format_run_start(self.going.started_at)
         assert top.icon().availableSizes()[0] == self.window._history_list.item(1).icon().availableSizes()[0]
         before = top.icon().cacheKey()
-        self.window._turn_the_running_mark(90.0)
+        self.window._working.setCurrentTime(250)
         assert self.window._history_list.item(0).icon().cacheKey() != before
 
     def test_the_mark_stops_turning_once_the_run_is_over(self):
         self._with_one_run_shown()
         self.window.show_run_going(self.going)
-        assert self.window._turning.state() == QAbstractAnimation.State.Running
+        assert self.window._working.state() == QAbstractAnimation.State.Running
 
         self.window.add_run(make_run_record(id=self.going.id, duration_seconds=34.0))
 
-        assert self.window._turning.state() == QAbstractAnimation.State.Stopped
+        assert self.window._working.state() == QAbstractAnimation.State.Stopped
 
     def test_the_mark_stops_turning_when_the_run_fails(self):
         self._with_one_run_shown()
@@ -252,7 +252,7 @@ class TestRunHistoryMarks:
 
         self.window.drop_run_going()
 
-        assert self.window._turning.state() == QAbstractAnimation.State.Stopped
+        assert self.window._working.state() == QAbstractAnimation.State.Stopped
 
     def test_each_stage_of_the_run_going_joins_its_details_as_it_finishes(self):
         self._with_one_run_shown()
