@@ -171,8 +171,7 @@
         "rehomed_to_variants",
         "variant_copy_errors",
         "variant_copy_error_paths",
-        "ambiguous_variant_groups",
-        "QVariantAnimation"
+        "ambiguous_variant_groups"
       ]
     },
     {
