@@ -162,7 +162,7 @@ def _apply_phone_favorites(
 
     def carry(event: warm_gun.Event) -> bool:
         video = videos[event.path]
-        if video is not None and video.exists() and is_ai_video(video):
+        if video is not None and video.exists():
             favorite = warm_gun.FAVORITE_EVENTS[event.event]
             handed = gallery.favorite(video, favorite)
             if handed is None:
@@ -170,9 +170,6 @@ def _apply_phone_favorites(
                          event.event, video)
                 return False
             carried[favorite] += handed.done
-        elif video is not None and video.exists():
-            favorite = warm_gun.FAVORITE_EVENTS[event.event]
-            carried[favorite] += sidecar.mark_favorite(video, favorite)
         elif video is not None and warm_gun.played_video(event.path).exists():
             log.info("Phone %s of %s waits for its enhanced video.", event.event, video)
             return False
