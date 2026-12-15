@@ -7,7 +7,7 @@ import evolver
 from tests.temp_helpers import make_video, override_config
 
 STAGES_THAT_ONLY_READ_VIDEOS_AND_WRITE_RECORDS = (
-    "watch_weights", "group_non_ai", "title_non_ai", "video_types", "provenance", "clip_scripts", "scene_scripts")
+    "watch_weights", "video_types", "provenance", "clip_scripts", "scene_scripts")
 FULL = "videos/2D/landscape/non_AI/full/other"
 
 

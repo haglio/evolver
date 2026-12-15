@@ -168,13 +168,6 @@ def date_as_made(video: Path, made: float) -> None:
     os.utime(video, (time.time(), made))
 
 
-def file_size(path: Path) -> int:
-    try:
-        return path.stat().st_size
-    except OSError:
-        return 0
-
-
 def path_key(path: str | Path) -> str:
     return str(path).strip().lower()
 

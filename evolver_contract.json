@@ -20,14 +20,7 @@
       "clip": {
         "fields": [
           "performer",
-          "source",
-          "full_video_id",
-          "scene_offset"
-        ]
-      },
-      "version": {
-        "fields": [
-          "group"
+          "source"
         ]
       },
       "watch": {
@@ -40,14 +33,9 @@
       }
     },
     "top_level_keys": [
-      "title",
-      "favorite",
-      "web_url",
       "id"
     ],
     "top_level_written_by_the_reader": [
-      "favorite",
-      "web_url",
       "id"
     ],
     "video_kinds": [

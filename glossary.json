@@ -409,20 +409,6 @@
       "ruled": "2026-11-07, his words; the code keeps the stage's key, which the run history stores"
     },
     {
-      "id": "versions_stage",
-      "thing": "the stage that works out which non-AI files are versions of one video",
-      "screen": [
-        "Group non-AI video versions"
-      ],
-      "his_word": "Group non-AI video versions (2026-11-07)",
-      "code_today": [
-        "version groups"
-      ],
-      "code_word": "version groups",
-      "status": "ruled",
-      "ruled": "2026-11-07, his words; the code keeps the stage's key, which the run history stores"
-    },
-    {
       "id": "fit_videos_stage",
       "thing": "the stage that measures the black margins drawn into each video the Funestras play flat",
       "screen": [
@@ -461,20 +447,6 @@
         "downtime"
       ],
       "code_word": "downtime",
-      "status": "ruled",
-      "ruled": "2026-11-07, his words; the code keeps the stage's key, which the run history stores"
-    },
-    {
-      "id": "titles_stage",
-      "thing": "the stage that records a readable name for each non-AI video on its sidecar",
-      "screen": [
-        "Title non-AI videos"
-      ],
-      "his_word": "Title non-AI videos (2026-11-07)",
-      "code_today": [
-        "nonai titles"
-      ],
-      "code_word": "nonai titles",
       "status": "ruled",
       "ruled": "2026-11-07, his words; the code keeps the stage's key, which the run history stores"
     },

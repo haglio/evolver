@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 from contextlib import ExitStack, contextmanager
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from unittest.mock import patch
 from app_support.testing import process_alive
 
 from tasks import nonai_upscale_queue
+from tests.gallery_fakes import a_gallery_of, kept_at
 from tests.temp_helpers import (
     PROCESS_STARTED,
     make_video,
@@ -69,16 +71,16 @@ class TestTheList(unittest.TestCase):
             assert queue.head == upscale_queue.Head(upscale_queue.NEXT)
             assert not queue.head.runs_now
 
-    def test_a_video_is_called_by_its_recorded_title_where_it_has_one(self):
+    def test_a_video_is_called_by_its_name_in_the_gallery_where_it_has_one(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             non_ai = overrides["NON_AI_DIR"]
             titled = make_video(non_ai / "lagoon" / "0 unsorted" / "a.mp4")
             make_video(non_ai / "lagoon" / "0 unsorted" / "b.mp4")
+            a_gallery_of(overrides["ORIGENERATOR_DB_PATH"], [kept_at("gen one", titled, params_json=json.dumps(
+                {"title": "Jane Doe - Alpha Study 3"}))])
             with override_config(**overrides):
-                write_sidecar(sidecar.sidecar_path(titled),
-                              {"title": "Jane Doe - Alpha Study 3",
-                               "video": {"duration_seconds": 754.0}})
+                write_sidecar(sidecar.sidecar_path(titled), {"video": {"duration_seconds": 754.0}})
 
                 queue = nonai_upscale_queue.current()
 

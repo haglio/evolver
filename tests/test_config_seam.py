@@ -36,7 +36,6 @@ CONFIG_REFERENCE_CEILINGS = {
     "tasks/genau_deliver.py": 4,
     "tasks/nonai_encode.py": 3,
     "tasks/nonai_files.py": 7,
-    "tasks/nonai_group.py": 1,
     "tasks/nonai_upscale.py": 1,
     "tasks/origenerator_commands.py": 1,
     "tasks/prompt_scrape.py": 6,
@@ -75,7 +74,6 @@ OVERLAY_KEYS = {
     "scrape_provider.source",
     "topaz_ffmpeg",
     "topaz_models",
-    "version_overrides",
     "video_actions_given_no_funscript",
     "vr_videos",
     "warm_gun_outbox",
@@ -84,7 +82,7 @@ OVERLAY_KEYS = {
 OPTIONAL_OVERLAY_KEYS = {
     "site_page_bases",
     "display_timezone", "goblinscript_dir", "retired_root", "topaz_ffmpeg",
-    "topaz_models", "version_overrides", "video_actions_given_no_funscript", "vr_videos",
+    "topaz_models", "video_actions_given_no_funscript", "vr_videos",
     "warm_gun_outbox",
 }
 

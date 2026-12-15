@@ -441,8 +441,6 @@ class TestEachStagesWork:
         pytest.param("scene_scripts", "evolver.scene_scripts.run", {}, id="scene_scripts"),
         pytest.param("scripts", "evolver.scripts_sync.run", {"show_popup": True},
                      id="scripts shows its popup"),
-        pytest.param("group_non_ai", "evolver.nonai_group.run", {}, id="group_non_ai"),
-        pytest.param("title_non_ai", "evolver.nonai_titles.run", {}, id="title_non_ai"),
         pytest.param("video_types", "evolver.video_kinds.run", {}, id="video_types"),
         pytest.param("provenance", "evolver.provenance_sweep.run", {}, id="provenance"),
         pytest.param("fit_videos", "evolver.fit_videos.run", {}, id="fit_videos"),

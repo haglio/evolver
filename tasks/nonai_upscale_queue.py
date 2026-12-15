@@ -5,8 +5,7 @@ from pathlib import Path
 from tasks import nonai_encode
 from tasks.nonai_files import StageFiles
 from tasks.nonai_queue import collect_queued_videos, listed_videos, queue_key
-from tasks.nonai_titles import TITLE_FIELD
-from util import nonai_job, sidecar, video_kind
+from util import nonai_job, origenerator_gallery, sidecar, video_kind
 from util.upscale_queue import (
     ASKED_FOR,
     FINISHING,
@@ -23,7 +22,8 @@ from util.upscale_queue import (
 def current() -> UpscaleQueue:
     files = StageFiles.configured()
     pinned = set(listed_videos(files.pin_list))
-    entries = [_entry(queued_video.path, pinned) for queued_video in collect_queued_videos(
+    titles = origenerator_gallery.titles()
+    entries = [_entry(queued_video.path, pinned, titles) for queued_video in collect_queued_videos(
         skip_list=files.skip_list, pin_list=files.pin_list,
         watch_stats_file=files.watch_stats)]
     return _headed(files, entries, pinned)
@@ -48,7 +48,7 @@ def _first(files: StageFiles, entries: list[Entry],
     job = nonai_job.load_job(files.job)
     request = nonai_job.load_request(files.request)
     if job is not None:
-        entry = _known(entries, queue_key(job.source)) or _entry(job.source, pinned)
+        entry = _known(entries, queue_key(job.source)) or _entry(job.source, pinned, origenerator_gallery.titles())
         if job.is_running():
             return entry, Head(_state(job), nonai_encode.percent_encoded(job))
         if request is None:
@@ -70,11 +70,11 @@ def _known(entries: list[Entry], video: str) -> Entry | None:
     return next((entry for entry in entries if entry.video == video), None)
 
 
-def _entry(video: Path, pinned: set[str]) -> Entry:
+def _entry(video: Path, pinned: set[str], titles: dict[Path, str]) -> Entry:
     payload = sidecar.read(sidecar.sidecar_path(video))
     return Entry(
         video=queue_key(video),
-        name=str(payload.get(TITLE_FIELD) or video.stem),
+        name=titles.get(video, video.stem),
         seconds=video_kind.duration_of(payload),
         pinned=queue_key(video) in pinned,
     )

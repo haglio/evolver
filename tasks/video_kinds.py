@@ -10,7 +10,7 @@ from app_support.kino_folder import is_ai_video
 from app_support.video_kind import classify, free_kind
 
 import config
-from util import geometries, lanes, sidecar, video_kind
+from util import geometries, lanes, orphaned_records, sidecar, video_kind
 from util.ffprobe import duration_seconds, geometry_of
 from util.library_records import CLIP_BLOCK
 from util.stage_result import StageResult
@@ -54,6 +54,7 @@ class VideoKindsResult(StageResult):
     already: int = 0
     skipped: int = 0
     deferred: int = 0
+    pruned: int = 0
 
 
 def run(probe=duration_seconds, geometry_probe=geometry_of) -> VideoKindsResult:
@@ -101,9 +102,10 @@ def run(probe=duration_seconds, geometry_probe=geometry_of) -> VideoKindsResult:
             result.deferred += 1
         else:
             result.already += 1
+    result.pruned = orphaned_records.prune()
     log.info(
-        "Video kinds: recorded %d, already known %d, skipped %d, deferred %d.",
-        result.recorded, result.already, result.skipped, result.deferred,
+        "Video kinds: recorded %d, already known %d, skipped %d, deferred %d, pruned %d.",
+        result.recorded, result.already, result.skipped, result.deferred, result.pruned,
     )
     return result
 

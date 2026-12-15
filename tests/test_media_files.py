@@ -314,17 +314,6 @@ class TestRetryWhileInUse(unittest.TestCase):
             retry_while_in_use(always_held_open)
 
 
-class TestAFileThatCannotBeRead:
-    def test_its_size_reads_as_zero(self, tmp_path):
-        assert media_files.file_size(tmp_path / "gone.mp4") == 0
-
-    def test_a_file_reads_as_its_size_in_bytes(self, tmp_path):
-        video = tmp_path / "a.mp4"
-        video.write_bytes(b"12345")
-
-        assert media_files.file_size(video) == 5
-
-
 if __name__ == "__main__":
     unittest.main()
 
