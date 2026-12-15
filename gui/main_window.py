@@ -47,6 +47,7 @@ from gui.commands import (
     STATS,
     pause_or_resume,
     set_label,
+    show_run_now,
 )
 from gui.run_record import GOING_WORDS, RunRecord, format_run_start, newest_runs, run_label
 from gui.schedule_state import ScheduleStatus
@@ -419,7 +420,7 @@ class EvolverMainWindow(QMainWindow):
             self._detail_widget.show_record(self._drawn[row])
 
     def show_schedule(self, status: ScheduleStatus):
-        self.run_now_action.setEnabled(not status.is_running)
+        show_run_now(self.run_now_action, status)
         set_label(self.pause_action, pause_or_resume(status.is_paused))
         self._next_run_label.setText(_in_parentheses(status.activity()))
 

@@ -4,6 +4,7 @@ import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 from app_support import processes
@@ -11,29 +12,62 @@ from app_support import processes
 import local_state
 
 LONGEST_RUN_SECONDS = 60 * 60
+THE_PIPELINES_LOCK = local_state.pipeline_lock_in(local_state.LOCAL_STATE_DIR)
 
 
 class Busy(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class Holder:
+    key: str
+    name: str
+    doing: str
+
+
+ANOTHER_EVOLVER = Holder("evolver", "another Evolver", "Another Evolver is running")
+A_LIBRARY_MOVE = Holder("library-move", "a library move", "A library move is going on")
+_HOLDERS = {holder.key: holder for holder in (ANOTHER_EVOLVER, A_LIBRARY_MOVE)}
+
+
 @contextmanager
-def held(lock: Path) -> Iterator[None]:
+def held(lock: Path, holder: Holder = ANOTHER_EVOLVER) -> Iterator[None]:
     lock.parent.mkdir(parents=True, exist_ok=True)
     if not _claim(lock):
         if _still_held(lock):
-            raise Busy(f"another Evolver (process {_holder(lock)}) is running the pipeline")
+            raise Busy(f"{_named_holder(lock).name} (process {_holder(lock)}) holds the pipeline's turn")
         lock.unlink(missing_ok=True)
         if not _claim(lock):
             raise Busy("another Evolver took the pipeline's turn at the same moment")
+    holder_note(lock).write_text(f"{os.getpid()} {holder.key}", encoding="utf-8")
     try:
         yield
     finally:
+        holder_note(lock).unlink(missing_ok=True)
         lock.unlink(missing_ok=True)
 
 
 def the_pipelines_turn_held_in(state: Path):
-    return held(local_state.pipeline_lock_in(state))
+    return held(local_state.pipeline_lock_in(state), A_LIBRARY_MOVE)
+
+
+def held_by_another(lock: Path, mine: int) -> Holder | None:
+    if not lock.exists() or _holder(lock) == mine or not _still_held(lock):
+        return None
+    return _named_holder(lock)
+
+
+def holder_note(lock: Path) -> Path:
+    return lock.with_name(f"{lock.name}.holder")
+
+
+def _named_holder(lock: Path) -> Holder:
+    try:
+        pid, key = holder_note(lock).read_text(encoding="utf-8").split()
+    except (OSError, ValueError):
+        return ANOTHER_EVOLVER
+    return _HOLDERS.get(key, ANOTHER_EVOLVER) if int(pid) == _holder(lock) else ANOTHER_EVOLVER
 
 
 def _claim(lock: Path) -> bool:

@@ -73,10 +73,10 @@ class TestPipelineWorker(unittest.TestCase):
     def test_a_run_another_evolver_has_the_turn_for_says_why_it_did_not_start(self):
         with self.assertLogs("gui.worker", level="INFO") as logged:
             _, _, finished, errors, _ = self._run_worker(
-                pipeline_error=Busy("another Evolver (process 42) is running the pipeline"))
+                pipeline_error=Busy("another Evolver (process 42) holds the pipeline's turn"))
 
         assert finished == []
-        assert errors == ["another Evolver (process 42) is running the pipeline"]
+        assert errors == ["another Evolver (process 42) holds the pipeline's turn"]
         assert "Traceback" not in "\n".join(logged.output)
 
     def test_emits_stage_started_for_each_stage(self):

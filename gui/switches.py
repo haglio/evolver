@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QAction, QPainter, QPen, QPixmap, QRegion
-from PySide6.QtWidgets import QMenu, QToolButton, QWidget
+from PySide6.QtWidgets import QMenu, QToolButton, QToolTip, QWidget
 from shared_ui.chrome import toolbar_padding
 from shared_ui.colors import TOGGLE_HANDLE
 from shared_ui.spacing import BUTTON_ICON, BUTTON_PAD_H_TIGHT, MARGIN_STANDARD
@@ -39,11 +39,16 @@ def _repaint_on_toggle(switch: ToggleSwitch, widget) -> None:
     switch.toggled.connect(lambda _on: widget.update())
 
 
+def _only_repeats_its_label(action: QAction | None) -> bool:
+    return action is not None and action.toolTip() == action.text()
+
+
 class MenuWithSwitches(QMenu):
 
     def __init__(self):
         super().__init__()
         self._switches: dict[QAction, ToggleSwitch] = {}
+        self.setToolTipsVisible(True)
 
     def put_switch_on(self, action: QAction, switch: ToggleSwitch) -> None:
         _repaint_on_toggle(switch, self)
@@ -56,6 +61,12 @@ class MenuWithSwitches(QMenu):
         alone.setStyleSheet(self.styleSheet())
         alone.addAction(action)
         return alone.sizeHint().width()
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip and _only_repeats_its_label(self.actionAt(event.pos())):
+            QToolTip.hideText()
+            return True
+        return super().event(event)
 
     def paintEvent(self, event):
         super().paintEvent(event)

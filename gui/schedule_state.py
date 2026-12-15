@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from gui.run_record import GOING_WORDS
+from util.run_lock import Holder
 
 RUNNING = "running"
 PAUSED = "paused"
@@ -28,6 +29,7 @@ class ScheduleStatus:
     is_running: bool = False
     is_paused: bool = False
     next_run_at: datetime | None = None
+    held_by: Holder | None = None
 
     @property
     def state(self) -> str:

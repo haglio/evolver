@@ -67,3 +67,38 @@ class TestTheTurn:
 
             with run_lock.held(lock):
                 assert lock.read_text(encoding="utf-8") == str(os.getpid())
+
+
+class TestWhoHoldsTheTurn:
+    def test_a_library_move_holding_the_turn_says_so_to_everyone_else(self):
+        with workspace_temp_dir() as root:
+            with run_lock.the_pipelines_turn_held_in(root):
+                assert run_lock.held_by_another(root / "pipeline.lock", mine=0) == run_lock.A_LIBRARY_MOVE
+
+    def test_a_turn_held_by_the_asker_is_not_held_by_another(self):
+        with workspace_temp_dir() as root:
+            with run_lock.the_pipelines_turn_held_in(root):
+                assert run_lock.held_by_another(root / "pipeline.lock", mine=os.getpid()) is None
+
+    def test_a_free_turn_is_held_by_nobody(self):
+        with workspace_temp_dir() as root:
+            assert run_lock.held_by_another(root / "pipeline.lock", mine=0) is None
+
+    def test_a_turn_held_with_no_word_on_who_is_another_evolver(self):
+        with workspace_temp_dir() as root:
+            with run_lock.held(root / "pipeline.lock"):
+                assert run_lock.held_by_another(root / "pipeline.lock", mine=0) == run_lock.ANOTHER_EVOLVER
+
+    def test_a_word_left_by_an_earlier_holder_does_not_name_the_next(self):
+        with workspace_temp_dir() as root:
+            lock = root / "pipeline.lock"
+            run_lock.holder_note(lock).write_text(f"{a_process_that_has_ended()} {run_lock.A_LIBRARY_MOVE.key}",
+                                                  encoding="utf-8")
+            with run_lock.held(lock):
+                assert run_lock.held_by_another(lock, mine=0) == run_lock.ANOTHER_EVOLVER
+
+    def test_a_refused_run_names_the_library_move_that_holds_the_turn(self):
+        with workspace_temp_dir() as root:
+            with run_lock.the_pipelines_turn_held_in(root), \
+                    pytest.raises(run_lock.Busy, match="a library move"), run_lock.held(root / "pipeline.lock"):
+                pytest.fail("ran beside a library move")

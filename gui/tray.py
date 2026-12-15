@@ -21,6 +21,7 @@ from gui.commands import (
     STATS,
     pause_or_resume,
     set_label,
+    show_run_now,
 )
 from gui.schedule_state import ScheduleStatus
 from gui.switches import MenuWithSwitches
@@ -108,7 +109,7 @@ class EvolverTray(QSystemTrayIcon):
         self.nonai_switch.setChecked(enabled)
 
     def show_schedule(self, status: ScheduleStatus):
-        self.run_now_action.setEnabled(not status.is_running)
+        show_run_now(self.run_now_action, status)
         set_label(self.pause_action, pause_or_resume(status.is_paused))
         self.setToolTip(" - ".join(
             part for part in (self._name, status.activity()) if part))

@@ -11,7 +11,7 @@ import gui.app
 import util.preview
 from tasks import origenerator_commands
 from tests import gui_support  # noqa: F401  -- builds the shared QApplication
-from util import alert, origenerator_gallery
+from util import alert, origenerator_gallery, run_lock
 
 
 @pytest.fixture(autouse=True)
@@ -56,6 +56,11 @@ def _anything_but_his_gallery(columns, *, optional=(), db_path=None):
 def _records_are_staged_in_the_test_s_own_folder(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "SCRAPED_RECORDS_FILE", tmp_path / "scraped_records.json")
     monkeypatch.setattr(alert, "ERRORS_SHOWN_FILE", tmp_path / "errors_shown.json")
+
+
+@pytest.fixture(autouse=True)
+def _nobody_holds_the_turn_unless_a_test_says_so(monkeypatch, tmp_path):
+    monkeypatch.setattr(run_lock, "THE_PIPELINES_LOCK", tmp_path / "evolver/pipeline.lock")
 
 
 @pytest.fixture(autouse=True)

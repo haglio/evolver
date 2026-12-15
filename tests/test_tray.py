@@ -2,18 +2,20 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from PySide6.QtCore import QPoint
-from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QSystemTrayIcon, QWidget
+from PySide6.QtCore import QEvent, QPoint
+from PySide6.QtGui import QAction, QHelpEvent
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QToolTip, QWidget
 from shared_ui.chrome import menu_rules
 from shared_ui.colors import BG_TERTIARY, BLUE, TEXT_PRIMARY, TOGGLE_OFF, TOGGLE_ON
 from shared_ui.spacing import MARGIN_STANDARD
 from shared_ui.toggle_switch import ToggleSwitch
+from shared_ui.tooltip_shape import shaped
 
 from gui.schedule_state import ScheduleStatus
 from gui.switches import MenuWithSwitches
 from gui.tray import EvolverTray
 from tests.gui_support import QAPP, close_for_good
+from util.run_lock import A_LIBRARY_MOVE
 
 
 class TestTrayMenu:
@@ -211,3 +213,22 @@ class TestTrayScheduleDisplay:
         tray.open_action.triggered.connect(lambda *_: opened.append(True))
         tray._on_activated(QSystemTrayIcon.ActivationReason.Trigger)
         assert opened == []
+
+
+class TestHoveringTheMenu:
+    def _tooltip_over(self, tray, action, request) -> str:
+        request.addfinalizer(QToolTip.hideText)
+        where = tray._menu.actionGeometry(action).center()
+        QApplication.sendEvent(tray._menu, QHelpEvent(QEvent.Type.ToolTip, where, where))
+        return QToolTip.text()
+
+    def test_run_now_grayed_by_a_library_move_says_why(self, request):
+        tray = EvolverTray()
+        tray.show_schedule(ScheduleStatus(held_by=A_LIBRARY_MOVE))
+
+        assert self._tooltip_over(tray, tray.run_now_action, request) == shaped(tray.run_now_action.toolTip())
+
+    def test_a_row_whose_tooltip_only_repeats_its_label_shows_none(self, request):
+        tray = EvolverTray()
+
+        assert self._tooltip_over(tray, tray.settings_action, request) != shaped(tray.settings_action.toolTip())

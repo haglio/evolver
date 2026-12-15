@@ -975,7 +975,7 @@ class TestOneRunAtATime:
                 evolver.main(stages=(_made_up("first"),))
 
         assert exited.value.code == 1
-        assert "running the pipeline" in caplog.text
+        assert "another Evolver (process" in caplog.text
 
 
 def test_the_phones_file_is_rewritten_once_after_every_stage_has_handed_its_videos_over(tmp_path):

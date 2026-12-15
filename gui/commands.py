@@ -8,6 +8,7 @@ from shared_ui.colors import TEXT_SECONDARY
 from shared_ui.icons import qt_icon
 
 from gui.icons import pause_icon, quit_icon, restart_icon, review_trash_icon, run_now_icon
+from gui.schedule_state import ScheduleStatus
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,12 @@ QUEUE = Command("Enhance queue...", _icon("enlarge"))
 REVIEW_TRASH = Command("Review non-AI trash...", review_trash_icon)
 RESTART = Command("Restart", restart_icon)
 QUIT = Command("Quit", quit_icon)
+
+
+def show_run_now(action: QAction, status: ScheduleStatus) -> None:
+    action.setEnabled(not status.is_running and not status.held_by)
+    action.setToolTip(f"{status.held_by.doing}, so a run cannot start until it ends" if status.held_by
+                      else RUN_NOW.label)
 
 
 def pause_or_resume(is_paused: bool) -> str:
