@@ -9,3 +9,7 @@ class StageResult:
     @property
     def needs_an_eye(self) -> bool:
         return False
+
+    @property
+    def unexpected_library_changes(self) -> tuple[str, ...]:
+        return ()

@@ -40,6 +40,11 @@ HIS_DESKTOP = "WinSta0\\Default"
 
 
 @dataclass
+class _Heard(StageResult):
+    unexpected_library_changes: tuple[str, ...] = ()
+
+
+@dataclass
 class _Done(StageResult):
     went_wrong: bool = False
     wants_an_eye: bool = False
@@ -380,6 +385,17 @@ class TestALibraryCheckedStageHearsWhatItChangedBeyondItsWork:
                  tell_of_changes=told.append)
 
         assert told == []
+
+
+    def test_changes_a_stage_hears_of_from_the_program_it_ran_are_reported(self):
+        told = []
+
+        def told_by_its_program(_this_run):
+            return _Heard(unexpected_library_changes=("video one.mp4 was moved",))
+
+        _run(_made_up("asker", run=told_by_its_program), tell_of_changes=told.append)
+
+        assert told == ["video one.mp4 was moved"]
 
 
 class TestCooperativeStop:

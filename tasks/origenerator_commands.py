@@ -35,6 +35,7 @@ class DowntimeResult(StageResult):
     did: str = ""
     holds_the_graphics_card: bool = False
     failed: bool = False
+    unexpected_library_changes: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -83,7 +84,9 @@ def run_downtime(checkout: Path | None = None, *, runner=None) -> DowntimeResult
         if said is None:
             return DowntimeResult(did="Origenerator names no work for while it is closed")
         result = DowntimeResult(did=str(said["did"]),
-                                holds_the_graphics_card=said["holds_the_graphics_card"] is True)
+                                holds_the_graphics_card=said["holds_the_graphics_card"] is True,
+                                unexpected_library_changes=tuple(
+                                    map(str, said.get("unexpected_library_changes", ()))))
     except _UNANSWERED as e:
         log.warning("Origenerator's work for while it is closed could not be asked for: %s", e)
         return DowntimeResult(failed=True)
