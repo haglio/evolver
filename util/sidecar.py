@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from app_support import favorites
 from app_support.json_store import locked_update, read_json_or_empty
 from app_support.mirrored_tree import mirrored_path
 
@@ -32,12 +31,6 @@ def _records_root() -> Path:
 
 def _mirrored(path: Path, suffix: str) -> Path | None:
     return mirrored_path(path, roots=_video_roots(), mirror_root=_records_root(), suffix=suffix)
-
-
-def mark_favorite(video: Path, favorite: bool) -> bool:
-    path = sidecar_path(video)
-    forget(path)
-    return favorites.mark(path, favorite)
 
 
 def read(path: Path) -> dict:

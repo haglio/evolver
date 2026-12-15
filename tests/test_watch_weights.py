@@ -393,25 +393,26 @@ class TestFavorites(unittest.TestCase):
         assert gallery.favorites == [(upscale, False)]
         assert result.favorites_removed == 1
 
-    def test_a_favorite_on_the_phone_marks_a_non_ai_videos_record(self):
+    def test_a_favorite_on_the_phone_makes_a_non_ai_video_a_favorite_in_the_gallery(self):
         with _setting() as s:
             scene = s.non_ai_scene("scene one")
             s.journal((10, "favorite", "non_AI/alpha/scene one.mp4"))
+            gallery = FakeGallery()
 
-            result = watch_weights.run(gallery=FakeGallery())
+            result = watch_weights.run(gallery=gallery)
 
-            assert _favorite(scene)
+        assert gallery.favorites == [(scene, True)]
         assert result.favorites_added == 1
 
-    def test_an_unfavorite_on_the_phone_takes_a_non_ai_videos_mark_off(self):
+    def test_an_unfavorite_on_the_phone_makes_a_non_ai_video_no_longer_a_favorite_in_the_gallery(self):
         with _setting() as s:
             scene = s.non_ai_scene("scene one")
-            write_sidecar(sidecar.sidecar_path(scene), {"video": {"type": "excerpt"}, "favorite": True})
             s.journal((10, "unfavorite", "non_AI/alpha/scene one.mp4"))
+            gallery = FakeGallery()
 
-            result = watch_weights.run(gallery=FakeGallery())
+            result = watch_weights.run(gallery=gallery)
 
-            assert "favorite" not in sidecar.read(sidecar.sidecar_path(scene))
+        assert gallery.favorites == [(scene, False)]
         assert result.favorites_removed == 1
 
     def test_a_second_journal_s_older_favorite_lands_after_the_first_s_newer_one(self):
