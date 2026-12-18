@@ -4,11 +4,13 @@ import json
 import unittest
 from pathlib import Path
 
+from app_support import gallery_rows
+
 import config
 from tasks import origenerator_commands, prompt_scrape, unsent_videos
 from util import lanes, origenerator_gallery
 
-CONTRACT = Path("origenerator") / origenerator_gallery.PUBLISHED
+CONTRACT = Path("origenerator") / gallery_rows.CONTRACT_FILE
 
 
 def _origenerator_on_disk_beside_this_checkout() -> Path | None:
@@ -24,7 +26,7 @@ class OrigeneratorGalleryContract(unittest.TestCase):
         if self.origenerator is None:
             self.skipTest(f"no {CONTRACT.as_posix()} beside this checkout")
         self.promise = json.loads(
-            (self.origenerator / origenerator_gallery.PUBLISHED).read_text(encoding="utf-8"))
+            (self.origenerator / gallery_rows.CONTRACT_FILE).read_text(encoding="utf-8"))
 
     def test_the_command_for_origenerators_work_while_closed_is_read_as_it_promises_it(self):
         promised = self.promise.get(origenerator_commands.DOWNTIME)

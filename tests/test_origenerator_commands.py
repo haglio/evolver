@@ -7,17 +7,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from app_support import gallery_rows
 
 import config
 from tasks import origenerator_commands
-from util import origenerator_gallery
 
 DOWNTIME = [".venv/Scripts/python.exe", "-m", "origenerator.downtime"]
 GALLERY_ENTRIES = [".venv/Scripts/python.exe", "-m", "origenerator.outside_video_entries"]
 
 
 def _checkout(tmp_path, **published):
-    (tmp_path / origenerator_gallery.PUBLISHED).write_text(json.dumps(published), encoding="utf-8")
+    (tmp_path / gallery_rows.CONTRACT_FILE).write_text(json.dumps(published), encoding="utf-8")
     return tmp_path
 
 

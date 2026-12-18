@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from app_support import library_layout, video_ids
+from app_support import library_layout
 from app_support.favorites import is_favorite, mark
 
 from tasks import watch_weights
@@ -111,20 +111,17 @@ class TestCountsOfAnAiVideo(unittest.TestCase):
 
         assert (result.stamped, result.already) == (0, 1)
 
-    def test_counts_kept_under_its_old_record_id_and_under_its_path_are_added_together(self):
+    def test_counts_fun_time_keeps_under_its_gallery_item_are_its_counts(self):
         gallery = FakeGallery()
         with _setting() as s:
             _, upscale = s.sorted_clip("clip_a")
-            a_gallery_of(s.gallery_db, [kept_at("made-1", upscale, library_id="id-one")])
+            a_gallery_of(s.gallery_db, [kept_at("made-1", upscale)])
             s.stats.parent.mkdir(parents=True)
-            s.stats.write_text(json.dumps({
-                "id-one": _counts(completions=3),
-                str(upscale).lower(): _counts(skips=1),
-            }), encoding="utf-8")
+            s.stats.write_text(json.dumps({"made-1": _counts(completions=3)}), encoding="utf-8")
 
             watch_weights.run(gallery=gallery)
 
-        assert gallery.watched_totals == [{upscale: _counts(completions=3, skips=1)}]
+        assert gallery.watched_totals == [{upscale: _counts(completions=3)}]
 
     def test_the_phone_s_viewing_is_added_to_fun_time_s(self):
         gallery = FakeGallery()
@@ -203,12 +200,13 @@ class TestCountsOfANonAiVideo(unittest.TestCase):
 
         assert (again.stamped, again.already) == (0, 1)
 
-    def test_fun_time_s_counts_kept_under_the_video_s_id_land_on_its_sidecar(self):
+    def test_fun_time_s_counts_kept_under_the_video_s_gallery_item_land_on_its_sidecar(self):
         with _setting() as s:
             scene = s.non_ai_scene("scene one")
+            a_gallery_of(s.gallery_db, [kept_at("scene-item", scene)])
             s.stats.parent.mkdir(parents=True)
             s.stats.write_text(json.dumps({
-                video_ids.id_of(sidecar.sidecar_path(scene)): {"completions": 3, "skips": 0, "locks": 0},
+                "scene-item": {"completions": 3, "skips": 0, "locks": 0},
             }), encoding="utf-8")
 
             watch_weights.run(gallery=FakeGallery())

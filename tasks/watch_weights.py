@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support import video_ids, watch_weights
+from app_support import watch_weights
 from app_support.file_channel import write_whole
-from app_support.gallery_rows import VideoRows
+from app_support.item_keys import ItemKeys
 from app_support.json_store import read_json_or_empty
 from app_support.kino_folder import is_ai_video
 
@@ -18,7 +17,6 @@ import config
 from tasks.origenerator_commands import GalleryRecords, Handed
 from util import lanes, origenerator_gallery, run_reads, sidecar, warm_gun, watch
 from util.media_files import library_videos, path_key, reachable
-from util.origenerator_gallery import EVOLVER_UPSCALE, LIBRARY_ID
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -76,9 +74,10 @@ def _records_brought_up_to_what_was_watched(gallery: GalleryRecords) -> WatchWei
     phone_counts = _phone_counts(events, videos)
     fun_time_counts = read_json_or_empty(config.FUN_TIME_WATCH_STATS_FILE)
     played = list(_played_videos())
+    keys = origenerator_gallery.item_keys()
     ai_videos = [video for video in played if is_ai_video(video)]
     if ai_videos:
-        handed = gallery.watched(_ai_totals(ai_videos, fun_time_counts, phone_counts))
+        handed = gallery.watched(_ai_totals(ai_videos, fun_time_counts.get, phone_counts, keys))
         changed = 0 if handed is None else _weights_changed(handed)
         result.stamped += changed
         result.already += 0 if handed is None else handed.done - changed
@@ -89,7 +88,7 @@ def _records_brought_up_to_what_was_watched(gallery: GalleryRecords) -> WatchWei
         key = path_key(video)
 
         def stamp_the_watching(payload: dict, key=key, video=video) -> dict | None:
-            fun_times = fun_time_counts.get(video_ids.key_in(payload, video))
+            fun_times = fun_time_counts.get(keys.key_of(video))
             stamped = watch.stamped(payload, watch_weights.add_counts(fun_times, phone_counts.get(key)))
             return stamped if stamped != payload else None
 
@@ -109,31 +108,12 @@ def _weights_changed(handed: Handed) -> int:
     return handed.done if handed.changed is None else handed.changed
 
 
-def _ai_totals(videos: list[Path], fun_time_counts: dict,
-               phone_counts: dict[str, dict[str, int]]) -> dict[Path, dict[str, int]]:
-    library_id_of = _library_ids()
+def _ai_totals(videos: list[Path], fun_times: Callable[[str], dict | None],
+               phone_counts: dict[str, dict[str, int]], keys: ItemKeys) -> dict[Path, dict[str, int]]:
     made = {upscale for folder in lanes.upscale_folders()
             for upscale in run_reads.videos_in(folder, library_videos)}
-
-    def counted_under(key: str | None) -> dict | None:
-        return None if key is None else fun_time_counts.get(key)
-
-    return {video: watch_weights.add_counts(counted_under(library_id_of(video)),
-                                            counted_under(video_ids.key_of(video)),
-                                            phone_counts.get(path_key(video)))
+    return {video: watch_weights.add_counts(fun_times(keys.key_of(video)), phone_counts.get(path_key(video)))
             for video in videos if video in made}
-
-
-def _library_ids() -> Callable[[Path], str | None]:
-    try:
-        rows = origenerator_gallery.rows(("prompt_id", "output_files"),
-                                         optional=(EVOLVER_UPSCALE, LIBRARY_ID))
-    except (FileNotFoundError, sqlite3.Error):
-        log.warning("Could not read Origenerator's gallery; Fun Time's counts kept under an "
-                    "AI video's old record id are not added this run.", exc_info=True)
-        return lambda _video: None
-    row_of, by_id = VideoRows(rows), {row["prompt_id"]: row for row in rows}
-    return lambda video: (by_id.get(row_of(video)) or {}).get(LIBRARY_ID)
 
 
 def _played_videos() -> Iterator[Path]:

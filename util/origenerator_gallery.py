@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -21,11 +20,11 @@ from app_support.gallery_rows import (
     output_names,
     place_of_its_own,
 )
+from app_support.item_keys import ItemKeys
 from app_support.video_names import generation_stem
 
 import config
 
-PUBLISHED = "origenerator_gallery_contract.json"
 WORKFLOW_PREFIXES = "outside_workflow_prefixes"
 GENERATED_FPS_BY_WORKFLOW = "generated_fps_by_workflow"
 ITEM_TYPE_BY_WORKFLOW = "item_type_by_workflow"
@@ -33,11 +32,7 @@ FLICK = "flick"
 
 
 def published(checkout: Path) -> dict:
-    try:
-        document = json.loads((checkout / PUBLISHED).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return document if isinstance(document, dict) else {}
+    return gallery_rows.published_by(checkout)
 
 
 def generated_fps(checkout: Path, video: Path | None = None) -> Fraction | None:
@@ -80,14 +75,20 @@ def workflow_prefixes(checkout: Path) -> WorkflowPrefixes | None:
 
 
 def rows(columns: Iterable[str], *, optional: Iterable[str] = (), db_path=None) -> list[dict]:
-    return gallery_rows.rows(columns, optional=optional,
-                             db_path=config.ORIGENERATOR_DB_PATH if db_path is None else db_path)
+    return gallery_rows.rows(columns, optional=optional, db_path=_database() if db_path is None else db_path)
+
+
+def item_keys() -> ItemKeys:
+    return ItemKeys(_database(), behind=lambda job: job())
+
+
+def _database() -> Path:
+    return config.ORIGENERATOR_DB_PATH
 
 
 REMADE_AT = "remade_at"
 EVOLVER_UPSCALE = "evolver_upscale"
 UPSCALE_PROVENANCE = "upscale_provenance"
-LIBRARY_ID = "library_id"
 WEB_URL = "web_url"
 
 

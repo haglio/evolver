@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
-from app_support import library_changes, live_session
+from app_support import gallery_rows, library_changes, live_session
 from app_support.library_layout import Filing
 
 import config
@@ -31,7 +31,7 @@ from tasks.stray_files import StrayFilesResult
 from tasks.unsent_videos import UnsentVideosResult
 from tasks.upscale import UpscaleResult
 from tests.temp_helpers import LaneLibrary, override_config, touch_video, workspace_temp_dir
-from util import origenerator_gallery, run_lock, run_log, sidecar, topaz
+from util import run_lock, run_log, sidecar, topaz
 from util.sidecar import sidecar_path
 from util.stage_result import StageResult
 
@@ -180,7 +180,7 @@ class TestTheListOfStagesRunsItself:
 
         def telling_the_gallery(_this_run):
             with workspace_temp_dir() as checkout:
-                (Path(checkout) / origenerator_gallery.PUBLISHED).write_text(json.dumps(
+                (Path(checkout) / gallery_rows.CONTRACT_FILE).write_text(json.dumps(
                     {"outside_video_entries_command": [".venv/Scripts/python.exe", "-m", "x"]}),
                     encoding="utf-8")
                 told = origenerator_commands.write_gallery_entries(Path(checkout),
@@ -978,7 +978,7 @@ class TestOneRunAtATime:
 
 def test_the_phones_file_is_rewritten_once_after_every_stage_has_handed_its_videos_over(tmp_path):
     records = [".venv/Scripts/python.exe", "-m", "origenerator.ai_video_records"]
-    (tmp_path / origenerator_gallery.PUBLISHED).write_text(json.dumps(
+    (tmp_path / gallery_rows.CONTRACT_FILE).write_text(json.dumps(
         {"records_command": records, "phones_file_command": [*records, "phones_file"]}),
         encoding="utf-8")
     asked = []

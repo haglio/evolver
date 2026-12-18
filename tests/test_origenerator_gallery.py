@@ -8,6 +8,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
+from app_support import gallery_rows
 
 from tests.gallery_fakes import a_gallery_of, kept_at
 from tests.product_sources import PROJECT_ROOT, product_sources
@@ -50,7 +51,7 @@ class TestTheRateOrigeneratorsVideosAreGeneratedAt(unittest.TestCase):
 def _generated_fps_of(root: Path, video: Path, workflow: str) -> Fraction | None:
     checkout = root / "origenerator"
     checkout.mkdir()
-    (checkout / origenerator_gallery.PUBLISHED).write_text(json.dumps(
+    (checkout / gallery_rows.CONTRACT_FILE).write_text(json.dumps(
         {"generated_fps": 16.0, "generated_fps_by_workflow": {"made_at_24": 24.0}}), encoding="utf-8")
     db = root / "gallery.db"
     a_gallery_of(db, [kept_at("made-1", root / "made" / "a woman waves.mp4", workflow_name=workflow)])
@@ -101,7 +102,7 @@ def _gallery_with_columns(root, column: str, values: list[tuple]):
 
 def _generated_fps_published_in(document: str) -> Fraction | None:
     with workspace_temp_dir() as checkout:
-        (checkout / origenerator_gallery.PUBLISHED).write_text(document, encoding="utf-8")
+        (checkout / gallery_rows.CONTRACT_FILE).write_text(document, encoding="utf-8")
         return origenerator_gallery.generated_fps(checkout)
 
 
@@ -111,7 +112,7 @@ _FABRICATED = {"video": "made-up:", "image_to_video": "made-up image:",
 
 def _flick_workflows_published_in(document: str) -> frozenset[str]:
     with workspace_temp_dir() as checkout:
-        (checkout / origenerator_gallery.PUBLISHED).write_text(document, encoding="utf-8")
+        (checkout / gallery_rows.CONTRACT_FILE).write_text(document, encoding="utf-8")
         return origenerator_gallery.flick_workflows(checkout)
 
 
@@ -137,7 +138,7 @@ class TestTheWorkflowsThatMakeGenauFlicks(unittest.TestCase):
 class TestHowASiteMadeAVideoIsReadFromOrigeneratorsWorkflowName(unittest.TestCase):
     def test_the_prefixes_are_read_from_the_document_its_checkout_publishes(self):
         with workspace_temp_dir() as checkout:
-            (checkout / origenerator_gallery.PUBLISHED).write_text(
+            (checkout / gallery_rows.CONTRACT_FILE).write_text(
                 json.dumps({origenerator_gallery.WORKFLOW_PREFIXES: _FABRICATED}), encoding="utf-8")
 
             prefixes = origenerator_gallery.workflow_prefixes(checkout)
@@ -147,7 +148,7 @@ class TestHowASiteMadeAVideoIsReadFromOrigeneratorsWorkflowName(unittest.TestCas
 
     def test_an_origenerator_that_publishes_none_says_nothing_about_how_a_video_was_made(self):
         with workspace_temp_dir() as checkout:
-            (checkout / origenerator_gallery.PUBLISHED).write_text("{}", encoding="utf-8")
+            (checkout / gallery_rows.CONTRACT_FILE).write_text("{}", encoding="utf-8")
 
             assert origenerator_gallery.workflow_prefixes(checkout) is None
 
@@ -155,7 +156,7 @@ class TestHowASiteMadeAVideoIsReadFromOrigeneratorsWorkflowName(unittest.TestCas
         with workspace_temp_dir() as root:
             checkout = root / "origenerator"
             checkout.mkdir()
-            (checkout / origenerator_gallery.PUBLISHED).write_text(
+            (checkout / gallery_rows.CONTRACT_FILE).write_text(
                 json.dumps({origenerator_gallery.WORKFLOW_PREFIXES: _FABRICATED}), encoding="utf-8")
             video = root / "kino" / "2D" / "AI" / "landscape" / "a-site" / "clip_topaz.mp4"
             db = root / "gallery.db"
