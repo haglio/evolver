@@ -452,13 +452,17 @@ class StatsWindow(QDialog):
         self._earlier_btn = _arrow("chevron_left", "Back in time")
         self._later_btn = _arrow("chevron_right", "Forward in time")
         self._range_label = QLabel()
+        self._range_label.setMinimumWidth(
+            self._range_label.fontMetrics().horizontalAdvance(_range_text(0.0, float(_DAY))))
         for widget in (self._earlier_btn, self._later_btn, self._range_label):
             btn_row.addWidget(widget)
         btn_row.addStretch()
         layout.addLayout(btn_row)
         margins = layout.contentsMargins()
-        self.setMinimumSize(800, max(500, margins.top() + btn_row.sizeHint().height() + layout.spacing()
-                                     + _chart_height_for_its_legend() + margins.bottom()))
+        self.setMinimumSize(
+            max(800, margins.left() + btn_row.minimumSize().width() + margins.right()),
+            max(500, margins.top() + btn_row.sizeHint().height() + layout.spacing()
+                + _chart_height_for_its_legend() + margins.bottom()))
 
         self._chart: StackedAreaChart | None = None
         self._placeholder = QLabel("Reading the run history…")

@@ -639,3 +639,11 @@ class TestARangeWithNoRuns:
         chart.set_time_range(_moment("2026-12-11T00:00:00"), _moment("2026-12-18T00:00:00"))
         image = _render(chart)
         assert _ink_count(image, range(71, 690, 2), range(21, 350, 2)) > 20
+
+
+class TestTheWindowsWidth:
+    def test_the_window_is_never_narrower_than_its_row_of_buttons(self):
+        window = StatsWindow()
+        row = window._layout.itemAt(0).layout()
+        margins = window._layout.contentsMargins()
+        assert window.minimumWidth() >= margins.left() + row.minimumSize().width() + margins.right()
