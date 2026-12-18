@@ -28,6 +28,7 @@ from gui.stats_window import (
     _legend_font,
     _pick_y_ticks,
     _PixelColumns,
+    _range_text,
     _x_axis_labels,
     chart_right_margin,
     legend_bottom,
@@ -571,3 +572,70 @@ class TestTheWindowsTimeRange:
         window = self._window()
         assert window._range_buttons["1y"].isChecked()
         assert window._chart._time_range == (self._NOW - 365 * _DAY, self._NOW)
+
+    def test_picking_a_shorter_range_shows_that_much_time_up_to_the_same_end(self):
+        window = self._window()
+        window._range_buttons["1w"].click()
+        assert window._chart._time_range == (self._NOW - 7 * _DAY, self._NOW)
+
+    def test_the_back_arrow_moves_the_range_back_by_its_own_length(self):
+        window = self._window(_make_record({"sort": 1.0}, started_at="2026-01-01T00:00:00"))
+        window._range_buttons["1w"].click()
+        window._earlier_btn.click()
+        assert window._chart._time_range == (self._NOW - 14 * _DAY, self._NOW - 7 * _DAY)
+
+    def test_the_forward_arrow_moves_the_range_forward_by_its_own_length(self):
+        window = self._window(_make_record({"sort": 1.0}, started_at="2026-01-01T00:00:00"))
+        window._range_buttons["1w"].click()
+        window._earlier_btn.click()
+        window._earlier_btn.click()
+        window._later_btn.click()
+        assert window._chart._time_range == (self._NOW - 14 * _DAY, self._NOW - 7 * _DAY)
+
+    def test_the_forward_arrow_is_grayed_while_the_range_ends_now(self):
+        window = self._window(_make_record({"sort": 1.0}, started_at="2026-01-01T00:00:00"))
+        window._range_buttons["1w"].click()
+        assert not window._later_btn.isEnabled()
+        window._earlier_btn.click()
+        assert window._later_btn.isEnabled()
+
+    def test_the_back_arrow_is_grayed_once_the_range_reaches_back_past_the_oldest_run(self):
+        window = self._window(_make_record({"sort": 1.0}, started_at="2026-12-05T00:00:00"))
+        window._range_buttons["1w"].click()
+        assert window._earlier_btn.isEnabled()
+        window._earlier_btn.click()
+        assert not window._earlier_btn.isEnabled()
+
+    def test_the_arrows_sit_after_the_range_buttons_and_say_which_way_they_go(self):
+        window = StatsWindow()
+        row = window._layout.itemAt(0).layout()
+        widgets = [row.itemAt(i).widget() for i in range(row.count()) if row.itemAt(i).widget()]
+        assert widgets.index(window._earlier_btn) == widgets.index(window._range_buttons["1d"]) + 1
+        assert widgets.index(window._later_btn) == widgets.index(window._earlier_btn) + 1
+        assert window._earlier_btn.toolTip() == "Back in time"
+        assert window._later_btn.toolTip() == "Forward in time"
+
+    def test_the_dates_the_range_covers_are_written_beside_the_arrows(self):
+        window = self._window()
+        window._range_buttons["1w"].click()
+        assert window._range_label.text() == _range_text(self._NOW - 7 * _DAY, self._NOW)
+
+
+class TestRangeText:
+    def test_a_range_of_a_day_or_less_gives_the_clock_times(self):
+        with patch("gui.stats_window.in_display_zone", side_effect=lambda moment: moment):
+            assert _range_text(_moment("2026-12-17T20:00:00"), _moment("2026-12-18T20:00:00")) == (
+                "12/17 20:00 \u2013 12/18 20:00")
+
+    def test_a_longer_range_gives_the_dates(self):
+        with patch("gui.stats_window.in_display_zone", side_effect=lambda moment: moment):
+            assert _range_text(_moment("2026-12-11T20:00:00"), _moment("2026-12-18T20:00:00")) == (
+                "12/11 \u2013 12/18")
+
+
+class TestARangeWithNoRuns:
+    def test_a_range_no_run_falls_in_says_there_is_no_run_data(self):
+        chart = StackedAreaChart(RunHistory.of([_make_record({"sort": 1.0}, started_at="2026-03-30T00:00:00")]))
+        chart.set_time_range(_moment("2026-12-11T00:00:00"), _moment("2026-12-18T00:00:00"))
+        image = _render(chart)
+        assert _ink_count(image, range(71, 690, 2), range(21, 350, 2)) > 20

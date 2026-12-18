@@ -14,11 +14,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 from shared_ui import colors, palette
 from shared_ui.fonts import SIZE_SMALL, SIZE_TINY
+from shared_ui.icons import qt_icon
 from shared_ui.spacing import BUTTON_GROUP_GAP, GAP_MEDIUM, HAIRLINE, MARGIN_STANDARD
 
 from evolver import ALL_STAGES, SECTIONS, STAGE_LABELS, STAGES
@@ -260,7 +262,7 @@ class StackedAreaChart(QWidget):
         if plot is None:
             painter.end()
             return
-        if not self._history:
+        if not len(plot.started):
             painter.setPen(colors.TEXT_MUTED)
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "No run data")
             painter.end()
@@ -446,6 +448,12 @@ class StatsWindow(QDialog):
         btn_row.addSpacing(BUTTON_GROUP_GAP)
         for button in self._range_buttons.values():
             btn_row.addWidget(button)
+        btn_row.addSpacing(BUTTON_GROUP_GAP)
+        self._earlier_btn = _arrow("chevron_left", "Back in time")
+        self._later_btn = _arrow("chevron_right", "Forward in time")
+        self._range_label = QLabel()
+        for widget in (self._earlier_btn, self._later_btn, self._range_label):
+            btn_row.addWidget(widget)
         btn_row.addStretch()
         layout.addLayout(btn_row)
         margins = layout.contentsMargins()
@@ -460,12 +468,17 @@ class StatsWindow(QDialog):
         self._measure.buttonClicked.connect(self._show_chosen_measure)
         self._scale.buttonClicked.connect(self._show_chosen_scale)
         self._range.buttonClicked.connect(self._show_chosen_range)
+        self._earlier_btn.clicked.connect(lambda: self._step_range(-1))
+        self._later_btn.clicked.connect(lambda: self._step_range(1))
+        self._range_end: float | None = None
+        self._oldest_run = 0.0
 
     def show_history(self, history: RunHistory):
         if not history:
             self._placeholder.setText("No run data available.")
             return
         self._chart = StackedAreaChart(history)
+        self._oldest_run = float(history.started.min())
         self._chart.setMinimumHeight(_chart_height_for_its_legend())
         self._show_chosen_measure()
         self._show_chosen_scale()
@@ -483,7 +496,35 @@ class StatsWindow(QDialog):
         if self._chart is not None:
             self._chart.set_fit(self._fit_btn.isChecked())
 
+    def _range_length(self) -> float:
+        return _RANGE_LENGTHS[self._range.checkedButton().text()]
+
+    def _step_range(self, direction: int):
+        if self._range_end is not None:
+            self._range_end = min(self._range_end + direction * self._range_length(), self._now())
+            self._show_chosen_range()
+
     def _show_chosen_range(self):
-        if self._chart is not None:
-            end = self._now()
-            self._chart.set_time_range(end - _RANGE_LENGTHS[self._range.checkedButton().text()], end)
+        if self._chart is None:
+            return
+        if self._range_end is None:
+            self._range_end = self._now()
+        start = self._range_end - self._range_length()
+        self._chart.set_time_range(start, self._range_end)
+        self._range_label.setText(_range_text(start, self._range_end))
+        self._earlier_btn.setEnabled(start > self._oldest_run)
+        self._later_btn.setEnabled(self._range_end < self._now())
+
+
+def _arrow(icon: str, tooltip: str) -> QToolButton:
+    button = QToolButton()
+    button.setIcon(qt_icon(icon))
+    button.setToolTip(tooltip)
+    button.setEnabled(False)
+    return button
+
+
+def _range_text(start: float, end: float) -> str:
+    shape = "%m/%d %H:%M" if end - start <= _DAY else "%m/%d"
+    first, last = (in_display_zone(datetime.fromtimestamp(moment, UTC)).strftime(shape) for moment in (start, end))
+    return f"{first} \u2013 {last}"
