@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from html.parser import HTMLParser
 
 
@@ -36,31 +35,10 @@ class _DocumentParser(HTMLParser):
         self.stack[-1].text_chunks.append(data)
 
 
-@dataclass
-class _SelectorPart:
-    tag: str
-    classes: list[str]
-
-
 def parse_document(html: str) -> Node:
     parser = _DocumentParser()
     parser.feed(html)
     return parser.root
-
-
-def query_selector(root: Node, selector: str) -> Node | None:
-    parts = [_parse_selector_part(part.strip()) for part in selector.split(">")]
-    current = [root]
-    for index, part in enumerate(parts):
-        next_nodes: list[Node] = []
-        for node in current:
-            candidates = _descendants(node) if index == 0 else node.children
-            next_nodes.extend(candidate for candidate in candidates
-                              if _matches_selector_part(candidate, part))
-        if not next_nodes:
-            return None
-        current = next_nodes
-    return current[0]
 
 
 def text_content(node: Node) -> str:
@@ -76,40 +54,7 @@ def find_all_by_tag(node: Node, tag: str):
         yield from find_all_by_tag(child, tag)
 
 
-def extract_label_values(root: Node, labels: set[str]) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    for h2 in find_all_by_tag(root, "h2"):
-        label = text_content(h2).strip().lower()
-        if label not in labels:
-            continue
-        parent = h2.parent
-        if parent is None:
-            continue
-        siblings = parent.children
-        try:
-            h2_index = siblings.index(h2)
-        except ValueError:
-            continue
-        h1 = next((c for c in siblings[h2_index + 1:] if c.tag == "h1"), None)
-        if h1 is None:
-            continue
-        fields[label] = text_content(h1).strip()
-    return fields
-
-
-def _descendants(node: Node):
+def every_node(node: Node):
+    yield node
     for child in node.children:
-        yield child
-        yield from _descendants(child)
-
-
-def _parse_selector_part(raw: str) -> _SelectorPart:
-    tag, _, classes = raw.partition(".")
-    return _SelectorPart(tag=tag or "*", classes=[c for c in classes.split(".") if c])
-
-
-def _matches_selector_part(node: Node, part: _SelectorPart) -> bool:
-    if part.tag not in ("*", node.tag):
-        return False
-    classes = set(node.attrs.get("class", "").split())
-    return all(required in classes for required in part.classes)
+        yield from every_node(child)

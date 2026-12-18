@@ -9,24 +9,16 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from email.utils import parsedate
 from pathlib import Path
-from urllib.parse import urlparse
 
 from app_support import library_layout
 from app_support.gallery_rows import VideoRows
 
 import config
 from tasks import originals_to_enhance
+from tasks.provider_page_as_shown import as_shown
 from tasks.origenerator_commands import GalleryRecords, write_gallery_entries
 from util import geometries, lanes, origenerator_gallery, relative_dates
 from util.headless_browser import fetch_dom, find_browser_executable
-from util.html_query import (
-    Node,
-    extract_label_values,
-    find_all_by_tag,
-    parse_document,
-    query_selector,
-    text_content,
-)
 from util.media_files import child_dirs, library_videos
 from util.origenerator_gallery import EVOLVER_UPSCALE
 from util.scraped_records import ScrapedRecords
@@ -34,8 +26,6 @@ from util.stage_result import StageResult
 from util.versions import source_stem
 
 log = logging.getLogger(__name__)
-
-_CONTENT_PANEL_SELECTOR = r"main > div > div > div.flex-1.overflow-hidden > div.font-regular"
 
 SOURCE_IMAGE_BLOCK = "source_image"
 
@@ -222,7 +212,7 @@ def _scrape_provider_video(
     payload: dict[str, object] = {"video": {"prompt": found.prompt, **found.metadata}}
     if found.source_image_url:
         image_data = _scrape_source_image(
-            found.source_image_url, browser, profile_dir=profile_dir)
+            found.source_image_url, browser, base_url, profile_dir=profile_dir)
         if image_data:
             payload[SOURCE_IMAGE_BLOCK] = image_data
     return payload
@@ -240,46 +230,35 @@ def _candidate_urls(page_its_name_maps_to: str, image_id: str, base_url: str) ->
 
 def _folded_in(found: _VideoFields, html: str, image_id: str,
                base_url: str) -> _VideoFields:
-    document = parse_document(html)
-    panel = query_selector(document, _CONTENT_PANEL_SELECTOR)
-    if panel is not None:
-        found = _VideoFields(
-            prompt=_extract_prompt_text(panel),
-            source_image_url=_extract_source_image_url(panel, base_url),
-            metadata=_extract_metadata_fields(document),
-        )
-    if found.prompt:
-        return found
     embedded = _extract_provider_embedded_metadata(html, image_id)
-    if not embedded.prompt:
-        return found
-    parent_url = (f"{base_url}/image/{embedded.parent_image_id}"
-                  if embedded.parent_image_id else "")
+    if embedded.prompt:
+        parent_url = (f"{base_url}/image/{embedded.parent_image_id}"
+                      if embedded.parent_image_id else "")
+        return _VideoFields(
+            prompt=embedded.prompt,
+            source_image_url=found.source_image_url or parent_url,
+            metadata=found.metadata or _embedded_to_video_metadata(embedded),
+        )
+    shown = as_shown(html, base_url)
     return _VideoFields(
-        prompt=embedded.prompt,
-        source_image_url=found.source_image_url or parent_url,
-        metadata=found.metadata or _embedded_to_video_metadata(embedded),
+        prompt=shown.prompt,
+        source_image_url=found.source_image_url or shown.source_image_url,
+        metadata=found.metadata or shown.settings,
     )
 
 
-def _scrape_source_image(url: str, browser: Path, *, profile_dir: Path) -> dict[str, str]:
+def _scrape_source_image(url: str, browser: Path, base_url: str, *,
+                         profile_dir: Path) -> dict[str, str]:
     html = fetch_dom(url, browser, profile_dir=profile_dir)
-    document = parse_document(html)
-    panel = query_selector(document, _CONTENT_PANEL_SELECTOR)
-    if panel is not None:
-        fields = {
-            "positive_prompt": _extract_prompt_text(panel),
-            "negative_prompt": _extract_negative_prompt_text(panel),
-        }
-        return {key: value for key, value in fields.items() if value} | \
-            _extract_metadata_fields(document)
     embedded = _extract_provider_embedded_metadata(html, url.rstrip("/").split("/")[-1])
-    fields = {
-        "positive_prompt": embedded.prompt,
-        "negative_prompt": embedded.negative_prompt,
-    }
-    return {key: value for key, value in fields.items() if value} | \
-        _embedded_to_image_metadata(embedded)
+    if embedded.prompt:
+        prompts = {"positive_prompt": embedded.prompt, "negative_prompt": embedded.negative_prompt}
+        settings = _embedded_to_image_metadata(embedded)
+    else:
+        shown = as_shown(html, base_url)
+        prompts = {"positive_prompt": shown.prompt, "negative_prompt": shown.negative_prompt}
+        settings = shown.settings
+    return {key: value for key, value in prompts.items() if value} | settings
 
 
 def _build_strategies(browser, profile_dir):
@@ -291,48 +270,6 @@ def _build_strategies(browser, profile_dir):
             video, _provider_image_url(video, base_url), browser, base_url, profile_dir
         )
     return strategies
-
-
-def _extract_prompt_text(panel: Node) -> str:
-    for child in panel.children:
-        if child.tag != "div":
-            continue
-        inner_divs = [c for c in child.children if c.tag == "div"]
-        if len(inner_divs) == 1:
-            text = text_content(inner_divs[0]).strip()
-            has_h2 = any(True for _ in find_all_by_tag(inner_divs[0], "h2"))
-            if text and not has_h2:
-                return text
-    return ""
-
-
-def _extract_negative_prompt_text(panel: Node) -> str:
-    found_label = False
-    for child in panel.children:
-        if not found_label:
-            text = text_content(child).strip().lower()
-            if "negative prompt" in text and "max-h-80" not in child.attrs.get("class", ""):
-                found_label = True
-                continue
-        if found_label and "max-h-80" in child.attrs.get("class", ""):
-            return text_content(child).strip()
-    return ""
-
-
-def _extract_source_image_url(panel: Node, base_url: str) -> str:
-    for img in find_all_by_tag(panel, "img"):
-        src = img.attrs.get("src", "")
-        if src:
-            return _image_page_url_from_src(src, base_url)
-    return ""
-
-
-def _image_page_url_from_src(src: str, base_url: str) -> str:
-    parsed = urlparse(src)
-    image_id = parsed.path.strip("/").split("/")[-1]
-    if not image_id:
-        return ""
-    return f"{base_url}/image/{image_id}"
 
 
 @dataclass
@@ -490,20 +427,6 @@ def _embedded_to_image_metadata(embedded: _ProviderEmbeddedMetadata) -> dict[str
         ("style", embedded.style),
         ("creativity", embedded.creativity),
     ) if value})
-    return fields
-
-
-_METADATA_LABELS = {
-    "model", "action", "resolution", "aspect ratio", "quality",
-    "seed", "created", "style", "creativity",
-}
-
-
-def _extract_metadata_fields(root: Node) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    for label, value in extract_label_values(root, _METADATA_LABELS).items():
-        key = label.replace(" ", "_")
-        fields[key] = relative_dates.as_iso_date(value) if key == "created" else value
     return fields
 
 

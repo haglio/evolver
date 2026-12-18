@@ -14,8 +14,6 @@ from tasks import prompt_scrape
 from tasks.origenerator_commands import Handed
 from tests.gallery_fakes import FakeGallery, a_gallery_of, kept_at
 from tests.temp_helpers import override_config, touch_video, workspace_temp_dir
-from util import html_query
-from util.html_query import parse_document
 from util.scraped_records import ScrapedRecords
 
 _A_REAL_PAGE_WITH_NO_PROMPT = "<html></html>"
@@ -268,109 +266,50 @@ class TestPromptScrape(unittest.TestCase):
     def _fetch_dom_with_source_image(url: str, browser: Path, *, profile_dir: Path) -> str:
         if "/image/source-image-u1" in url:
             return """
-            <body>
-              <div>
-                <div class="relative flex h-full min-h-screen flex-col">
-                  <main>
-                    <div>
-                      <div class="mt-2 w-full max-w-full gap-x-2 rounded-sm p-2">
-                        <div class="flex-1 overflow-hidden">
-                          <div class="font-regular selection:bg-primary">
-                            <div></div>
-                            <div><div>positive prompt text</div></div>
-                            <div><span>Negative prompt</span></div>
-                            <div class="max-h-80 overflow-y-auto rounded-sm p-2 text-[#fefefe]">negative prompt text</div>
-                            <div class="space-y-2.5 overflow-hidden">
-                              <div><h2>Model</h2><h1>X Dream</h1></div>
-                              <div><h2>Seed</h2><h1>999</h1></div>
-                              <div><h2>Created</h2><h1>2d ago</h1></div>
-                              <div><h2>Style</h2><h1>Realistic</h1></div>
-                              <div class="h-0 opacity-0">
-                                <div><h2>Creativity</h2><h1>Balance</h1></div>
-                                <div><h2>Inpainted</h2><h1>No</h1></div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </main>
-                </div>
-              </div>
-            </body>
+            <body><main>
+              <div><p class="uppercase">Prompt</p><h1>positive prompt text</h1></div>
+              <div><p class="uppercase">Negative prompt</p><p>negative prompt text</p></div>
+              <div><h3>Details</h3><dl>
+                <div><dt>Model:</dt><dd>X Dream</dd></div>
+                <div><dt>Seed:</dt><dd>999</dd></div>
+                <div><dt>Created:</dt><dd>2d ago</dd></div>
+                <div><dt>Style:</dt><dd>Realistic</dd></div>
+                <div><dt>Creativity:</dt><dd>Balance</dd></div>
+                <div><dt>Inpainted:</dt><dd>No</dd></div>
+              </dl></div>
+            </main></body>
             """
         return """
-        <body>
-          <div>
-            <div class="relative flex h-full min-h-screen flex-col">
-              <main>
-                <div>
-                  <div class="mt-2 w-full max-w-full gap-x-2 rounded-sm p-2">
-                    <div class="flex-1 overflow-hidden">
-                      <div class="font-regular selection:bg-primary">
-                        <div class="-mt-4 px-2 pb-4">
-                          <div class="h-25 w-fit cursor-pointer rounded-xl border border-[#151515] bg-transparent p-2 text-white transition-all duration-200 ease-in-out will-change-transform hover:bg-[#0e0e0e] active:scale-[0.95] active:border-[#303030] active:bg-[#171717]">
-                            <img src="https://cdn1.example.com/source-image-u1" />
-                          </div>
-                        </div>
-                        <div><div>video prompt text</div></div>
-                        <div class="space-y-2.5 overflow-hidden">
-                          <div><h2>Model</h2><h1>Video v3</h1></div>
-                          <div><h2>Seed</h2><h1>123</h1></div>
-                          <div><h2>Created</h2><h1>1w ago</h1></div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </main>
-            </div>
-          </div>
-        </body>
+        <body><main>
+          <div><p class="uppercase">Prompt</p><h1>video prompt text</h1></div>
+          <div><h3>Image reference</h3><a href="/image/source-image-u1"><img src="x.webp" /></a></div>
+          <div><h3>Details</h3><dl>
+            <div><dt>Model:</dt><dd>Video v3</dd></div>
+            <div><dt>Seed:</dt><dd>123</dd></div>
+            <div><dt>Created:</dt><dd>1w ago</dd></div>
+          </dl></div>
+        </main></body>
         """
 
     @staticmethod
     def _fetch_dom_text_only(url: str, browser: Path, *, profile_dir: Path) -> str:
         return """
-        <body>
-          <div>
-            <div class="relative flex h-full min-h-screen flex-col">
-              <main>
-                <div>
-                  <div class="mt-2 w-full max-w-full gap-x-2 rounded-sm p-2">
-                    <div class="flex-1 overflow-hidden">
-                      <div class="font-regular selection:bg-primary">
-                        <div></div>
-                        <div><div>text only video prompt</div></div>
-                        <div class="space-y-2.5 overflow-hidden">
-                          <div><h2>Model</h2><h1>Video v3</h1></div>
-                          <div><h2>Seed</h2><h1>456</h1></div>
-                          <div><h2>Created</h2><h1>3d ago</h1></div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </main>
-            </div>
-          </div>
-        </body>
+        <body><main>
+          <div><p class="uppercase">Prompt</p><h1>text only video prompt</h1></div>
+          <div><h3>Details</h3><dl>
+            <div><dt>Model:</dt><dd>Video v3</dd></div>
+            <div><dt>Seed:</dt><dd>456</dd></div>
+            <div><dt>Created:</dt><dd>3d ago</dd></div>
+          </dl></div>
+        </main></body>
         """
 
 
-PANEL_WITH_METADATA_BUT_NO_PROMPT = """
-<body><div><div class="relative flex h-full min-h-screen flex-col"><main><div>
-  <div class="mt-2 w-full max-w-full gap-x-2 rounded-sm p-2">
-    <div class="flex-1 overflow-hidden">
-      <div class="font-regular selection:bg-primary">
-        <div class="space-y-2.5 overflow-hidden">
-          <div><h2>Model</h2><h1>Panel Model</h1></div>
-          <div><h2>Seed</h2><h1>111</h1></div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div></main></div></div></body>
+SETTINGS_SHOWN_BUT_NO_PROMPT = """
+<body><main><div><h3>Details</h3><dl>
+  <div><dt>Model:</dt><dd>Shown Model</dd></div>
+  <div><dt>Seed:</dt><dd>111</dd></div>
+</dl></div></main></body>
 """
 
 PAGE_WITH_ONLY_EMBEDDED_JSON = (
@@ -382,10 +321,10 @@ PAGE_WITH_ONLY_EMBEDDED_JSON = (
 
 
 class TestFieldsAccumulateAcrossCandidateUrls(unittest.TestCase):
-    def test_a_panels_metadata_survives_a_prompt_found_at_a_later_url(self):
+    def test_settings_shown_survive_a_prompt_found_at_a_later_url(self):
         def fetch(url, browser, *, profile_dir):
             if url.endswith("/image/abc"):
-                return PANEL_WITH_METADATA_BUT_NO_PROMPT
+                return SETTINGS_SHOWN_BUT_NO_PROMPT
             return PAGE_WITH_ONLY_EMBEDDED_JSON
 
         with patch("tasks.prompt_scrape.fetch_dom", side_effect=fetch):
@@ -398,10 +337,10 @@ class TestFieldsAccumulateAcrossCandidateUrls(unittest.TestCase):
             )
 
         assert payload["video"]["prompt"] == "embedded prompt"
-        assert payload["video"]["model"] == "Panel Model"
+        assert payload["video"]["model"] == "Shown Model"
         assert payload["video"]["seed"] == "111"
 
-    def test_with_no_panel_anywhere_the_embedded_record_supplies_the_metadata(self):
+    def test_with_no_settings_shown_anywhere_the_embedded_record_supplies_them(self):
         with patch("tasks.prompt_scrape.fetch_dom",
                    return_value=PAGE_WITH_ONLY_EMBEDDED_JSON):
             payload = prompt_scrape._scrape_provider_video(
@@ -615,35 +554,6 @@ class TestTitlecaseAction(unittest.TestCase):
             assert prompt_scrape._titlecase_action("north_qrs_gamma") == "North QRS Gamma"
 
 
-class TestCssSelector(unittest.TestCase):
-    def test_query_selector_finds_nested_element(self):
-        html = '<body><div class="outer"><div class="inner">found</div></div></body>'
-        doc = html_query.parse_document(html)
-        node = html_query.query_selector(doc, "body > div.outer > div.inner")
-        assert node is not None
-        assert html_query.text_content(node).strip() == "found"
-
-    def test_a_selector_nothing_matches_finds_no_element(self):
-        html = '<body><div class="other">text</div></body>'
-        doc = html_query.parse_document(html)
-        assert html_query.query_selector(doc, "body > div.missing") is None
-
-    def test_the_engine_answers_the_one_selector_production_asks_for(self):
-        html = (
-            "<body><main><div><div>"
-            '<div class="flex-1 overflow-hidden"><div class="font-regular">panel</div></div>'
-            "</div></div></main></body>"
-        )
-        doc = html_query.parse_document(html)
-        node = html_query.query_selector(doc, prompt_scrape._CONTENT_PANEL_SELECTOR)
-        assert node is not None
-        assert html_query.text_content(node).strip() == "panel"
-
-    def test_image_page_url_from_src(self):
-        assert prompt_scrape._image_page_url_from_src("https://cdn1.example.com/abc123", config.PROVIDER_BASE_URL) == f"{config.PROVIDER_BASE_URL}/image/abc123"
-        assert prompt_scrape._image_page_url_from_src("https://cdn1.example.com/", config.PROVIDER_BASE_URL) == ""
-
-
 class TestProviderImageUrl(unittest.TestCase):
     def test_generates_provider_url(self):
         video = Path("C:/videos/0_inbox/provider/abc.mp4")
@@ -660,58 +570,8 @@ class TestProviderImageUrl(unittest.TestCase):
         assert prompt_scrape._provider_image_url(video, config.PROVIDER_BASE_URL) == f"{config.PROVIDER_BASE_URL}/image/{page_id}"
 
 
-class TestExtractMetadataFields(unittest.TestCase):
-    def test_extracts_label_value_pairs(self):
-        html = """
-        <div>
-          <div><h2>Model</h2><h1>Video v3</h1></div>
-          <div><h2>Seed</h2><h1>12345</h1></div>
-          <div><h2>Style</h2><h1>Default</h1></div>
-        </div>
-        """
-        doc = html_query.parse_document(html)
-        result = prompt_scrape._extract_metadata_fields(doc)
-        assert result["model"] == "Video v3"
-        assert result["seed"] == "12345"
-        assert result["style"] == "Default"
-
-    def test_extracts_creativity_from_hidden_section(self):
-        html = """
-        <div>
-          <div><h2>Model</h2><h1>X Dream</h1></div>
-          <div class="h-0 opacity-0 hidden">
-            <div><h2>Creativity</h2><h1>Balance</h1></div>
-          </div>
-        </div>
-        """
-        doc = html_query.parse_document(html)
-        result = prompt_scrape._extract_metadata_fields(doc)
-        assert result["model"] == "X Dream"
-        assert result["creativity"] == "Balance"
-
-    def test_converts_created_to_date(self):
-        html = '<div><h2>Created</h2><h1>2w ago</h1></div>'
-        doc = html_query.parse_document(html)
-        with patch("util.relative_dates.today", return_value=date(2026, 3, 28)):
-            result = prompt_scrape._extract_metadata_fields(doc)
-        assert result["created"] == "2026-03-14"
-
-    def test_ignores_unknown_labels(self):
-        html = '<div><h2>Inpainted</h2><h1>No</h1><h2>Model</h2><h1>v3</h1></div>'
-        doc = html_query.parse_document(html)
-        result = prompt_scrape._extract_metadata_fields(doc)
-        assert "inpainted" not in result
-        assert result["model"] == "v3"
-
-    def test_a_panel_with_no_labelled_fields_yields_no_metadata(self):
-        html = '<div><p>Hello world</p></div>'
-        doc = html_query.parse_document(html)
-        result = prompt_scrape._extract_metadata_fields(doc)
-        assert result == {}
-
-
 class TestScrapeVideoEmbeddedMetadataFallback(unittest.TestCase):
-    def test_uses_embedded_metadata_when_dom_panel_absent(self):
+    def test_uses_embedded_metadata_when_the_page_shows_none(self):
         html = (
             "<html><body>"
             '{"imageId":"vid1","prompt":"video prompt","negative_prompt":null,'
@@ -761,15 +621,6 @@ class TestProviderSettingsAreRedirectable(unittest.TestCase):
         _video, image_url, _browser, base_url, _profile = scrape.call_args.args
         assert image_url == "https://example.invalid/image/abc"
         assert base_url == "https://example.invalid"
-
-
-class TestTheNegativePromptOnAPage:
-    def test_a_positive_prompt_that_mentions_the_label_is_not_taken_for_it(self):
-        panel = parse_document(
-            '<div><div class="max-h-80">no negative prompt here</div>'
-            '<span>Negative prompt</span><div class="max-h-80">blurry</div></div>')
-
-        assert prompt_scrape._extract_negative_prompt_text(panel.children[0]) == "blurry"
 
 
 class TestTheRecordAPageEmbeds:
