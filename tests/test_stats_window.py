@@ -550,3 +550,24 @@ class TestTheChartsTimeRange:
         plot = chart._plot()
         assert plot.started.tolist() == [_moment("2026-03-30T00:10:00"), _moment("2026-03-30T00:20:00")]
         assert plot.series[ALL_STAGES.index("sort")].tolist() == [4.0, 6.0]
+
+
+_DAY = 24 * 60 * 60
+
+
+class TestTheWindowsTimeRange:
+    _NOW = _moment("2026-12-18T20:00:00")
+
+    def _window(self, *records: RunRecord) -> StatsWindow:
+        window = StatsWindow(now=lambda: self._NOW)
+        window.show_history(RunHistory.of(records or [_make_record({"sort": 1.0})]))
+        return window
+
+    def test_the_ranges_are_1y_1m_1w_and_1d(self):
+        window = StatsWindow()
+        assert [button.text() for button in window._range.buttons()] == ["1y", "1m", "1w", "1d"]
+
+    def test_the_window_opens_on_the_year_ending_now(self):
+        window = self._window()
+        assert window._range_buttons["1y"].isChecked()
+        assert window._chart._time_range == (self._NOW - 365 * _DAY, self._NOW)
