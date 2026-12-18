@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtGui import QColor
 
-from evolver import ALL_STAGES, SECTIONS, STAGE_LABELS, STAGES, TAKEN_OUT_STAGE_LABELS
+from evolver import ALL_STAGES, SECTIONS, STAGE_LABELS, STAGES, TAKEN_OUT_STAGE_LABELS, Skipped
 from gui import stage_details
 from gui.stats_window import STAGE_COLORS
 from tasks.clip_scripts import ClipScriptsResult
@@ -52,7 +52,7 @@ WHY_IT_CANNOT_FAIL = {
     VideoKindsResult: "a video it cannot measure is left for the next run",
     FitVideosResult: "a video it cannot measure is recorded as having no margins, so it plays as before",
     PcloudStuckResult: "a change it cannot judge is counted for a look and left for pCloud",
-
+    Skipped: "a stage that waited did nothing that could fail",
 }
 
 _STAGES_THAT_MAKE_OR_MOVE_A_VIDEO = ("strays", "withdrawn", "sort", "upscale", "genau_deliver", "upscale_non_ai")

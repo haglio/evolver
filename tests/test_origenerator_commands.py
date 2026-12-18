@@ -66,6 +66,16 @@ def test_the_library_changes_origenerators_upkeep_did_not_mean_are_passed_on(tmp
     assert result.unexpected_library_changes == ("video one.mp4 was moved",)
 
 
+def test_origenerator_saying_it_is_open_is_passed_on(tmp_path):
+    checkout = _checkout(tmp_path, downtime_command=DOWNTIME)
+    said = json.dumps({"did": "nothing to do while Origenerator is open",
+                       "holds_the_graphics_card": False, "origenerator_open": True})
+
+    result = origenerator_commands.run_downtime(checkout, runner=_answering(said, []))
+
+    assert result.origenerator_open
+
+
 def test_origenerators_command_runs_on_its_own_installs_rather_than_evolvers_python_path(
         tmp_path, monkeypatch):
     monkeypatch.setenv("PYTHONPATH", str(tmp_path / "an older app_support"))

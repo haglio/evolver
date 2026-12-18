@@ -174,6 +174,12 @@ class TestTheListOfStagesRunsItself:
             "skipped", "no_pending_work", 0.0, None)
         completed.assert_called_once_with(record)
 
+    def test_a_stage_whose_result_says_it_had_to_wait_is_recorded_as_skipped_with_that_reason(self):
+        result = _run(_made_up("first", run=lambda _: DowntimeResult(origenerator_open=True)))
+
+        record = result.stages[0]
+        assert (record.status, record.skip_reason) == ("skipped", "origenerator_open")
+
     def test_a_stage_whose_origenerator_step_ran_out_of_time_is_recorded_as_having_run_out(self):
         def never_answers(args, **options):
             raise subprocess.TimeoutExpired(args, options["timeout"])

@@ -283,6 +283,7 @@ SENTENCES: dict[str, Sentence] = {
 
 SKIP_REASONS: dict[str, str] = {
     "no_pending_work": NOTHING_TO_DO,
+    "origenerator_open": "waited while Origenerator was open",
     "origenerator_training":
         "waited while a LoRA started with Origenerator's Train button trained on the graphics card",
     "topaz_busy": "waited while Topaz enhanced a video Evolver did not start",

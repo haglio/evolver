@@ -118,3 +118,13 @@ class TestFailedStagesNotice(unittest.TestCase):
                                started_at="2026-01-01T18:30:00"))
 
         assert show_alert.call_count == 1
+
+    @alert_shown()
+    def test_a_stage_failing_again_after_runs_where_it_was_skipped_opens_no_new_window(self, show_alert):
+        notice = FailedStagesNotice()
+
+        notice.after_run(a_run(a_stage("watch_weights", "error"), started_at="2026-01-01T18:20:00"))
+        notice.after_run(a_run(a_stage("watch_weights", "skipped"), started_at="2026-01-01T18:30:00"))
+        notice.after_run(a_run(a_stage("watch_weights", "error"), started_at="2026-01-01T18:40:00"))
+
+        assert show_alert.call_count == 1
