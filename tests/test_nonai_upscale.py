@@ -635,6 +635,20 @@ class TestWhatMadeTheUpscale(unittest.TestCase):
 
             assert out.stat().st_mtime == made
 
+    def test_a_promoted_upscale_takes_its_video_off_the_pin_list(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            write_job(root, overrides, expected=100.0)
+            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "next.mp4")
+            overrides["NONAI_PIN_LIST"].write_text(
+                "lagoon/0 unsorted/busy.mp4\nlagoon/0 unsorted/next.mp4\n", encoding="utf-8")
+
+            stack, _ = probes(is_running=False, duration=100.0)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert overrides["NONAI_PIN_LIST"].read_text(encoding="utf-8").splitlines() == ["lagoon/0 unsorted/next.mp4"]
+
     def test_an_encode_started_before_stamps_were_kept_files_one_that_says_so(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)

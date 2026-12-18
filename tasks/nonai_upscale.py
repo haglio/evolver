@@ -314,7 +314,7 @@ def _file_away_once_uploaded(job: nonai_job.Job, files: StageFiles) -> Conclusio
     sidecar.update(sidecar.sidecar_path(out), lambda current: provenance.recorded(
         current, provenance.UPSCALE_NON_AI, stamp))
     retire_original(source, archive_root=archive)
-    nonai_job.clear_attempts(files.attempts, queue_key(source))
+    files.done_with(queue_key(source))
     log.info("Promoted finished non-AI enhancement: %s", out)
     return Conclusion(promoted=queue_key(source))
 

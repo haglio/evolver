@@ -69,7 +69,17 @@ def pin_ahead(pin_list: Path, videos: list[str]) -> None:
     ahead = [line_of.get(video, video) for video in videos]
     rest = [line for video, line in lines
             if video not in videos and (nonai_library.filed().root / video).is_file()]
-    write_whole(pin_list, "".join(f"{line}\n" for line in ahead + rest))
+    _write_lines(pin_list, ahead + rest)
+
+
+def unpin(pin_list: Path, video: str) -> None:
+    lines = _list_lines(pin_list)
+    if any(listed == video for listed, _line in lines):
+        _write_lines(pin_list, [line for listed, line in lines if listed != video])
+
+
+def _write_lines(pin_list: Path, lines: list[str]) -> None:
+    write_whole(pin_list, "".join(f"{line}\n" for line in lines))
 
 
 def listed_videos(path: Path) -> list[str]:

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import config
 from tasks import nonai_queue
+from util import nonai_job
 
 run_poll_and_window_lock = threading.Lock()
 
@@ -35,6 +36,10 @@ class StageFiles:
         if unknown:
             raise TypeError(f"unknown stage file: {', '.join(sorted(unknown))}")
         return cls(**{name: given.get(name) or default for name, default in defaults.items()})
+
+    def done_with(self, video: str) -> None:
+        nonai_job.clear_attempts(self.attempts, video)
+        nonai_queue.unpin(self.pin_list, video)
 
     def queued_videos(self, by_bucket: dict[Path, list[Path]] | None = None) -> list[nonai_queue.QueuedVideo]:
         return nonai_queue.collect_queued_videos(
