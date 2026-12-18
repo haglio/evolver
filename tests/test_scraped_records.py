@@ -58,3 +58,13 @@ def test_asked_about_many_upscales_it_reads_its_file_once_and_again_only_after_i
 
     assert records.staged(upscales[0]) == {"prompt": "made up"}
     assert len(reads) == 1
+
+
+def test_a_failed_scrape_keeps_why_it_failed(tmp_path):
+    staged = ScrapedRecords(tmp_path / "scraped.json")
+    upscale = tmp_path / "scene two_topaz.mp4"
+
+    staged.mark_failed(upscale, tmp_path / "scene two.mp4", RuntimeError("no prompt on the page"))
+
+    assert staged.why_it_failed(upscale) == "no prompt on the page"
+    assert staged.why_it_failed(tmp_path / "scene three_topaz.mp4") == ""

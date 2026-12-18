@@ -15,13 +15,14 @@ from app_support.gallery_rows import VideoRows
 
 import config
 from tasks import originals_to_enhance
-from tasks.provider_page_as_shown import as_shown
+from tasks.provider_page_as_shown import as_shown, shows_a_sign_in
 from tasks.origenerator_commands import GalleryRecords, write_gallery_entries
 from util import geometries, lanes, origenerator_gallery, relative_dates
 from util.headless_browser import fetch_dom, find_browser_executable
 from util.media_files import child_dirs, library_videos
 from util.origenerator_gallery import EVOLVER_UPSCALE
 from util.scraped_records import ScrapedRecords
+from util.signed_in_pages import SIGNED_OUT, SignedInPages, WaitsForTheNextRun
 from util.stage_result import StageResult
 from util.versions import source_stem
 
@@ -35,6 +36,7 @@ class PromptScrapeResult(StageResult):
     newly_scraped: int = 0
     already_scraped: int = 0
     skipped_failed: int = 0
+    waiting: int = 0
     no_scrape_strat: int = 0
     errors: int = 0
     handed_over: int = 0
@@ -47,7 +49,8 @@ class PromptScrapeResult(StageResult):
 def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None,
         browser_profile_dir: Path | None = None,
         scraped: ScrapedRecords | None = None,
-        gallery: GalleryRecords | None = None) -> PromptScrapeResult:
+        gallery: GalleryRecords | None = None,
+        signed_in: SignedInPages | None = None) -> PromptScrapeResult:
     sorted_dir = config.SORTED_DIR if sorted_dir is None else sorted_dir
     browser_profile_dir = (
         config.PROMPT_BROWSER_PROFILE_DIR if browser_profile_dir is None
@@ -66,7 +69,9 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
     browser = find_browser_executable()
     if browser is None:
         log.warning("No supported browser found; Provider scraping is unavailable this run.")
-    strategies = _build_strategies(browser, browser_profile_dir)
+    strategies = _build_strategies(
+        browser, browser_profile_dir,
+        SignedInPages(browser) if signed_in is None and browser is not None else signed_in)
 
     waiting = (_from_sites_today(sorted_dir) if reorganized_items is None
                else _from_sites_in_a_reorganized_library(reorganized_items))
@@ -86,6 +91,10 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
 
         try:
             payload = strategy(video)
+        except WaitsForTheNextRun as waits:
+            result.waiting += 1
+            log.info("The record of %s waits for a later run: %s", video, waits.reason)
+            continue
         except Exception as exc:
             result.errors += 1
             scraped.mark_failed(upscale, video, exc)
@@ -99,11 +108,12 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
     result.handed_over = sum(hand_over_the_record_of(upscale, scraped=scraped, gallery=gallery)
                              for upscale, _record in scraped.waiting() if upscale.is_file())
     log.info(
-        "Metadata scrape done. Scraped: %d, Already: %d, Skipped failed: %d, No strategy: %d, "
-        "Errors: %d, Handed to Origenerator's gallery: %d",
+        "Metadata scrape done. Scraped: %d, Already: %d, Skipped failed: %d, Waiting: %d, "
+        "No strategy: %d, Errors: %d, Handed to Origenerator's gallery: %d",
         result.newly_scraped,
         result.already_scraped,
         result.skipped_failed,
+        result.waiting,
         result.no_scrape_strat,
         result.errors,
         result.handed_over,
@@ -198,6 +208,7 @@ class _VideoFields:
 
 def _scrape_provider_video(
     video_path: Path, image_url: str, browser: Path, base_url: str, profile_dir: Path,
+    signed_in: SignedInPages,
 ) -> dict[str, object]:
     image_id = image_url.rstrip("/").split("/")[-1]
     found = _VideoFields()
@@ -207,12 +218,16 @@ def _scrape_provider_video(
         if found.prompt:
             break
     if not found.prompt:
-        raise RuntimeError(f"Could not extract Provider video prompt for {video_path.name}")
+        found = _folded_in(found, _signed_in(signed_in, image_url), image_id, base_url)
+    if not found.prompt:
+        raise RuntimeError(f"No prompt on the page of {video_path.name}, read signed out "
+                           "and signed in")
 
     payload: dict[str, object] = {"video": {"prompt": found.prompt, **found.metadata}}
     if found.source_image_url:
         image_data = _scrape_source_image(
-            found.source_image_url, browser, base_url, profile_dir=profile_dir)
+            found.source_image_url, browser, base_url, profile_dir=profile_dir,
+            signed_in=signed_in)
         if image_data:
             payload[SOURCE_IMAGE_BLOCK] = image_data
     return payload
@@ -247,9 +262,15 @@ def _folded_in(found: _VideoFields, html: str, image_id: str,
     )
 
 
-def _scrape_source_image(url: str, browser: Path, base_url: str, *,
-                         profile_dir: Path) -> dict[str, str]:
-    html = fetch_dom(url, browser, profile_dir=profile_dir)
+def _scrape_source_image(url: str, browser: Path, base_url: str, *, profile_dir: Path,
+                         signed_in: SignedInPages) -> dict[str, str]:
+    read = _source_image_read(fetch_dom(url, browser, profile_dir=profile_dir), url, base_url)
+    if read.get("positive_prompt"):
+        return read
+    return _source_image_read(_signed_in(signed_in, url), url, base_url)
+
+
+def _source_image_read(html: str, url: str, base_url: str) -> dict[str, str]:
     embedded = _extract_provider_embedded_metadata(html, url.rstrip("/").split("/")[-1])
     if embedded.prompt:
         prompts = {"positive_prompt": embedded.prompt, "negative_prompt": embedded.negative_prompt}
@@ -261,15 +282,23 @@ def _scrape_source_image(url: str, browser: Path, base_url: str, *,
     return {key: value for key, value in prompts.items() if value} | settings
 
 
-def _build_strategies(browser, profile_dir):
+def _signed_in(signed_in: SignedInPages, url: str) -> str:
+    html = signed_in.page(url)
+    if shows_a_sign_in(html):
+        raise WaitsForTheNextRun(SIGNED_OUT)
+    return html
+
+
+def _build_strategies(browser, profile_dir, signed_in):
     provider_source = config.PROVIDER_SOURCE
     base_url = config.PROVIDER_BASE_URL
     strategies = {}
     if browser is not None:
         strategies[provider_source] = lambda video: _scrape_provider_video(
-            video, _provider_image_url(video, base_url), browser, base_url, profile_dir
+            video, _provider_image_url(video, base_url), browser, base_url, profile_dir, signed_in
         )
     return strategies
+
 
 
 @dataclass

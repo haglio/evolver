@@ -32,6 +32,9 @@ class ScrapedRecords:
     def failed(self, upscale: Path) -> bool:
         return path_key(upscale) in self._section(_FAILED)
 
+    def why_it_failed(self, upscale: Path) -> str:
+        return self._section(_FAILED).get(path_key(upscale), "").partition("\n")[2]
+
     def mark_failed(self, upscale: Path, video: Path, error: BaseException) -> None:
         self._change(_FAILED, path_key(upscale), f"{video.name}\n{error}")
 

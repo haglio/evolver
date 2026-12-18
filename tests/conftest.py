@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from app_support import testing
+from app_support import site_chrome, testing
 from shared_ui.preview import Preview
 
 import config
@@ -12,6 +12,11 @@ import util.preview
 from tasks import origenerator_commands
 from tests import gui_support  # noqa: F401  -- builds the shared QApplication
 from util import alert, origenerator_gallery, run_lock
+
+
+@pytest.fixture(autouse=True)
+def _no_test_reads_a_page_on_his_signed_in_chrome(monkeypatch, tmp_path):
+    monkeypatch.setattr(site_chrome, "the_computers_haglio_folder", lambda: tmp_path / "haglio")
 
 
 @pytest.fixture(autouse=True)
