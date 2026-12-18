@@ -47,7 +47,7 @@ COUNTS_OF_A_STAGE_TAKEN_OUT = {
     "group_non_ai": dict.fromkeys(("grouped", "families", "joined", "measured", "written", "pruned"), "int"),
     "title_non_ai": dict.fromkeys(("titled", "videos", "written"), "int")}
 WHAT_A_STAGE_HANDS_ON_RATHER_THAN_SHOWS = {
-    "sort": {"moved_files"}, "origenerator_downtime": {"unexpected_library_changes"}}
+    "sort": {"moved_files"}, "origenerator_downtime": {"unexpected_library_changes", "origenerator_open"}}
 
 
 def _kinds_of_the_counts_of(stage: str) -> dict[str, str]:

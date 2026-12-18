@@ -22,6 +22,7 @@ from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
 
+ORIGENERATOR_OPEN = "origenerator_open"
 DOWNTIME = "downtime_command"
 GALLERY_ENTRIES = "outside_video_entries_command"
 RECORDS = "records_command"
@@ -37,10 +38,15 @@ class DowntimeResult(StageResult):
     holds_the_graphics_card: bool = False
     failed: bool = False
     unexpected_library_changes: tuple[str, ...] = ()
+    origenerator_open: bool = False
 
     @property
     def ok(self) -> bool:
         return not self.failed
+
+    @property
+    def skip_reason(self) -> str | None:
+        return ORIGENERATOR_OPEN if self.origenerator_open else None
 
 
 def published_command(checkout: Path, name: str) -> tuple[str, ...] | None:
@@ -83,7 +89,8 @@ def run_downtime(checkout: Path | None = None, *, runner=None) -> DowntimeResult
         result = DowntimeResult(did=str(said["did"]),
                                 holds_the_graphics_card=said["holds_the_graphics_card"] is True,
                                 unexpected_library_changes=tuple(
-                                    map(str, said.get("unexpected_library_changes", ()))))
+                                    map(str, said.get("unexpected_library_changes", ()))),
+                                origenerator_open=said.get("origenerator_open") is True)
     except _UNANSWERED as e:
         log.warning("Origenerator's work for while it is closed could not be asked for: %s", e)
         return DowntimeResult(failed=True)

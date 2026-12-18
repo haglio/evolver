@@ -13,3 +13,7 @@ class StageResult:
     @property
     def unexpected_library_changes(self) -> tuple[str, ...]:
         return ()
+
+    @property
+    def skip_reason(self) -> str | None:
+        return None

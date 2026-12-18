@@ -17,7 +17,7 @@ class FailedStagesNotice:
 
     def after_run(self, record: RunRecord) -> None:
         failed = [stage_label(name) for name in self._failed_for_him_to_see(record)]
-        forget_errors(TITLE, except_for=failed)
+        forget_errors(TITLE, except_for=failed + _labels_of(_skipped(record)))
         if not failed or self._showing:
             return
         self._showing = True
@@ -33,6 +33,14 @@ class FailedStagesNotice:
         self._failed_last_run = {stage.get("name", "") for stage in failed_stages}
         return [stage.get("name", "") for stage in failed_stages
                 if not stage.get("ran_out_of_time") or stage.get("name", "") in failed_last_run]
+
+
+def _skipped(record: RunRecord) -> list[str]:
+    return [stage.get("name", "") for stage in record.stages if stage.get("status") == "skipped"]
+
+
+def _labels_of(names: list[str]) -> list[str]:
+    return [stage_label(name) for name in names]
 
 
 def _message(failed: list[str], record: RunRecord) -> str:
