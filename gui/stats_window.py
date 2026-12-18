@@ -149,14 +149,8 @@ class _Plot:
     started: np.ndarray
     series: np.ndarray
     y_max: float
-
-    @property
-    def t_min(self) -> float:
-        return float(self.started.min()) if len(self.started) else 0.0
-
-    @property
-    def t_max(self) -> float:
-        return float(self.started.max()) if len(self.started) else 0.0
+    t_min: float
+    t_max: float
 
     def x_of(self, moments: np.ndarray) -> np.ndarray:
         span = self.t_max - self.t_min or 1.0
@@ -236,6 +230,7 @@ class StackedAreaChart(QWidget):
         self._history = history
         self._mode = "historical"
         self._fit = False
+        self._time_range: tuple[float, float] | None = None
         self.setMinimumSize(600, 400)
 
     def set_mode(self, mode: str):
@@ -244,6 +239,10 @@ class StackedAreaChart(QWidget):
 
     def set_fit(self, fit: bool):
         self._fit = fit
+        self.update()
+
+    def set_time_range(self, start: float, end: float):
+        self._time_range = (start, end)
         self.update()
 
     def _compute_series(self) -> np.ndarray:
@@ -278,15 +277,21 @@ class StackedAreaChart(QWidget):
         if chart_w <= 0 or chart_h <= 0:
             return None
 
-        series = self._compute_series()
+        started = self._history.started
+        t_min, t_max = self._time_range or (
+            (float(started.min()), float(started.max())) if len(started) else (0.0, 0.0))
+        inside = (started >= t_min) & (started <= t_max)
+        series = self._compute_series()[:, inside]
         return _Plot(
             left=PLOT_LEFT,
             top=_MARGIN_TOP,
             width=chart_w,
             height=chart_h,
-            started=self._history.started,
+            started=started[inside],
             series=series,
             y_max=self._y_max(series),
+            t_min=t_min,
+            t_max=t_max,
         )
 
     def _y_max(self, series: np.ndarray) -> float:

@@ -528,3 +528,25 @@ class TestTheStageRegistry:
 
         assert done.returncode == 0, done.stderr
         assert done.stdout.split() == ["[]", "True"]
+
+
+def _moment(text: str) -> float:
+    return datetime.fromisoformat(text).replace(tzinfo=UTC).timestamp()
+
+
+class TestTheChartsTimeRange:
+    @pytest.fixture
+    def chart(self):
+        chart = StackedAreaChart(RunHistory.of([
+            _make_record({"sort": 2.0}, started_at="2026-03-30T00:00:00"),
+            _make_record({"sort": 4.0}, started_at="2026-03-30T00:10:00"),
+            _make_record({"sort": 6.0}, started_at="2026-03-30T00:20:00"),
+        ]))
+        chart.resize(800, 400)
+        return chart
+
+    def test_the_chart_plots_only_the_runs_inside_its_time_range(self, chart):
+        chart.set_time_range(_moment("2026-03-30T00:05:00"), _moment("2026-03-30T00:25:00"))
+        plot = chart._plot()
+        assert plot.started.tolist() == [_moment("2026-03-30T00:10:00"), _moment("2026-03-30T00:20:00")]
+        assert plot.series[ALL_STAGES.index("sort")].tolist() == [4.0, 6.0]
