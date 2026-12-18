@@ -15,6 +15,7 @@ from tasks.origenerator_commands import Handed
 from tests.gallery_fakes import FakeGallery, a_gallery_of, kept_at
 from tests.temp_helpers import override_config, touch_video, workspace_temp_dir
 from util.scraped_records import ScrapedRecords
+from util.signed_in_pages import IN_USE, SIGNED_OUT, WaitsForTheNextRun
 
 _A_REAL_PAGE_WITH_NO_PROMPT = "<html></html>"
 
@@ -43,7 +44,7 @@ class TestPromptScrape(unittest.TestCase):
     def _upscale(self, root, geometry, source, stem):
         return root / "videos" / "videos" / "kino" / "2D" / "AI" / geometry / source / f"{stem}_topaz.mp4"
 
-    def _run(self, root, fetch, *, gallery=None, browser=Path("chrome.exe")):
+    def _run(self, root, fetch, *, gallery=None, browser=Path("chrome.exe"), signed_in=None):
         self.staged = ScrapedRecords(root / "state" / "scraped.json")
         self.gallery = FakeGallery() if gallery is None else gallery
         with (
@@ -52,7 +53,8 @@ class TestPromptScrape(unittest.TestCase):
             patch("tasks.prompt_scrape.fetch_dom", side_effect=fetch) as fetch_dom,
             patch("util.relative_dates.today", return_value=date(2026, 3, 28)),
         ):
-            result = prompt_scrape.run(scraped=self.staged, gallery=self.gallery)
+            result = prompt_scrape.run(scraped=self.staged, gallery=self.gallery,
+                                       signed_in=signed_in)
         self.pages_fetched = fetch_dom.call_count
         return result
 
@@ -334,6 +336,7 @@ class TestFieldsAccumulateAcrossCandidateUrls(unittest.TestCase):
                 Path("chrome.exe"),
                 config.PROVIDER_BASE_URL,
                 Path("profile"),
+                FakeSignedInPages(),
             )
 
         assert payload["video"]["prompt"] == "embedded prompt"
@@ -349,6 +352,7 @@ class TestFieldsAccumulateAcrossCandidateUrls(unittest.TestCase):
                 Path("chrome.exe"),
                 config.PROVIDER_BASE_URL,
                 Path("profile"),
+                FakeSignedInPages(),
             )
 
         assert payload["video"]["model"] == "Embedded Model"
@@ -377,6 +381,7 @@ class TestFieldsAccumulateAcrossCandidateUrls(unittest.TestCase):
                 Path("chrome.exe"),
                 config.PROVIDER_BASE_URL,
                 Path("profile"),
+                FakeSignedInPages(),
             )
 
         assert payload["source_image"]["positive_prompt"] == "the source image prompt"
@@ -394,6 +399,7 @@ class TestFieldsAccumulateAcrossCandidateUrls(unittest.TestCase):
                 Path("chrome.exe"),
                 config.PROVIDER_BASE_URL,
                 Path("profile"),
+                FakeSignedInPages(),
             )
 
         assert "abc_topaz.mp4" in str(caught.value)
@@ -414,6 +420,7 @@ class TestFieldsAccumulateAcrossCandidateUrls(unittest.TestCase):
                 Path("chrome.exe"),
                 config.PROVIDER_BASE_URL,
                 Path("profile"),
+                FakeSignedInPages(),
             )
 
         base = config.PROVIDER_BASE_URL
@@ -592,6 +599,7 @@ class TestScrapeVideoEmbeddedMetadataFallback(unittest.TestCase):
                 Path("chrome.exe"),
                 config.PROVIDER_BASE_URL,
                 Path("profile"),
+                FakeSignedInPages(),
             )
 
         assert payload["video"]["prompt"] == "video prompt"
@@ -612,13 +620,13 @@ class TestProviderSettingsAreRedirectable(unittest.TestCase):
             PROVIDER_SOURCE="examplesource", PROVIDER_BASE_URL="https://example.invalid",
         ):
             strategies = prompt_scrape._build_strategies(
-                Path("browser.exe"), Path("profile"))
+                Path("browser.exe"), Path("profile"), FakeSignedInPages())
             assert "examplesource" in strategies
 
             with patch("tasks.prompt_scrape._scrape_provider_video") as scrape:
                 strategies["examplesource"](Path("abc_topaz.mp4"))
 
-        _video, image_url, _browser, base_url, _profile = scrape.call_args.args
+        _video, image_url, _browser, base_url, _profile, _signed_in = scrape.call_args.args
         assert image_url == "https://example.invalid/image/abc"
         assert base_url == "https://example.invalid"
 
@@ -674,3 +682,143 @@ def test_in_a_reorganized_library_the_log_names_the_originals_folder_it_reads(tm
 
     assert str(tmp_path / "items" / "originals") in caplog.text
     assert "old_sorted" not in caplog.text
+
+
+_SHOWN_SIGNED_IN = (
+    "<html><body><main>"
+    '<div><p>Prompt</p><h1>a video only its maker can see</h1></div>'
+    '<div><h3>Image reference</h3><a href="/image/hidden-image"><img src="x.webp"></a></div>'
+    "<div><h3>Details</h3><dl>"
+    "<div><dt>Model:</dt><dd>Example Model</dd></div>"
+    "<div><dt>Seed:</dt><dd>4242</dd></div>"
+    "</dl></div></main></body></html>"
+)
+_IMAGE_SHOWN_SIGNED_IN = (
+    "<html><body><main>"
+    '<div><p>Prompt</p><h1>an image only its maker can see</h1></div>'
+    '<div><p>Negative prompt</p><p>fog</p></div>'
+    "<div><dl><div><dt>Style:</dt><dd>Example Style</dd></div></dl></div>"
+    "</main></body></html>"
+)
+_A_SIGN_IN_PAGE = '<html><body><nav><button><span>Log In</span></button></nav></body></html>'
+
+
+class FakeSignedInPages:
+    def __init__(self, pages: dict[str, str] | None = None, waits: str = ""):
+        self.pages = {} if pages is None else pages
+        self.waits = waits
+        self.read: list[str] = []
+
+    def page(self, url: str) -> str:
+        self.read.append(url)
+        if self.waits:
+            raise WaitsForTheNextRun(self.waits)
+        return self.pages.get(url, "<html></html>")
+
+
+def _scraped_signed_in(signed_in: FakeSignedInPages) -> dict:
+    with patch("tasks.prompt_scrape.fetch_dom", return_value=_A_REAL_PAGE_WITH_NO_PROMPT):
+        return prompt_scrape._scrape_provider_video(
+            Path("abc_topaz.mp4"), f"{config.PROVIDER_BASE_URL}/image/abc", Path("chrome.exe"),
+            config.PROVIDER_BASE_URL, Path("profile"), signed_in)
+
+
+class TestAPageTheSiteShowsOnlySignedIn:
+    base = config.PROVIDER_BASE_URL
+
+    def test_a_video_whose_pages_show_nothing_signed_out_is_read_signed_in(self):
+        signed_in = FakeSignedInPages({f"{self.base}/image/abc": _SHOWN_SIGNED_IN})
+
+        video = _scraped_signed_in(signed_in)["video"]
+
+        assert video == {"prompt": "a video only its maker can see", "model": "Example Model",
+                         "seed": "4242"}
+
+    def test_the_image_it_was_made_from_is_read_signed_in_too(self):
+        signed_in = FakeSignedInPages({f"{self.base}/image/abc": _SHOWN_SIGNED_IN,
+                                       f"{self.base}/image/hidden-image": _IMAGE_SHOWN_SIGNED_IN})
+
+        image = _scraped_signed_in(signed_in)["source_image"]
+
+        assert image == {"positive_prompt": "an image only its maker can see",
+                         "negative_prompt": "fog", "style": "Example Style"}
+
+    def test_a_page_the_site_shows_signed_out_is_never_read_signed_in(self):
+        signed_in = FakeSignedInPages()
+
+        with patch("tasks.prompt_scrape.fetch_dom", return_value=PAGE_WITH_ONLY_EMBEDDED_JSON):
+            prompt_scrape._scrape_provider_video(
+                Path("abc_topaz.mp4"), f"{self.base}/image/abc", Path("chrome.exe"),
+                self.base, Path("profile"), signed_in)
+
+        assert signed_in.read == []
+
+    def test_a_signed_in_read_that_meets_a_sign_in_waits_for_the_next_run(self):
+        signed_in = FakeSignedInPages({f"{self.base}/image/abc": _A_SIGN_IN_PAGE})
+
+        with pytest.raises(WaitsForTheNextRun) as waits:
+            _scraped_signed_in(signed_in)
+
+        assert waits.value.reason == SIGNED_OUT
+
+    def test_a_page_with_nothing_on_it_signed_in_or_out_says_so(self):
+        with pytest.raises(RuntimeError) as caught:
+            _scraped_signed_in(FakeSignedInPages())
+
+        assert "abc_topaz.mp4" in str(caught.value)
+        assert "signed in" in str(caught.value)
+
+
+class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
+    _dirs, _ai_dir, _make_video, _override, _upscale, _run = (
+        TestPromptScrape._dirs, TestPromptScrape._ai_dir, TestPromptScrape._make_video,
+        TestPromptScrape._override, TestPromptScrape._upscale, TestPromptScrape._run)
+    _fetch_dom_text_only = staticmethod(TestPromptScrape._fetch_dom_text_only)
+
+    def test_it_is_counted_as_waiting_and_is_not_marked_failed(self):
+        with workspace_temp_dir() as root:
+            sorted_dir, _metadata_dir = self._dirs(root)
+            self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
+
+            result = self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
+                               signed_in=FakeSignedInPages(waits=IN_USE))
+
+            upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
+            assert (result.ok, result.waiting, result.errors) == (True, 1, 0)
+            assert not self.staged.failed(upscale)
+
+    def test_it_is_read_on_a_later_run(self):
+        with workspace_temp_dir() as root:
+            sorted_dir, _metadata_dir = self._dirs(root)
+            self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
+            self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
+                      signed_in=FakeSignedInPages(waits=IN_USE))
+            waited = self.staged
+
+            with self._override(root), patch("tasks.prompt_scrape.find_browser_executable",
+                                             return_value=Path("chrome.exe")), \
+                    patch("tasks.prompt_scrape.fetch_dom", side_effect=self._fetch_dom_text_only):
+                later = prompt_scrape.run(scraped=waited, gallery=FakeGallery(),
+                                          signed_in=FakeSignedInPages())
+
+            assert later.newly_scraped == 1
+
+    def test_a_page_with_nothing_on_it_signed_in_either_is_marked_failed_with_why(self):
+        with workspace_temp_dir() as root:
+            sorted_dir, _metadata_dir = self._dirs(root)
+            self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
+
+            self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
+                      signed_in=FakeSignedInPages())
+
+            upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
+            assert "signed in" in self.staged.why_it_failed(upscale)
+
+    def test_by_default_the_chrome_signed_in_to_the_site_is_the_one_read(self):
+        with workspace_temp_dir() as root:
+            sorted_dir, _metadata_dir = self._dirs(root)
+            self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
+
+            result = self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT)
+
+            assert result.waiting == 1, "the tests' own haglio folder holds no signed-in Chrome"
