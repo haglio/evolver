@@ -632,6 +632,11 @@ class TestRangeText:
             assert _range_text(_moment("2026-12-11T20:00:00"), _moment("2026-12-18T20:00:00")) == (
                 "12/11 \u2013 12/18")
 
+    def test_a_range_across_new_year_gives_the_years_too(self):
+        with patch("gui.stats_window.in_display_zone", side_effect=lambda moment: moment):
+            assert _range_text(_moment("2025-12-18T20:00:00"), _moment("2026-12-18T20:00:00")) == (
+                "12/18/25 \u2013 12/18/26")
+
 
 class TestARangeWithNoRuns:
     def test_a_range_no_run_falls_in_says_there_is_no_run_data(self):
