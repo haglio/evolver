@@ -77,7 +77,7 @@ def _answer(name: str, checkout: Path | None, runner, *verb: str) -> dict | None
 
 def run_downtime(checkout: Path | None = None, *, runner=None) -> DowntimeResult:
     try:
-        said = _answer(DOWNTIME, checkout, runner)
+        said = _answer(DOWNTIME, checkout, runner, "--within", str(_GIVEN_SECONDS[DOWNTIME]))
         if said is None:
             return DowntimeResult(did="Origenerator names no work for while it is closed")
         result = DowntimeResult(did=str(said["did"]),

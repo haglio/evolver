@@ -51,9 +51,19 @@ def test_origenerators_published_command_runs_from_its_checkout_and_its_answer_i
     assert (result.did, result.holds_the_graphics_card, result.failed) == (
         "nothing to do while a fix is training", True, False)
     ((args, options),) = ran
-    assert args == [str(checkout / ".venv/Scripts/python.exe"), "-m", "origenerator.downtime"]
+    assert args[:3] == [str(checkout / ".venv/Scripts/python.exe"), "-m", "origenerator.downtime"]
     assert options["cwd"] == str(checkout)
     assert options["creationflags"] & subprocess.CREATE_NO_WINDOW
+
+
+def test_origenerators_downtime_command_is_told_how_long_evolver_waits_for_its_answer(tmp_path):
+    ran = []
+
+    origenerator_commands.run_downtime(_checkout(tmp_path, downtime_command=DOWNTIME), runner=_answering(
+        json.dumps({"did": "", "holds_the_graphics_card": False}), ran))
+
+    ((args, options),) = ran
+    assert (args[3:], options["timeout"]) == (["--within", str(options["timeout"])], 8 * 60)
 
 
 def test_the_library_changes_origenerators_upkeep_did_not_mean_are_passed_on(tmp_path):
