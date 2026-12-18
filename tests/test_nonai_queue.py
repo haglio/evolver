@@ -9,11 +9,11 @@ from unittest import mock
 from app_support import haglio_settings
 
 from tasks import nonai_queue
+from tests.gallery_fakes import a_gallery_of, kept_at
 from tests.temp_helpers import (
     make_video,
     override_config,
     workspace_temp_dir,
-    write_sidecar,
 )
 from tests.temp_helpers import (
     nonai_library_overrides as library_overrides,
@@ -148,17 +148,16 @@ class TestCollectCandidates(unittest.TestCase):
 
             assert [c.path for c in queued_videos] == [fresh]
 
-    def test_counts_kept_under_a_videos_id_rank_it(self):
+    def test_counts_kept_under_a_videos_gallery_item_rank_it(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             non_ai = overrides["NON_AI_DIR"]
             plain = make_video(non_ai / "lagoon" / "0 unsorted" / "a plain one.mp4")
             watched = make_video(non_ai / "lagoon" / "0 unsorted" / "b watched.mp4")
             overrides["FUN_TIME_WATCH_STATS_FILE"].write_text(json.dumps({
-                "id-of-the-watched-one": {"completions": 4, "skips": 0, "locks": 1},
+                "watched-item": {"completions": 4, "skips": 0, "locks": 1},
             }), encoding="utf-8")
-            write_sidecar(overrides["METADATA_DIR"] / "2D" / "non_AI" / "lagoon" / "0 unsorted" / "b watched.json",
-                          {"id": "id-of-the-watched-one"})
+            a_gallery_of(overrides["ORIGENERATOR_DB_PATH"], [kept_at("watched-item", watched)])
 
             settings = root / "settings.json"
             settings.write_text(json.dumps({"library_root": str(root), "library_reorganized": True}), encoding="utf-8")

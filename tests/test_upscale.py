@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from app_support import gallery_rows
 
 import config
 from tasks import upscale
@@ -461,7 +462,7 @@ class TestIsT2vProvider(unittest.TestCase):
     def _kino(self, root):
         origenerator = root / "origenerator"
         origenerator.mkdir()
-        (origenerator / origenerator_gallery.PUBLISHED).write_text(json.dumps({
+        (origenerator / gallery_rows.CONTRACT_FILE).write_text(json.dumps({
             origenerator_gallery.WORKFLOW_PREFIXES: {
                 "text_to_video": "outside text-to-video:",
                 "image_to_video": "outside image-to-video:"}}), encoding="utf-8")
@@ -873,7 +874,7 @@ class TestOrigeneratorsVideos(unittest.TestCase):
         video = touch_video(lib.sorted_dir / source / "portrait" / "scene one.mp4")
         origenerator = root / "origenerator"
         origenerator.mkdir()
-        (origenerator / origenerator_gallery.PUBLISHED).write_text(json.dumps(
+        (origenerator / gallery_rows.CONTRACT_FILE).write_text(json.dumps(
             {"generated_fps": 16.0, "generated_fps_by_workflow": {"made_at_28": 28.0}}), encoding="utf-8")
         if workflow:
             a_gallery_of(root / "gallery.db", [kept_at("made-1", video, workflow_name=workflow)])
