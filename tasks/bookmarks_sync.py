@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
-from app_support.favorites import Favorite
 from app_support.file_channel import write_whole
 from app_support.gallery_rows import FAVORITE, OUTSIDE, source_of
 from app_support.kino_folder import is_ai_video
@@ -43,6 +42,12 @@ class BookmarksSyncResult(StageResult):
     @property
     def ok(self) -> bool:
         return not (self.profile_missing or self.write_error or self.gallery_unread)
+
+
+@dataclass(frozen=True)
+class Favorite:
+    video: Path
+    page: str
 
 
 @dataclass(frozen=True)
