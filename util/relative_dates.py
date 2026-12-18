@@ -14,7 +14,7 @@ def today() -> datetime.date:
 def as_iso_date(value: str) -> str:
     match = _RELATIVE_DATE_RE.match(value.strip())
     if not match:
-        return value
+        return _as_a_day_month_and_year(value)
     amount = int(match.group(1))
     unit = match.group(2).lower()
     now = today()
@@ -34,3 +34,14 @@ def as_iso_date(value: str) -> str:
         return datetime.date(year, month, day).isoformat()
     return value
 
+
+_DAY_MONTH_YEAR_RE = re.compile(r"^(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\s+(\d{4})$")
+_MONTHS = {name.lower(): number for number, name in enumerate(calendar.month_abbr) if name}
+
+
+def _as_a_day_month_and_year(value: str) -> str:
+    match = _DAY_MONTH_YEAR_RE.match(value.strip())
+    month = _MONTHS.get(match.group(2).lower()) if match else None
+    if month is None:
+        return value
+    return datetime.date(int(match.group(3)), month, int(match.group(1))).isoformat()

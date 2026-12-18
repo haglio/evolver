@@ -49,6 +49,10 @@ class TestAsIsoDate(unittest.TestCase):
     def test_passthrough_empty(self):
         assert relative_dates.as_iso_date("") == ""
 
+    def test_a_day_month_and_year_as_a_page_shows_them_is_read_as_that_day(self):
+        assert relative_dates.as_iso_date("3 Sept 2026") == "2026-09-03"
+        assert relative_dates.as_iso_date("21 Dec 2025") == "2025-12-21"
+
     def test_an_unknown_unit_comes_back_untouched(self):
         assert relative_dates.as_iso_date("2y ago") == "2y ago"
 
