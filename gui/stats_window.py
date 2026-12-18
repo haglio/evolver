@@ -474,7 +474,7 @@ class StatsWindow(QDialog):
         self._range.buttonClicked.connect(self._show_chosen_range)
         self._earlier_btn.clicked.connect(lambda: self._step_range(-1))
         self._later_btn.clicked.connect(lambda: self._step_range(1))
-        self._range_end: float | None = None
+        self._past_range_end: float | None = None
         self._oldest_run = 0.0
 
     def show_history(self, history: RunHistory):
@@ -504,20 +504,20 @@ class StatsWindow(QDialog):
         return _RANGE_LENGTHS[self._range.checkedButton().text()]
 
     def _step_range(self, direction: int):
-        if self._range_end is not None:
-            self._range_end = min(self._range_end + direction * self._range_length(), self._now())
-            self._show_chosen_range()
+        now = self._now()
+        end = (self._past_range_end or now) + direction * self._range_length()
+        self._past_range_end = end if now - end >= self._range_length() else None
+        self._show_chosen_range()
 
     def _show_chosen_range(self):
         if self._chart is None:
             return
-        if self._range_end is None:
-            self._range_end = self._now()
-        start = self._range_end - self._range_length()
-        self._chart.set_time_range(start, self._range_end)
-        self._range_label.setText(_range_text(start, self._range_end))
+        end = self._past_range_end or self._now()
+        start = end - self._range_length()
+        self._chart.set_time_range(start, end)
+        self._range_label.setText(_range_text(start, end))
         self._earlier_btn.setEnabled(start > self._oldest_run)
-        self._later_btn.setEnabled(self._range_end < self._now())
+        self._later_btn.setEnabled(self._past_range_end is not None)
 
 
 def _arrow(icon: str, tooltip: str) -> QToolButton:

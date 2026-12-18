@@ -652,3 +652,21 @@ class TestTheWindowsWidth:
         row = window._layout.itemAt(0).layout()
         margins = window._layout.contentsMargins()
         assert window.minimumWidth() >= margins.left() + row.minimumSize().width() + margins.right()
+
+
+class TestARangeEndingNow:
+    def test_the_forward_arrow_stays_grayed_while_the_range_ends_now_as_the_clock_moves_on(self):
+        clock = itertools.count(_moment("2026-12-18T20:00:00"), 60)
+        window = StatsWindow(now=lambda: float(next(clock)))
+        window.show_history(RunHistory.of([_make_record({"sort": 1.0}, started_at="2026-01-01T00:00:00")]))
+        window._range_buttons["1w"].click()
+        assert not window._later_btn.isEnabled()
+
+    def test_stepping_forward_back_to_the_latest_range_grays_the_forward_arrow(self):
+        clock = itertools.count(_moment("2026-12-18T20:00:00"), 60)
+        window = StatsWindow(now=lambda: float(next(clock)))
+        window.show_history(RunHistory.of([_make_record({"sort": 1.0}, started_at="2026-01-01T00:00:00")]))
+        window._range_buttons["1w"].click()
+        window._earlier_btn.click()
+        window._later_btn.click()
+        assert not window._later_btn.isEnabled()
