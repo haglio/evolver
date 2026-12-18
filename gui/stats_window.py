@@ -529,6 +529,6 @@ def _arrow(icon: str, tooltip: str) -> QToolButton:
 
 
 def _range_text(start: float, end: float) -> str:
-    shape = "%m/%d %H:%M" if end - start <= _DAY else "%m/%d"
-    first, last = (in_display_zone(datetime.fromtimestamp(moment, UTC)).strftime(shape) for moment in (start, end))
-    return f"{first} \u2013 {last}"
+    first, last = (in_display_zone(datetime.fromtimestamp(moment, UTC)) for moment in (start, end))
+    shape = "%m/%d %H:%M" if end - start <= _DAY else "%m/%d/%y" if first.year != last.year else "%m/%d"
+    return f"{first.strftime(shape)} \u2013 {last.strftime(shape)}"
