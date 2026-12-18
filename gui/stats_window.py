@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -413,9 +415,14 @@ def _either_or(parent, *buttons: QPushButton) -> QButtonGroup:
     return group
 
 
+_DAY = 24 * 60 * 60
+_RANGE_LENGTHS = {"1y": 365 * _DAY, "1m": 30 * _DAY, "1w": 7 * _DAY, "1d": _DAY}
+
+
 class StatsWindow(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, now: Callable[[], float] = time.time):
         super().__init__(parent)
+        self._now = now
         self.setWindowTitle("Evolver \u2014 Run statistics")
         self.resize(1000, 600)
 
@@ -429,10 +436,15 @@ class StatsWindow(QDialog):
         self._fit_btn = _toggle("Fit")
         self._measure = _either_or(self, self._historical_btn, self._averages_btn)
         self._scale = _either_or(self, self._10m_btn, self._fit_btn)
+        self._range_buttons = {label: _toggle(label, checked=label == "1y") for label in _RANGE_LENGTHS}
+        self._range = _either_or(self, *self._range_buttons.values())
         for button in (self._historical_btn, self._averages_btn):
             btn_row.addWidget(button)
         btn_row.addSpacing(BUTTON_GROUP_GAP)
         for button in (self._10m_btn, self._fit_btn):
+            btn_row.addWidget(button)
+        btn_row.addSpacing(BUTTON_GROUP_GAP)
+        for button in self._range_buttons.values():
             btn_row.addWidget(button)
         btn_row.addStretch()
         layout.addLayout(btn_row)
@@ -447,6 +459,7 @@ class StatsWindow(QDialog):
 
         self._measure.buttonClicked.connect(self._show_chosen_measure)
         self._scale.buttonClicked.connect(self._show_chosen_scale)
+        self._range.buttonClicked.connect(self._show_chosen_range)
 
     def show_history(self, history: RunHistory):
         if not history:
@@ -456,6 +469,7 @@ class StatsWindow(QDialog):
         self._chart.setMinimumHeight(_chart_height_for_its_legend())
         self._show_chosen_measure()
         self._show_chosen_scale()
+        self._show_chosen_range()
         self._layout.removeWidget(self._placeholder)
         self._placeholder.hide()
         self._placeholder.deleteLater()
@@ -468,3 +482,8 @@ class StatsWindow(QDialog):
     def _show_chosen_scale(self):
         if self._chart is not None:
             self._chart.set_fit(self._fit_btn.isChecked())
+
+    def _show_chosen_range(self):
+        if self._chart is not None:
+            end = self._now()
+            self._chart.set_time_range(end - _RANGE_LENGTHS[self._range.checkedButton().text()], end)
