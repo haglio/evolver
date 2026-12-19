@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app_support import video_probe
+from app_support.mp4_index import put_the_index_in_front
+from app_support.whole_files import date_as_made, move_a_whole_file
 
 import config
 from tasks import nonai_encode, nonai_progress, nonai_request, pcloud_place, pcloud_stuck
@@ -18,12 +20,11 @@ from tasks.pcloud_place import Upload
 from util import (
     computer,
     ffprobe,
-    mp4_index,
     nonai_job,
     provenance,
     sidecar,
 )
-from util.media_files import date_as_made, move_a_whole_file, reachable
+from util.media_files import reachable
 from util.nonai_library import videos_by_bucket
 from util.nonai_retire import hand_over, retire_original
 from util.stage_result import StageResult
@@ -242,7 +243,7 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
 
     nonai_job.stamp_encode_ended(files.cooldown)
     if finished:
-        mp4_index.put_the_index_in_front(tmp)
+        put_the_index_in_front(tmp)
         made = source.stat().st_mtime
         out.parent.mkdir(parents=True, exist_ok=True)
         move_a_whole_file(tmp, out)

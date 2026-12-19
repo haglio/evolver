@@ -10,13 +10,14 @@ from pathlib import Path
 from app_support import live_session, processes, topaz
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 from app_support.topaz import sign_in_expired
+from app_support.video_names import partial_path
 from app_support.win32 import seconds_since_input
 
 import config
 from tasks.nonai_files import StageFiles
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, queue_key
 from util import ffprobe, geometries, nonai_job, nonai_library, provenance, system_resources
-from util.media_files import partial_path, remove_partial_files
+from util.media_files import remove_partial_files
 from util.topaz import SIGN_IN_EXPIRED
 
 log = logging.getLogger(__name__)

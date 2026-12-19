@@ -9,6 +9,7 @@ import unittest.mock
 from pathlib import Path
 
 from app_support import funscript, topaz, video_probe
+from app_support.video_names import partial_path
 
 import config
 from tasks import nonai_encode, nonai_files, nonai_upscale
@@ -38,7 +39,6 @@ from util import (
     sidecar,
     video_kind,
 )
-from util.media_files import partial_path
 
 
 class TestRunStartsAJob(unittest.TestCase):
@@ -1139,7 +1139,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
 
             stack, _ = probes(is_running=False, duration=100.0)
             with override_config(**overrides), stack, \
-                    unittest.mock.patch("tasks.nonai_upscale.mp4_index.put_the_index_in_front",
+                    unittest.mock.patch("tasks.nonai_upscale.put_the_index_in_front",
                           side_effect=lambda video: video.write_bytes(b"index in front")) as rewrite:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 

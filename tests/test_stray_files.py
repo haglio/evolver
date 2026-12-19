@@ -3,10 +3,11 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from app_support.video_names import partial_path
+
 from tasks import stray_files
 from tests.temp_helpers import override_config, workspace_temp_dir
 from util import lanes
-from util.media_files import partial_path
 
 
 class TestMalformedExtensions(unittest.TestCase):

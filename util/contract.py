@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from app_support.video_names import PARTIAL_MARK
+
 import config
 from util import library_records, warm_gun
-from util.media_files import PARTIAL_MARKER
 
 CONTRACT_FILE = "evolver_contract.json"
 
@@ -21,7 +22,7 @@ def library_relative() -> dict[str, str]:
 def published_for_origenerator_and_fun_time() -> dict:
     return {
         "library_relative": library_relative(),
-        "partial_marker": PARTIAL_MARKER,
+        "partial_marker": PARTIAL_MARK,
         "library_record": library_records.promised_to_fun_time(),
         "journals": {"fields": list(warm_gun.FIELDS),
                      "favorite_events": list(warm_gun.FAVORITE_EVENTS)},

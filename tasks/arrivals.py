@@ -7,11 +7,12 @@ from pathlib import Path
 
 from app_support import file_held_alone, library_layout, library_moves, vr_projection
 from app_support.json_store import read_json_or_empty
+from app_support.whole_files import retry_while_in_use
 
 from tasks.origenerator_commands import write_gallery_entries
 from tasks.sort import SortResult
 from util import ffprobe, genau_flicks, geometries, provenance
-from util.media_files import library_videos, retry_while_in_use
+from util.media_files import library_videos
 
 log = logging.getLogger(__name__)
 

@@ -9,9 +9,8 @@ Evolver writes Topaz output to a temporary file outside the library, under `unfi
 - Stages that scan for videos must ignore partial files. Any name holding `.partial.` is one, whatever it ends in:
 - The non-AI stage (`tasks/nonai_upscale.py`) removes any stale partial outputs from its folder before starting new work, sparing only the tmp file its live detached job is still writing.
 
-The shared helpers for this contract live in `util/media_files.py`:
+A partial's name comes from `app_support.video_names.partial_path()`, which Origenerator's enhancing uses too. The helpers that find and sweep partials live in `util/media_files.py`:
 
-- `partial_path()` and `partial_stem()`
 - `is_partial_path()`
 - `is_finalized_video_file()`
 - `library_videos()` and `library_files()`

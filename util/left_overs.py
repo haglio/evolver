@@ -5,6 +5,7 @@ from pathlib import Path
 
 from app_support import funscript, library_layout
 from app_support.library_layout import Place
+from app_support.video_names import partial_stem
 
 from util.library_as_it_was import (
     NOTHING_PLANS_IT,
@@ -18,7 +19,6 @@ from util.library_reorganization import TWO_WANT_ONE_HOME, Left, Move, Plan, kin
 from util.media_files import (
     is_finished_video_name,
     is_partial_path,
-    partial_stem,
 )
 
 APP_DATA = "app_data"

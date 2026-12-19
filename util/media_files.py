@@ -1,32 +1,18 @@
 from __future__ import annotations
 
 import contextlib
-import errno
 import logging
 import os
-import shutil
 import time
-import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
-from app_support.file_channel import retried_while_held
-from app_support.video_names import PARTIAL_MARK as PARTIAL_MARKER
 from app_support.video_names import could_be_finished, is_partial
 
 import config
 
-_PASSED_OVER_BY_PCLOUDS_SYNC = ".part"
 _BROWSERS_UNFINISHED_DOWNLOAD_SUFFIXES = frozenset({".part", ".crdownload"})
 _LONGEST_A_DOWNLOAD_GOES_UNWRITTEN_S = 60 * 60
-
-
-def partial_path(folder: Path, stem: str) -> Path:
-    return folder / f"{stem}{PARTIAL_MARKER}{uuid.uuid4().hex}"
-
-
-def partial_stem(partial: Path) -> str:
-    return partial.name.split(PARTIAL_MARKER)[0]
 
 
 def is_partial_path(path: Path) -> bool:
@@ -123,39 +109,6 @@ def listed_videos(root: Path):
             yield from listed_videos(Path(entry.path))
         elif entry.is_file(follow_symlinks=False) and is_finished_video_name(Path(entry.name)):
             yield Path(entry.path)
-
-
-_IN_USE_TRIES = 10
-_IN_USE_WAIT_SECONDS = 0.2
-
-
-def retry_while_in_use[T](action: Callable[[], T]) -> T:
-    # Windows refuses to move or delete a file a player still has open, and a
-    # player told to let go of one closes it a moment later, on a thread of its own.
-    return retried_while_held(action, attempts=_IN_USE_TRIES, delay_s=_IN_USE_WAIT_SECONDS)
-
-
-def move_a_whole_file(whole: Path, final: Path) -> None:
-    try:
-        whole.replace(final)
-    except OSError as refused:
-        if refused.errno != errno.EXDEV:
-            raise
-        _copy_then_rename(whole, final)
-        whole.unlink()
-
-
-def _copy_then_rename(whole: Path, final: Path) -> None:
-    arriving = final.parent / f"{whole.name}{_PASSED_OVER_BY_PCLOUDS_SYNC}"
-    try:
-        shutil.copyfile(whole, arriving)
-        arriving.replace(final)
-    finally:
-        arriving.unlink(missing_ok=True)
-
-
-def date_as_made(video: Path, made: float) -> None:
-    os.utime(video, (time.time(), made))
 
 
 def path_key(path: str | Path) -> str:
