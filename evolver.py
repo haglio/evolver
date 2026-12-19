@@ -73,11 +73,7 @@ _ORIGENERATOR_TRAINING = "origenerator_training"
 
 @dataclass(frozen=True)
 class Skipped(StageResult):
-    reason: str
-
-    @property
-    def skip_reason(self) -> str | None:
-        return self.reason
+    skip_reason: str
 
 
 @dataclass
@@ -160,7 +156,7 @@ def _upscale_unless_the_computer_is_unfit(this_run: ThisRun,
 def _ai_videos_still_waiting(this_run: ThisRun) -> bool:
     upscaled = this_run.outcome_of("upscale")
     if isinstance(upscaled, Skipped):
-        return upscaled.reason != _NO_PENDING_WORK
+        return upscaled.skip_reason != _NO_PENDING_WORK
     return isinstance(upscaled, UpscaleResult) and upscaled.pending_after_run > 0
 
 
