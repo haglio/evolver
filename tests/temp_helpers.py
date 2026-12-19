@@ -21,13 +21,13 @@ from app_support.testing import (
     process_terminated,
     processes_listed,
 )
+from app_support.video_names import partial_path
 
 import config
 from gui.run_record import RunRecord
 from tasks.pcloud_place import Upload
 from tests.gallery_fakes import a_gallery_of, kept_at
 from util import nonai_job, provenance
-from util.media_files import partial_path
 
 CASES_OUTSIDE_THE_CHECKOUT = Path(tempfile.gettempdir()) / "evolver-tests" / "unittest"
 

@@ -4,18 +4,14 @@ import _winapi
 import contextlib
 import inspect
 import logging
-import shutil
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-from app_support.testing import no_wait_for_a_held_file
+from app_support import video_names
 
-import config
 from tests.temp_helpers import (
     a_drive_that_is_not_there,
-    each_folder_on_a_drive_of_its_own,
     override_config,
     workspace_temp_dir,
 )
@@ -26,13 +22,9 @@ from util.media_files import (
     is_partial_path,
     library_videos,
     listed_videos,
-    move_a_whole_file,
-    partial_path,
-    partial_stem,
     reachable,
     remove_empty_dirs,
     remove_partial_files,
-    retry_while_in_use,
 )
 
 _IN_USE = PermissionError(32, "The process cannot access the file")
@@ -142,26 +134,6 @@ class TestReachable(unittest.TestCase):
         assert not reachable(a_drive_that_is_not_there() / "cloud" / "VR")
 
 
-class TestPartialPath(unittest.TestCase):
-    def test_a_partial_is_named_so_nothing_that_lists_videos_takes_it_for_one(self):
-        folder = Path("unfinished")
-
-        partial = partial_path(folder, "scene one")
-
-        assert partial.parent == folder
-        assert partial.name.startswith("scene one")
-        assert is_partial_path(partial)
-        assert partial.suffix.lower() not in config.VIDEO_EXTENSIONS
-
-    def test_a_retry_never_writes_over_a_partial_a_dead_encode_still_holds_open(self):
-        folder = Path("unfinished")
-
-        assert partial_path(folder, "scene one") != partial_path(folder, "scene one")
-
-    def test_the_stem_a_partial_was_named_for_reads_back_off_it(self):
-        assert partial_stem(partial_path(Path("unfinished"), "scene one")) == "scene one"
-
-
 class TestChildDirs(unittest.TestCase):
     def test_yields_the_immediate_subdirectories_in_name_order(self):
         with workspace_temp_dir() as root:
@@ -212,7 +184,7 @@ class TestRemovePartialFiles(unittest.TestCase):
 
     def test_takes_the_partials_and_leaves_the_rest(self):
         with workspace_temp_dir() as root:
-            partial = partial_path(root, "clip")
+            partial = video_names.partial_path(root, "clip")
             finished = root / "clip.mp4"
             partial.write_bytes(b"partial")
             finished.write_bytes(b"video")
@@ -225,7 +197,7 @@ class TestRemovePartialFiles(unittest.TestCase):
 
     def test_a_partial_that_will_not_delete_is_reported_and_not_counted(self):
         with workspace_temp_dir() as root:
-            partial_path(root, "clip").write_bytes(b"partial")
+            video_names.partial_path(root, "clip").write_bytes(b"partial")
             log = logging.getLogger(__name__)
 
             with patch.object(Path, "unlink", side_effect=OSError("held open")), \
@@ -235,89 +207,5 @@ class TestRemovePartialFiles(unittest.TestCase):
             assert removed == 0
 
 
-class TestRetryWhileInUse(unittest.TestCase):
-    def test_waits_out_a_player_that_still_holds_the_file_open(self):
-        tries = []
-
-        def held_open_once():
-            tries.append(None)
-            if len(tries) == 1:
-                raise _IN_USE
-            return "moved"
-
-        with no_wait_for_a_held_file() as sleep:
-            assert retry_while_in_use(held_open_once) == "moved"
-
-        assert len(tries) == 2
-        sleep.assert_called_once()
-
-    def test_the_player_gets_ten_short_chances_to_let_go(self):
-        tries = []
-
-        def held_open_until_the_last_chance():
-            tries.append(None)
-            if len(tries) < 10:
-                raise _IN_USE
-
-        with no_wait_for_a_held_file() as sleep:
-            retry_while_in_use(held_open_until_the_last_chance)
-
-        assert len(tries) == 10
-        assert [call.args[0] for call in sleep.call_args_list] == [0.2] * 9
-
-    def test_gives_up_on_a_file_that_is_never_let_go(self):
-        def always_held_open():
-            raise _IN_USE
-
-        with no_wait_for_a_held_file(), pytest.raises(PermissionError):
-            retry_while_in_use(always_held_open)
-
-
 if __name__ == "__main__":
     unittest.main()
-
-
-def _an_unfinished_encode_and_its_place(tmp_path: Path) -> tuple[Path, Path]:
-    encode = partial_path(tmp_path / "this computer", "video one")
-    encode.parent.mkdir()
-    encode.write_bytes(b"whole")
-    final = tmp_path / "pcloud drive" / "video one_apo8_iris2.mp4"
-    final.parent.mkdir()
-    return encode, final
-
-
-def test_a_whole_file_moves_onto_another_drive(tmp_path):
-    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
-
-    with each_folder_on_a_drive_of_its_own():
-        move_a_whole_file(encode, final)
-
-    assert (final.read_bytes(), list(final.parent.iterdir()), encode.exists()) == (b"whole", [final], False)
-
-
-def test_a_file_on_its_way_to_another_drive_has_a_name_pclouds_sync_and_the_apps_pass_over(tmp_path):
-    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
-    written: list[Path] = []
-    copied = shutil.copyfile
-
-    def seen(source, target):
-        written.append(Path(target))
-        return copied(source, target)
-
-    with each_folder_on_a_drive_of_its_own(), patch("shutil.copyfile", seen):
-        move_a_whole_file(encode, final)
-
-    assert [(path.parent, path.suffix, is_partial_path(path)) for path in written] == [(final.parent, ".part", True)]
-
-
-def test_a_move_onto_another_drive_that_fails_partway_keeps_the_file_and_leaves_no_piece_of_it(tmp_path):
-    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
-
-    def cut_short(_source, target):
-        Path(target).write_bytes(b"wh")
-        raise OSError("the drive went away")
-
-    with each_folder_on_a_drive_of_its_own(), patch("shutil.copyfile", cut_short), pytest.raises(OSError, match="went away"):
-        move_a_whole_file(encode, final)
-
-    assert (encode.read_bytes(), list(final.parent.iterdir())) == (b"whole", [])

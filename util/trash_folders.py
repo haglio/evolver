@@ -11,10 +11,11 @@ from app_support import library_layout, library_trash
 from app_support.kino_folder import is_ai_video
 from app_support.trash_names import name_before_trash
 from app_support.video_names import strip_uniquifier
+from app_support.whole_files import retry_while_in_use
 
 import config
 from util import lanes, origenerator_gallery, run_reads, script_library
-from util.media_files import library_videos, retry_while_in_use
+from util.media_files import library_videos
 from util.origenerator_gallery import EVOLVER_UPSCALE
 from util.sidecar import sidecar_folder, sidecar_path
 from util.versions import sorted_stem_of
