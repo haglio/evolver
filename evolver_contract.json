@@ -9,6 +9,7 @@
         "fields": [
           "type",
           "duration_seconds",
+          "geometry",
           "orientation",
           "action",
           "wrong_action"
