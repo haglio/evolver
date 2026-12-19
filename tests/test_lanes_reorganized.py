@@ -25,20 +25,29 @@ def _kept(library: Path, stage: str, place: str, name: str) -> Path:
     return make_video(library / "items" / stage / place / name)
 
 
-def test_the_ai_videos_are_the_originals_from_sites_and_the_ones_origenerator_sent_each_with_its_enhanced_version(
-        library):
+def test_the_ai_videos_are_every_original_a_model_made_each_with_where_its_enhanced_version_goes(library):
     from_a_site = _kept(library, "originals", FROM_A_SITE, "video one.mp4")
     enhanced = _kept(library, "originals", A_WORKFLOWS, "video two.mp4")
     _kept(library, "enhanced", A_WORKFLOWS, "video two_topaz.mp4")
-    _kept(library, "originals", A_WORKFLOWS, "never sent.mp4")
+    never_enhanced = _kept(library, "originals", A_WORKFLOWS, "video four.mp4")
     _kept(library, "originals", FULL, "video three.mp4")
 
     assert list(lanes.ai_videos()) == [
+        lanes.AiVideo(never_enhanced, "origenerator", "landscape",
+                      library / "items/enhanced" / A_WORKFLOWS / "video four_topaz.mp4"),
         lanes.AiVideo(enhanced, "origenerator", "landscape",
                       library / "items/enhanced" / A_WORKFLOWS / "video two_topaz.mp4"),
         lanes.AiVideo(from_a_site, "a_site", "portrait",
                       library / "items/enhanced" / FROM_A_SITE / "video one_topaz.mp4"),
     ]
+
+
+def test_an_ai_video_plays_as_its_enhanced_version_when_there_is_one_and_as_itself_when_not(library):
+    enhanced = _kept(library, "enhanced", A_WORKFLOWS, "video two_topaz.mp4")
+    _kept(library, "originals", A_WORKFLOWS, "video two.mp4")
+    never_enhanced = _kept(library, "originals", A_WORKFLOWS, "video four.mp4")
+
+    assert [video.played() for video in lanes.ai_videos()] == [never_enhanced, enhanced]
 
 
 def test_the_non_ai_videos_the_flicks_and_the_vr_videos_are_listed_from_the_originals_and_the_enhanced(library):

@@ -78,9 +78,18 @@ class TestReadJournals(unittest.TestCase):
 
 
 class TestLibraryVideo(unittest.TestCase):
-    def test_a_sorted_clip_is_the_upscale_fun_time_plays(self):
-        with override_config(KINO_DIR=Path("C:/lib/kino")):
-            assert warm_gun.library_video("1_sorted/provider2/portrait/clip a.mp4") == Path("C:/lib/kino/2D/AI/portrait/provider2/clip a_topaz.mp4")
+    def test_a_sorted_clip_is_its_enhanced_version_when_there_is_one(self):
+        with workspace_temp_dir() as root, override_config(KINO_DIR=root / "kino", SORTED_DIR=root / "1_sorted"):
+            touch_video(root / "1_sorted/provider2/portrait/clip a.mp4")
+            enhanced = touch_video(root / "kino/2D/AI/portrait/provider2/clip a_topaz.mp4")
+
+            assert warm_gun.library_video("1_sorted/provider2/portrait/clip a.mp4") == enhanced
+
+    def test_a_sorted_clip_never_enhanced_is_itself(self):
+        with workspace_temp_dir() as root, override_config(KINO_DIR=root / "kino", SORTED_DIR=root / "1_sorted"):
+            sorted_clip = touch_video(root / "1_sorted/provider2/portrait/clip a.mp4")
+
+            assert warm_gun.library_video("1_sorted/provider2/portrait/clip a.mp4") == sorted_clip
 
     def test_a_non_ai_video_sits_under_the_non_ai_root(self):
         with override_config(NON_AI_DIR=Path("C:/lib/2D/non_AI")):
@@ -149,14 +158,12 @@ class TestLibraryVideoInAReorganizedLibrary(unittest.TestCase):
                 with self.subTest(named=named):
                     assert warm_gun.library_video(named) == enhanced
 
-    def test_an_ai_original_the_phone_plays_is_counted_on_the_enhanced_copy_that_holds_its_record(self):
+    def test_an_ai_original_with_no_enhanced_copy_is_counted_on_itself(self):
         with _a_reorganized_library() as root:
             played = "items/originals/videos/2D/portrait/AI/external_site/provider2/clip a.mp4"
             touch_video(root / played)
 
-            assert warm_gun.library_video(played) == root.joinpath(
-                "items/enhanced/videos/2D/portrait/AI/external_site/provider2/clip a_topaz.mp4")
-            assert warm_gun.played_video(played) == root / played
+            assert warm_gun.library_video(played) == root / played
 
     def test_a_non_ai_original_and_an_enhanced_flick_are_the_items_the_phone_names(self):
         with _a_reorganized_library() as root:
@@ -236,13 +243,3 @@ class TestLibraryVideoInAReorganizedLibrary(unittest.TestCase):
             assert warm_gun.library_video("items/originals/videos/clip.mp4") is None
             assert warm_gun.library_video("metadata/originals/videos/2D/portrait/AI/s/p/clip.json") is None
 
-
-class TestPlayedVideo(unittest.TestCase):
-    def test_a_sorted_clip_is_streamed_from_1_sorted_itself(self):
-        with override_config(SORTED_DIR=Path("C:/lib/AI/1_sorted")):
-            assert warm_gun.played_video("1_sorted/provider2/portrait/clip a.mp4") == Path("C:/lib/AI/1_sorted/provider2/portrait/clip a.mp4")
-
-    def test_every_other_lane_is_played_where_it_is(self):
-        with _genaus_flicks_folder() as flicks:
-            assert warm_gun.played_video("genau/flicks/flick.mp4") == flicks / "flick.mp4"
-        assert warm_gun.played_video("VR/scene.mp4") is None

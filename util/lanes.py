@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,10 +11,9 @@ from app_support.flick_folder import (
     non_ai_flicks_in,
     trash_folder_beside,
 )
-from app_support.video_names import is_processed_stem
 
 import config
-from util import geometries, origenerator_gallery, run_reads
+from util import run_reads
 from util.media_files import library_videos, listed_videos
 from util.versions import upscaled_stem
 
@@ -23,48 +22,6 @@ ORIGENERATOR_SOURCE = "origenerator"
 GENAUMACHER_SOURCE = "genaumacher"
 
 VR_FOLDER = "VR"
-
-
-@dataclass(frozen=True)
-class SentLane:
-    key: str
-    source: str
-    sent_column: str
-    unsent_column: str
-    upscales: tuple[Path, ...]
-    trash: Path
-
-    @property
-    def stamps(self) -> tuple[str, str]:
-        return self.sent_column, self.unsent_column
-
-    @property
-    def genau(self) -> bool:
-        return is_genau_lane(self.source)
-
-    def still_sent(self, row: dict) -> bool:
-        return bool(row.get(self.sent_column)) and not row.get(self.unsent_column)
-
-
-def sent_lanes() -> tuple[SentLane, ...]:
-    kino, genau = upscale_lanes()
-    return (
-        SentLane("evolver", ORIGENERATOR_SOURCE, "evolver_exported_at", "evolver_unsent_at",
-                 upscales=tuple(kino.upscales / geometry / ORIGENERATOR_SOURCE
-                                for geometry in geometries.SORTED),
-                 trash=kino.trash),
-        SentLane("genau", genau_source(), "genau_exported_at", "genau_unsent_at",
-                 upscales=() if genau.upscales is None else (genau.upscales,),
-                 trash=genau.trash),
-    )
-
-
-GALLERY_COLUMNS = ("output_files",)
-
-
-def gallery_rows_with_their_stamps() -> list[dict]:
-    return origenerator_gallery.rows(
-        GALLERY_COLUMNS, optional=tuple(column for lane in sent_lanes() for column in lane.stamps))
 
 
 @dataclass(frozen=True)
@@ -158,15 +115,6 @@ def source_enhanced_when_kept(filed: library_layout.Place, genau_source: str) ->
     return source_of(filed, genau_source)
 
 
-def reaches_the_inbox_only_as_a_sent_copy(filed: library_layout.Place) -> bool:
-    return filed.category == library_layout.ORIGENERATOR
-
-
-def is_still_owed(filed: library_layout.Place, original: Path,
-                  is_in_the_inbox: Callable[[Path], bool] = Path.is_file) -> bool:
-    return not reaches_the_inbox_only_as_a_sent_copy(filed) or is_in_the_inbox(library_layout.sent_copy_of(original))
-
-
 def enhanced_of(original: Path) -> Path | None:
     filed = library_layout.filed_again(original, stage=library_layout.ENHANCED)
     return None if filed is None else filed.with_name(f"{upscaled_stem(Path(original).stem)}.mp4")
@@ -177,9 +125,7 @@ def _ai_videos_of_a_reorganized_library(items: Path) -> Iterator[AiVideo]:
         source = source_of(filed, genau_source())
         if filed.stage != library_layout.ORIGINALS or not filed.made_by_a_model or source is None:
             continue
-        enhanced = enhanced_of(video)
-        if filed.category == library_layout.EXTERNAL_SITE or enhanced.is_file():
-            yield AiVideo(video, source, filed.geometry, enhanced)
+        yield AiVideo(video, source, filed.geometry, enhanced_of(video))
 
 
 def upscale_folders() -> tuple[Path, ...]:
@@ -209,20 +155,20 @@ def is_a_flick_of_the_reorganized_library(item: Path) -> bool:
     return filed is not None and filed.item_type not in (library_layout.IMAGES, library_layout.VIDEOS)
 
 
-def genau_sent_lane() -> SentLane:
-    return next(lane for lane in sent_lanes() if lane.genau)
-
-
-def sent_by_origenerator(source: str) -> bool:
-    return source in {lane.source for lane in sent_lanes()}
-
-
 @dataclass(frozen=True)
 class AiVideo:
     video: Path
     source: str
     geometry: str
     upscale: Path
+
+    def played(self) -> Path:
+        return self.upscale if self.upscale in made_upscales() else self.video
+
+
+def made_upscales() -> frozenset[Path]:
+    return run_reads.until_files_move("made_upscales", lambda: frozenset(
+        upscale for folder in upscale_folders() for upscale in run_reads.videos_in(folder, library_videos)))
 
 
 def ai_videos() -> Iterator[AiVideo]:
@@ -264,22 +210,6 @@ def genaumacher_flicks_dir() -> Path | None:
     return None if flicks is None else non_ai_flicks_in(flicks)
 
 
-@dataclass(frozen=True)
-class UnupscaledFlick:
-    video: Path
-    source: str
-
-
-def flicks_never_upscaled() -> Iterator[UnupscaledFlick]:
-    for folder, source in ((genau_delivery_dir(), genau_source()),
-                           (genaumacher_flicks_dir(), GENAUMACHER_SOURCE)):
-        if folder is None or not folder.is_dir():
-            continue
-        for video in sorted(library_videos(folder)):
-            if not is_processed_stem(video.stem):
-                yield UnupscaledFlick(video, source)
-
-
 def genau_flicks() -> Iterator[Path]:
     items = reorganized_items()
     if items is not None:
@@ -289,11 +219,6 @@ def genau_flicks() -> Iterator[Path]:
     if flicks is None:
         return
     yield from run_reads.videos_in(flicks, library_videos)
-
-
-def delete_the_record_of(copy: Path) -> None:
-    record, _funscript_every_version_shares, _sound_every_version_shares = library_layout.kept_for(copy)
-    record.unlink(missing_ok=True)
 
 
 def flat_videos_no_model_made(items: Path, stage: str) -> list[Path]:

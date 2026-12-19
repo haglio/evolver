@@ -15,13 +15,12 @@
     "tests/test_main_window_controls.py": 1,
     "tests/test_nonai_job.py": 2,
     "tests/test_nonai_request.py": 1,
-    "tests/test_nonai_upscale.py": 11,
+    "tests/test_nonai_upscale.py": 9,
     "tests/test_run_lock.py": 1,
     "tests/test_scheduler.py": 1,
     "tests/test_sidecar.py": 4,
     "tests/test_single_instance.py": 15,
     "tests/test_stats_window.py": 1,
-    "tests/test_the_suites_application.py": 1,
-    "tests/test_upscale.py": 1
+    "tests/test_the_suites_application.py": 1
   }
 }

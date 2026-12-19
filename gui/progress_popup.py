@@ -105,17 +105,6 @@ class ProgressPopup(QWidget):
         self._stage_values[name] = 100
         self._update_total()
 
-    def on_stage_progress(self, name: str, current: int, total: int):
-        if name not in self._bars:
-            return
-        bar = self._bars[name]
-        if bar.maximum() == 0:
-            bar.setRange(0, 100)
-        value = int(current / total * 100) if total > 0 else 0
-        bar.setValue(value)
-        self._stage_values[name] = value
-        self._update_total()
-
     def on_pipeline_finished(self):
         QTimer.singleShot(2000, self.close)
 

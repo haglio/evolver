@@ -198,16 +198,14 @@ def test_a_gallery_command_that_never_comes_back_is_given_up_on(tmp_path):
     assert origenerator_commands.write_gallery_entries(checkout, runner=_never_answers) is False
 
 
-def test_the_gallery_command_is_given_less_time_than_a_run_keeps_spare_after_its_upscales(
-        tmp_path):
+def test_the_gallery_command_is_given_less_time_than_a_whole_run_has(tmp_path):
     checkout, ran = _checkout(tmp_path, outside_video_entries_command=GALLERY_ENTRIES), []
 
     origenerator_commands.write_gallery_entries(
         checkout, runner=_answering('{"brought_in": 0}', ran))
 
     ((_args, options),) = ran
-    spare = config.PIPELINE_WALL_TIMEOUT_SECONDS - config.UPSCALE_RUN_BUDGET_SECONDS
-    assert 0 < options["timeout"] < spare
+    assert 0 < options["timeout"] < config.PIPELINE_WALL_TIMEOUT_SECONDS
 
 
 
@@ -249,10 +247,10 @@ def test_the_file_handed_over_is_gone_once_the_gallery_has_answered(tmp_path):
         _checkout(tmp_path, records_command=RECORDS),
         runner=_handing_over('{"done": 1, "no_row": 0}', handed))
 
-    gallery.upscaled(tmp_path / "a.mp4", {"app": "evolver"})
+    gallery.record(tmp_path / "a.mp4", {"video": {"prompt": "made up"}})
 
     ((args, _options, _given),) = handed
-    assert not Path(args[args.index("--provenance") + 1]).exists()
+    assert not Path(args[args.index("--record") + 1]).exists()
 
 
 def test_every_verb_names_its_video_and_hands_over_what_it_was_given(tmp_path):
@@ -265,15 +263,12 @@ def test_every_verb_names_its_video_and_hands_over_what_it_was_given(tmp_path):
     gallery.watched({video: {"completions": 2, "skips": 0, "locks": 1}})
     gallery.favorite(video, True)
     gallery.favorite(video, False)
-    gallery.upscaled(video, {"app": "evolver"})
 
     assert [(args[3:], given) for args, _options, given in handed] == [
         (["watched", "--totals", handed[0][0][5]],
          [{str(video): {"completions": 2, "skips": 0, "locks": 1}}]),
         (["favorite", "--video", str(video), "--on"], []),
         (["favorite", "--video", str(video), "--off"], []),
-        (["upscaled", "--video", str(video), "--provenance", handed[3][0][7]],
-         [{"app": "evolver"}]),
     ]
 
 

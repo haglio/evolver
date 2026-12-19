@@ -55,7 +55,7 @@ WHY_IT_CANNOT_FAIL = {
     Skipped: "a stage that waited did nothing that could fail",
 }
 
-_STAGES_THAT_MAKE_OR_MOVE_A_VIDEO = ("strays", "withdrawn", "sort", "upscale", "genau_deliver", "upscale_non_ai")
+_STAGES_THAT_MAKE_OR_MOVE_A_VIDEO = ("strays", "sort", "upscale_non_ai")
 
 
 def _place(key: str) -> int:
@@ -96,22 +96,6 @@ class TestStageRegistry(unittest.TestCase):
             "every later stage finds videos by their extension and funscripts under the script "
             "tree, so a name strays repairs or a script it moves is invisible to them until it runs")
 
-    def test_unsent_videos_are_deleted_before_the_scrape_and_the_sort(self):
-        assert _place("withdrawn") < min(_place("metadata"), _place("sort")), (
-            "a video on its way out must be given no sidecar and not be filed into 1_sorted")
-
-    def test_genau_delivery_comes_straight_after_the_upscale(self):
-        assert _place("genau_deliver") == _place("upscale") + 1, (
-            "a video made this run reaches Genau this run")
-
-    def test_genau_delivery_comes_before_the_correspondence_check(self):
-        assert _place("genau_deliver") < _place("verify"), (
-            "a flick made this run is finished before the check reads Genau's folder")
-
-    def test_the_non_ai_videos_are_enhanced_only_after_the_ai_videos(self):
-        assert _place("upscale_non_ai") > _place("upscale"), (
-            "a non-AI video is enhanced only when enhancing left no AI video waiting this run")
-
     def test_the_non_ai_videos_are_enhanced_before_the_funscript_drafts(self):
         assert _place("upscale_non_ai") < _place("funscript_drafts"), (
             "a video enhanced this run gets its funscript drafted this run")
@@ -141,16 +125,9 @@ class TestStageRegistry(unittest.TestCase):
             "Housekeeping", "AI videos", "Non-AI videos", "Funscripts"]
 
     def test_origenerator_downtime_comes_before_every_stage_that_waits_on_its_training(self):
-        assert _place("origenerator_downtime") < min(_place("upscale"), _place("funscript_drafts")), (
-            "both enhancing and the funscript drafts read whether Origenerator is training a LoRA "
+        assert _place("origenerator_downtime") < _place("funscript_drafts"), (
+            "the funscript drafts read whether Origenerator is training a LoRA "
             "from what the downtime stage found this run")
-
-    def test_the_sort_comes_before_enhancing(self):
-        assert _place("sort") < _place("upscale"), "enhancing takes the videos sorted this run first"
-
-    def test_the_correspondence_check_comes_after_enhancing(self):
-        assert _place("verify") > _place("upscale"), (
-            "the check is skipped while enhancing left videos waiting, which it reads off this run")
 
     def test_the_funscript_drafts_come_before_the_sync_that_shares_them(self):
         assert _place("funscript_drafts") < _place("scripts"), (
@@ -211,9 +188,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_the_two_topaz_stages_are_named_for_enhancing():
-    assert (STAGE_LABELS["upscale"], STAGE_LABELS["upscale_non_ai"]) == (
-        "Enhance AI videos", "Enhance non-AI videos")
+def test_the_topaz_stage_is_named_for_enhancing():
+    assert STAGE_LABELS["upscale_non_ai"] == "Enhance non-AI videos"
 
 
 @pytest.mark.parametrize("stage", STAGES, ids=lambda stage: stage.key)

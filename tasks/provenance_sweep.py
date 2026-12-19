@@ -5,10 +5,11 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app_support import topaz
 from app_support.kino_folder import is_ai_video
 
 import config
-from util import ffprobe, lanes, provenance, sidecar, topaz
+from util import ffprobe, lanes, provenance, sidecar
 from util.stage_result import StageResult
 from util.versions import is_upscaled_stem
 

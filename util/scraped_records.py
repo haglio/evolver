@@ -15,25 +15,25 @@ class ScrapedRecords:
         self._file = file
         self._contents: dict | None = None
 
-    def staged(self, upscale: Path) -> dict | None:
-        entry = self._section(_RECORDS).get(path_key(upscale))
+    def staged(self, video: Path) -> dict | None:
+        entry = self._section(_RECORDS).get(path_key(video))
         return None if entry is None else entry["record"]
 
     def waiting(self) -> list[tuple[Path, dict]]:
         return [(Path(entry["upscale"]), entry["record"])
                 for entry in self._section(_RECORDS).values()]
 
-    def stage(self, upscale: Path, record: dict) -> None:
-        self._change(_RECORDS, path_key(upscale), {"upscale": str(upscale), "record": record})
+    def stage(self, video: Path, record: dict) -> None:
+        self._change(_RECORDS, path_key(video), {"upscale": str(video), "record": record})
 
-    def drop(self, upscale: Path) -> None:
-        self._change(_RECORDS, path_key(upscale), None)
+    def drop(self, video: Path) -> None:
+        self._change(_RECORDS, path_key(video), None)
 
-    def failed(self, upscale: Path) -> bool:
-        return path_key(upscale) in self._section(_FAILED)
+    def failed(self, video: Path) -> bool:
+        return path_key(video) in self._section(_FAILED)
 
-    def mark_failed(self, upscale: Path, video: Path, error: BaseException) -> None:
-        self._change(_FAILED, path_key(upscale), f"{video.name}\n{error}")
+    def mark_failed(self, video: Path, error: BaseException) -> None:
+        self._change(_FAILED, path_key(video), f"{video.name}\n{error}")
 
     def _section(self, name: str) -> dict:
         if self._contents is None:

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import unittest
 
+from app_support import topaz
+
 from tasks import provenance_sweep
 from tests.temp_helpers import LaneLibrary, touch_video, workspace_temp_dir, write_sidecar
-from util import provenance, sidecar, topaz
+from util import provenance, sidecar
 
 _TOPAZS_OWN_WORDS = "Processed using apo-8 replacing duplicate frames. Enhanced using gcg-5. 4x upscale"
 

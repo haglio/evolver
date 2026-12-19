@@ -8,8 +8,9 @@ from pathlib import Path
 from app_support import file_held_alone, library_layout, library_moves, vr_projection
 from app_support.json_store import read_json_or_empty
 
+from tasks.origenerator_commands import write_gallery_entries
 from tasks.sort import SortResult
-from util import ffprobe, genau_flicks, geometries, lanes, provenance
+from util import ffprobe, genau_flicks, geometries, provenance
 from util.media_files import library_videos, retry_while_in_use
 
 log = logging.getLogger(__name__)
@@ -40,10 +41,11 @@ def _is_a_cut_genaumacher_finished(waiting: Path) -> bool:
 
 
 def run(items: Path, *, geometry_of: Callable[[Path], str] = ffprobe.geometry_of,
-        now: Callable[[], float] = time.time) -> SortResult:
+        now: Callable[[], float] = time.time,
+        tell_the_gallery: Callable[[], object] = write_gallery_entries) -> SortResult:
     result = SortResult()
     for waiting in library_videos(Path(items) / library_layout.INBOX):
-        if _is_a_sent_copy(waiting):
+        if _is_filed_already(waiting):
             continue
         if _is_still_arriving(waiting, now):
             log.info("Still arriving (leaving in the inbox): %s", waiting.name)
@@ -56,6 +58,8 @@ def run(items: Path, *, geometry_of: Callable[[Path], str] = ffprobe.geometry_of
         library_moves.move_with_what_is_kept_for_it(waiting, filed, move=_move)
         genau_flicks.save_the_sound_it_lacks(filed)
         result.moved += 1
+    if result.moved:
+        tell_the_gallery()
     log.info("Arrivals filed among the originals: %d, left unmeasured in the inbox: %d",
              result.moved, result.skipped_unknown)
     return result
@@ -73,6 +77,6 @@ def _move(kept: Path, home: Path) -> None:
     retry_while_in_use(lambda: kept.replace(home))
 
 
-def _is_a_sent_copy(waiting: Path) -> bool:
-    return lanes.reaches_the_inbox_only_as_a_sent_copy(library_layout.place_filed_at(waiting)) or any(library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=measured).is_file()
+def _is_filed_already(waiting: Path) -> bool:
+    return any(library_layout.filed_again(waiting, stage=library_layout.ORIGINALS, geometry=measured).is_file()
                for measured in geometries.SORTED)

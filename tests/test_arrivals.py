@@ -57,29 +57,38 @@ def test_an_arrival_whose_shape_cannot_be_measured_waits_in_the_inbox(tmp_path):
     assert (result.moved, result.skipped_unknown) == (0, 1)
 
 
-def test_a_copy_origenerator_sent_of_an_item_it_already_filed_is_left_for_enhancing(tmp_path):
-    sent = _waiting(tmp_path)
-    original = tmp_path / "items/originals" / FILED.format("portrait") / sent.name
+def test_an_arrival_named_like_an_item_already_filed_waits_in_the_inbox_rather_than_take_its_place(tmp_path):
+    waiting = _waiting(tmp_path)
+    original = tmp_path / "items/originals" / FILED.format("portrait") / waiting.name
     original.parent.mkdir(parents=True)
-    original.write_bytes(b"a video")
+    original.write_bytes(b"the video filed first")
 
     result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "portrait")
 
-    assert sent.is_file()
-    assert result.moved == 0
+    assert (waiting.is_file(), original.read_bytes(), result.moved) == (True, b"the video filed first", 0)
 
 
-MADE_IN_ORIGENERATOR = "videos/2D/{}/AI/origenerator/a_workflow"
+FROM_A_SITE = "videos/2D/{}/AI/external_site/a_site"
 
 
-def test_a_copy_origenerator_sent_stays_to_be_enhanced_while_its_original_cannot_be_seen(tmp_path):
-    sent = _waiting(tmp_path, filed=MADE_IN_ORIGENERATOR)
+def test_an_ai_video_from_a_site_is_filed_among_the_originals_and_the_gallery_is_told(tmp_path):
+    waiting = _waiting(tmp_path, filed=FROM_A_SITE)
+    told = []
 
-    result = arrivals.run(tmp_path / "items", geometry_of=lambda video: "portrait")
+    arrivals.run(tmp_path / "items", geometry_of=lambda video: "portrait",
+                 tell_the_gallery=lambda: told.append(True))
 
-    assert sent.is_file()
-    assert not (tmp_path / "items/originals" / MADE_IN_ORIGENERATOR.format("portrait") / sent.name).exists()
-    assert result.moved == 0
+    assert (tmp_path / "items/originals" / FROM_A_SITE.format("portrait") / waiting.name).is_file()
+    assert told == [True]
+
+
+def test_the_gallery_is_not_told_when_nothing_was_filed(tmp_path):
+    told = []
+
+    arrivals.run(tmp_path / "items", geometry_of=lambda video: "portrait",
+                 tell_the_gallery=lambda: told.append(True))
+
+    assert told == []
 
 
 def test_an_arrival_written_to_in_the_last_minutes_is_left_as_still_downloading(tmp_path):

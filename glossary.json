@@ -175,23 +175,6 @@
       ]
     },
     {
-      "id": "unsent_video",
-      "thing": "a video unsent with Origenerator's Unsend button, whose every copy the Delete Unsent Videos stage deletes",
-      "screen": [
-        "Delete unsent videos"
-      ],
-      "his_word": "Delete unsent videos (2026-11-07)",
-      "code_today": [
-        "unsent videos"
-      ],
-      "code_word": "unsent video",
-      "status": "ruled",
-      "ruled": "2026-11-07, his words, after Origenerator's Unsend button; the stage's key in the run history stays withdrawn",
-      "retired": [
-        "taken back"
-      ]
-    },
-    {
       "id": "video_kind",
       "thing": "what kind a library video is, recorded by the Video Kinds stage",
       "screen": [
@@ -276,8 +259,7 @@
         "toolbar",
         "bookmark",
         "swatch",
-        "gutter",
-        "halo"
+        "gutter"
       ],
       "code_word": null,
       "status": "kept"
@@ -322,20 +304,6 @@
       "code_word": "prompt scrape",
       "status": "ruled",
       "ruled": "2026-11-07, his words; the code keeps the stage's key, which the run history stores"
-    },
-    {
-      "id": "upscale_stage",
-      "thing": "the stage that enhances the AI videos in 1_sorted with Topaz",
-      "screen": [
-        "Enhance AI videos"
-      ],
-      "his_word": "Enhance AI videos (2026-11-16: every Haglio screen says enhance)",
-      "code_today": [
-        "upscale"
-      ],
-      "code_word": "upscale",
-      "status": "ruled",
-      "ruled": "2026-11-16, his words; the code keeps the stage's key, which the run history stores, and upscale, his word for code about Topaz"
     },
     {
       "id": "make_funscripts_stage",

@@ -135,16 +135,6 @@ def retry_while_in_use[T](action: Callable[[], T]) -> T:
     return retried_while_held(action, attempts=_IN_USE_TRIES, delay_s=_IN_USE_WAIT_SECONDS)
 
 
-def take_its_place(new: Path, old: Path) -> None:
-    try:
-        dated = old.stat().st_mtime
-    except FileNotFoundError:
-        dated = None
-    move_a_whole_file(new, old)
-    if dated is not None:
-        date_as_made(old, dated + 1)
-
-
 def move_a_whole_file(whole: Path, final: Path) -> None:
     try:
         whole.replace(final)

@@ -4,7 +4,6 @@ import _winapi
 import contextlib
 import inspect
 import logging
-import os
 import shutil
 import unittest
 from pathlib import Path
@@ -34,7 +33,6 @@ from util.media_files import (
     remove_empty_dirs,
     remove_partial_files,
     retry_while_in_use,
-    take_its_place,
 )
 
 _IN_USE = PermissionError(32, "The process cannot access the file")
@@ -237,45 +235,6 @@ class TestRemovePartialFiles(unittest.TestCase):
             assert removed == 0
 
 
-_THE_OLD_FILES_DATE = 1_000_000
-
-
-def _replaced_over_a_file_of_the_old_date(root: Path) -> Path:
-    old, new = root / "clip.mp4", root / "clip_new.mp4"
-    old.write_bytes(b"old")
-    new.write_bytes(b"new")
-    os.utime(old, (_THE_OLD_FILES_DATE, _THE_OLD_FILES_DATE))
-    take_its_place(new, old)
-    assert not new.exists()
-    return old
-
-
-class TestTakeItsPlace(unittest.TestCase):
-    def test_a_replacement_keeps_its_place_by_date(self):
-        with workspace_temp_dir() as root:
-            dated = _replaced_over_a_file_of_the_old_date(root).stat().st_mtime
-
-        assert _THE_OLD_FILES_DATE < dated <= _THE_OLD_FILES_DATE + 1
-
-    def test_a_replacement_reads_as_a_changed_file(self):
-        with workspace_temp_dir() as root:
-            replaced = _replaced_over_a_file_of_the_old_date(root)
-
-            assert replaced.read_bytes() == b"new"
-            assert replaced.stat().st_mtime != _THE_OLD_FILES_DATE
-
-    def test_with_nothing_to_replace_it_keeps_its_own_date(self):
-        with workspace_temp_dir() as root:
-            old, new = root / "clip.mp4", root / "clip_new.mp4"
-            new.write_bytes(b"new")
-            os.utime(new, (2_000_000, 2_000_000))
-
-            take_its_place(new, old)
-
-            assert old.read_bytes() == b"new"
-            assert old.stat().st_mtime == 2_000_000
-
-
 class TestRetryWhileInUse(unittest.TestCase):
     def test_waits_out_a_player_that_still_holds_the_file_open(self):
         tries = []
@@ -362,24 +321,3 @@ def test_a_move_onto_another_drive_that_fails_partway_keeps_the_file_and_leaves_
         move_a_whole_file(encode, final)
 
     assert (encode.read_bytes(), list(final.parent.iterdir())) == (b"whole", [])
-
-
-def test_an_encode_takes_the_place_of_an_upscale_on_another_drive(tmp_path):
-    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
-
-    with each_folder_on_a_drive_of_its_own():
-        take_its_place(encode, final)
-
-    assert (final.read_bytes(), list(final.parent.iterdir()), encode.exists()) == (b"whole", [final], False)
-
-
-def test_an_encode_replaces_an_older_upscale_on_another_drive_and_keeps_its_place_by_date(tmp_path):
-    encode, final = _an_unfinished_encode_and_its_place(tmp_path)
-    final.write_bytes(b"old")
-    os.utime(final, (_THE_OLD_FILES_DATE, _THE_OLD_FILES_DATE))
-
-    with each_folder_on_a_drive_of_its_own():
-        take_its_place(encode, final)
-
-    assert (final.read_bytes(), encode.exists()) == (b"whole", False)
-    assert _THE_OLD_FILES_DATE < final.stat().st_mtime <= _THE_OLD_FILES_DATE + 1

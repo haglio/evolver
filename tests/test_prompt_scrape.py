@@ -41,8 +41,8 @@ class TestPromptScrape(unittest.TestCase):
                                KINO_DIR=root / "videos" / "videos" / "kino",
                                ORIGENERATOR_DB_PATH=root / "gallery.db")
 
-    def _upscale(self, root, geometry, source, stem):
-        return root / "videos" / "videos" / "kino" / "2D" / "AI" / geometry / source / f"{stem}_topaz.mp4"
+    def _filed(self, root, geometry, source, stem):
+        return self._dirs(root)[0] / source / geometry / f"{stem}.mp4"
 
     def _run(self, root, fetch, *, gallery=None, browser=Path("chrome.exe"), signed_in=None):
         self.staged = ScrapedRecords(root / "state" / "scraped.json")
@@ -67,8 +67,8 @@ class TestPromptScrape(unittest.TestCase):
 
             assert result.ok
             assert result.newly_scraped == 1
-            upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
-            assert self.staged.staged(upscale) == {"video": {"prompt": "video prompt text", "model": "Video v3", "seed": "123", "created": "2026-03-21"}, "source_image": {"positive_prompt": "positive prompt text", "negative_prompt": "negative prompt text", "model": "X Dream", "seed": "999", "created": "2026-03-26", "style": "Realistic", "creativity": "Balance"}}
+            video = self._filed(root, "portrait", config.PROVIDER_SOURCE, "abc")
+            assert self.gallery.records == [(video, {"video": {"prompt": "video prompt text", "model": "Video v3", "seed": "123", "created": "2026-03-21"}, "source_image": {"positive_prompt": "positive prompt text", "negative_prompt": "negative prompt text", "model": "X Dream", "seed": "999", "created": "2026-03-26", "style": "Realistic", "creativity": "Balance"}})]
             assert list(metadata_dir.rglob("*")) == []
 
     def test_a_video_outside_a_geometry_folder_has_no_place_for_its_record_and_is_never_scraped(self):
@@ -110,7 +110,7 @@ class TestPromptScrape(unittest.TestCase):
             result = self._run(root, self._fetch_dom_text_only)
 
             assert (result.ok, result.newly_scraped) == (True, 1)
-            assert [upscale.name for upscale, _record in self.staged.waiting()] == ["one_topaz.mp4"]
+            assert [video.name for video, _record in self.gallery.records] == ["one.mp4"]
 
     def test_run_counts_error_and_reports_not_ok(self):
         with workspace_temp_dir() as root:
@@ -128,10 +128,10 @@ class TestPromptScrape(unittest.TestCase):
 
             result = self._run(root, RuntimeError("source gone"))
 
-            upscale = self._upscale(root, "landscape", config.PROVIDER_SOURCE, "fail")
+            video = self._filed(root, "landscape", config.PROVIDER_SOURCE, "fail")
             assert result.errors == 1
-            assert self.staged.failed(upscale)
-            assert self.staged.staged(upscale) is None, "a failure kept as a record reads to the upscale stage as a text-to-video clip"
+            assert self.staged.failed(video)
+            assert self.staged.staged(video) is None, "a failure kept as a record would be handed to the gallery as one"
             assert list(metadata_dir.rglob("*")) == []
 
     def test_a_failed_scrape_is_not_tried_again_on_the_next_run(self):
@@ -154,7 +154,7 @@ class TestPromptScrape(unittest.TestCase):
         with workspace_temp_dir() as root:
             sorted_dir, _metadata_dir = self._dirs(root)
             self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
-            self._run(root, self._fetch_dom_text_only)
+            self._run(root, self._fetch_dom_text_only, gallery=FakeGallery(None))
             staged = self.staged
 
             with (
@@ -170,8 +170,8 @@ class TestPromptScrape(unittest.TestCase):
         with workspace_temp_dir() as root:
             sorted_dir, _metadata_dir = self._dirs(root)
             self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
-            upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
-            a_gallery_of(root / "gallery.db", [kept_at("outside-1", upscale, positive_prompt="made up")])
+            video = self._filed(root, "portrait", config.PROVIDER_SOURCE, "abc")
+            a_gallery_of(root / "gallery.db", [kept_at("outside-1", video, positive_prompt="made up")])
 
             result = self._run(root, self._fetch_dom_text_only)
 
@@ -181,8 +181,8 @@ class TestPromptScrape(unittest.TestCase):
         with workspace_temp_dir() as root:
             sorted_dir, _metadata_dir = self._dirs(root)
             self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
-            upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
-            a_gallery_of(root / "gallery.db", [kept_at("outside-1", upscale, positive_prompt="")])
+            video = self._filed(root, "portrait", config.PROVIDER_SOURCE, "abc")
+            a_gallery_of(root / "gallery.db", [kept_at("outside-1", video, positive_prompt="")])
 
             result = self._run(root, self._fetch_dom_text_only)
 
@@ -198,16 +198,16 @@ class TestPromptScrape(unittest.TestCase):
 
             assert (result.newly_scraped, self.pages_fetched, self.staged.waiting()) == (0, 0, [])
 
-    def test_a_record_whose_upscale_is_filed_is_handed_to_the_gallery_and_no_longer_kept(self):
+    def test_a_record_is_handed_to_the_gallery_in_the_run_that_reads_it_and_no_longer_kept(self):
         with workspace_temp_dir() as root:
             sorted_dir, _metadata_dir = self._dirs(root)
             self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
-            upscale = touch_video(self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc"))
+            video = touch_video(self._filed(root, "portrait", config.PROVIDER_SOURCE, "abc"))
 
             result = self._run(root, self._fetch_dom_text_only)
 
             ((handed_for, record),) = self.gallery.records
-            assert (handed_for, record["video"]["prompt"]) == (upscale, "text only video prompt")
+            assert (handed_for, record["video"]["prompt"]) == (video, "text only video prompt")
             assert (result.handed_over, self.staged.waiting()) == (1, [])
 
     def test_a_record_the_gallery_could_not_take_is_kept_for_the_next_run(self):
@@ -215,54 +215,25 @@ class TestPromptScrape(unittest.TestCase):
             with self.subTest(answer=str(answer)), workspace_temp_dir() as root:
                 sorted_dir, _metadata_dir = self._dirs(root)
                 self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
-                upscale = touch_video(self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc"))
+                video = touch_video(self._filed(root, "portrait", config.PROVIDER_SOURCE, "abc"))
 
                 result = self._run(root, self._fetch_dom_text_only, gallery=FakeGallery(answer))
 
                 assert result.handed_over == 0
-                assert [kept for kept, _record in self.staged.waiting()] == [upscale]
+                assert [kept for kept, _record in self.staged.waiting()] == [video]
 
-    def test_a_record_waits_for_its_upscale_before_it_is_handed_over(self):
-        with workspace_temp_dir() as root:
-            sorted_dir, _metadata_dir = self._dirs(root)
-            self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
-
-            self._run(root, self._fetch_dom_text_only)
-
-            assert self.gallery.records == []
-            assert len(self.staged.waiting()) == 1
-
-    def test_a_filed_upscale_from_any_site_hands_over_its_record_then_has_the_gallery_take_in_its_entries(self):
+    def test_a_video_hands_over_the_record_kept_for_it(self):
         with workspace_temp_dir() as root:
             staged = ScrapedRecords(root / "scraped.json")
-            upscale = root / "kino" / "abc_topaz.mp4"
-            staged.stage(upscale, {"video": {"seed": "7"}})
-            told = []
-
-            class Telling(FakeGallery):
-                def record(self, video, record):
-                    told.append(("record", video))
-                    return super().record(video, record)
-
-            for source, filed in (("a-site", upscale), ("origenerator", root / "kino" / "made.mp4")):
-                prompt_scrape.tell_the_gallery_of_the_filed(
-                    source, filed, scraped=staged, gallery=Telling(),
-                    write_entries=lambda source=source: told.append(("entries", source)))
-
-            assert told == [("record", upscale), ("entries", "a-site"), ("entries", "origenerator")]
-
-    def test_the_upscale_filed_hands_over_the_record_kept_for_it(self):
-        with workspace_temp_dir() as root:
-            staged = ScrapedRecords(root / "scraped.json")
-            upscale = root / "kino" / "abc_topaz.mp4"
-            staged.stage(upscale, {"video": {"seed": "7"}})
+            video = root / "items" / "abc.mp4"
+            staged.stage(video, {"video": {"seed": "7"}})
             gallery = FakeGallery()
 
-            prompt_scrape.hand_over_the_record_of(upscale, scraped=staged, gallery=gallery)
-            prompt_scrape.hand_over_the_record_of(root / "kino" / "other_topaz.mp4",
+            prompt_scrape.hand_over_the_record_of(video, scraped=staged, gallery=gallery)
+            prompt_scrape.hand_over_the_record_of(root / "items" / "other.mp4",
                                                   scraped=staged, gallery=gallery)
 
-            assert (gallery.records, staged.waiting()) == ([(upscale, {"video": {"seed": "7"}})], [])
+            assert (gallery.records, staged.waiting()) == ([(video, {"video": {"seed": "7"}})], [])
 
     @staticmethod
     def _fetch_dom_with_source_image(url: str, browser: Path, *, profile_dir: Path) -> str:
@@ -653,12 +624,13 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_in_a_reorganized_library_a_sites_original_is_scraped_and_its_record_waits_under_its_enhanced_version(tmp_path):
+def test_in_a_reorganized_library_a_sites_original_is_scraped_and_its_record_handed_over_with_no_enhanced_copy(tmp_path):
     from_a_site = "videos/2D/portrait/AI/external_site/a_site"
     original = touch_video(tmp_path / "items/originals" / from_a_site / "video one.mp4")
     touch_video(tmp_path / "items/originals/videos/2D/portrait/AI/origenerator/a_workflow/video two.mp4")
     touch_video(tmp_path / "items/originals/videos/2D/portrait/non_AI/full/other/video three.mp4")
     staged = ScrapedRecords(tmp_path / "state" / "scraped.json")
+    gallery = FakeGallery()
     asked = []
 
     def scrape(video):
@@ -666,11 +638,11 @@ def test_in_a_reorganized_library_a_sites_original_is_scraped_and_its_record_wai
         return {"video": {"model": "Video v3"}}
 
     with override_config(ORIGENERATOR_DB_PATH=tmp_path / "gallery.db"),             patch("tasks.prompt_scrape.find_browser_executable", return_value=Path("chrome.exe")),             patch("tasks.prompt_scrape._build_strategies", return_value={"a_site": scrape}):
-        result = prompt_scrape.run(reorganized_items=tmp_path / "items", scraped=staged, gallery=FakeGallery())
+        result = prompt_scrape.run(reorganized_items=tmp_path / "items", scraped=staged, gallery=gallery)
 
     assert asked == [original]
-    assert (result.newly_scraped, result.no_scrape_strat) == (1, 0)
-    assert staged.staged(tmp_path / "items/enhanced" / from_a_site / "video one_topaz.mp4") == {"video": {"model": "Video v3"}}
+    assert (result.newly_scraped, result.no_scrape_strat, result.handed_over) == (1, 0, 1)
+    assert gallery.records == [(original, {"video": {"model": "Video v3"}})]
 
 
 def test_in_a_reorganized_library_the_log_names_the_originals_folder_it_reads(tmp_path, caplog):
@@ -770,9 +742,9 @@ class TestAPageTheSiteShowsOnlySignedIn:
 
 
 class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
-    _dirs, _ai_dir, _make_video, _override, _upscale, _run = (
+    _dirs, _ai_dir, _make_video, _override, _filed, _run = (
         TestPromptScrape._dirs, TestPromptScrape._ai_dir, TestPromptScrape._make_video,
-        TestPromptScrape._override, TestPromptScrape._upscale, TestPromptScrape._run)
+        TestPromptScrape._override, TestPromptScrape._filed, TestPromptScrape._run)
     _fetch_dom_text_only = staticmethod(TestPromptScrape._fetch_dom_text_only)
 
     def test_it_waits_for_a_later_run_saying_why_and_is_not_marked_failed(self):
@@ -784,10 +756,10 @@ class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
                 result = self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
                                    signed_in=FakeSignedInPages(waits=IN_USE))
 
-            upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
+            video = self._filed(root, "portrait", config.PROVIDER_SOURCE, "abc")
             assert (result.ok, result.newly_scraped, result.errors) == (True, 0, 0)
             assert IN_USE in "\n".join(logged.output)
-            assert not self.staged.failed(upscale)
+            assert not self.staged.failed(video)
 
     def test_it_is_read_on_a_later_run(self):
         with workspace_temp_dir() as root:
@@ -814,8 +786,8 @@ class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
                 self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
                           signed_in=FakeSignedInPages())
 
-            upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
-            assert self.staged.failed(upscale)
+            video = self._filed(root, "portrait", config.PROVIDER_SOURCE, "abc")
+            assert self.staged.failed(video)
             assert "read signed out and signed in" in "\n".join(logged.output)
 
     def test_by_default_the_chrome_signed_in_to_the_site_is_the_one_read(self):

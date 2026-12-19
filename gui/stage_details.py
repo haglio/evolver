@@ -4,7 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from util import geometries, topaz
+from util import geometries
+from util.topaz import SIGN_IN_EXPIRED
 
 NOTHING_TO_DO = "nothing to do"
 DONE, WRONG, FOUND = "done", "wrong", "found"
@@ -138,7 +139,6 @@ SENTENCES: dict[str, Sentence] = {
     )),
     "sort": Sentence((
         Count("moved", "moved into `1_sorted`", kind=DONE),
-        Count("made_again", "made again and put in place of the old copy", kind=DONE),
         Count("deleted_collisions", "already in `1_sorted` and deleted from `0_inbox`", kind=DONE),
         Count("skipped_unknown", f"left in `0_inbox` because they are neither {_NEITHER}",
               f"left in `0_inbox` because it is neither {_NEITHER}", kind=WRONG),
@@ -176,15 +176,10 @@ SENTENCES: dict[str, Sentence] = {
         Count("upscale_flicks", "enhanced {flicks}", "enhanced {flick}"),
         Named("orphan_upscales", "enhanced videos without their `1_sorted` video",
               "enhanced video without its `1_sorted` video"),
-        Named("orphan_sorted", "`1_sorted` videos without their enhanced video",
-              "`1_sorted` video without its enhanced video"),
-        Named("orphan_sorted_flicks", "`1_sorted` {flicks} without their enhanced {flick}",
-              "`1_sorted` {flick} without its enhanced {flick}"),
         Named("duplicates", "enhanced video names in more than one place",
               "enhanced video name in more than one place"),
         Named("duplicate_flicks", "enhanced {flick} names in more than one place",
               "enhanced {flick} name in more than one place"),
-        Named("missing_flicks", "sent to Genau but missing from Genau's folder"),
     )),
     "watch_weights": Sentence((
         Count("stamped", "weights updated", "weight updated", kind=DONE),
@@ -294,10 +289,10 @@ SKIP_REASONS: dict[str, str] = {
     "goblinscript_failed":
         "waited because GoblinScript wrote nothing for the last videos it was sent; they are sent "
         "again an hour after that",
-    topaz.SIGN_IN_EXPIRED:
+    SIGN_IN_EXPIRED:
         "waited because Topaz Video's sign-in has expired; open the Topaz Video app and sign in",
     "upscale_pending":
-        "waited because AI videos are still waiting to be enhanced, so the check would report "
+        "waited because AI videos were still waiting to be enhanced, so the check would have reported "
         "false mismatches",
 }
 

@@ -4,9 +4,9 @@ import logging
 import subprocess
 from pathlib import Path
 
+from app_support import topaz
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 
-from util import topaz
 from util.media_files import partial_path, partial_stem
 
 log = logging.getLogger(__name__)

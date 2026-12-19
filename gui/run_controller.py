@@ -56,7 +56,6 @@ class RunController(QObject):
             self._progress_popup = ProgressPopup(parent=self._window)
             self._worker.stage_started.connect(self._progress_popup.on_stage_started)
             self._worker.stage_completed.connect(self._progress_popup.on_stage_completed)
-            self._worker.stage_progress.connect(self._progress_popup.on_stage_progress)
             self._progress_popup.show_over(self._window)
 
         self._worker.start(QThread.Priority.LowPriority)

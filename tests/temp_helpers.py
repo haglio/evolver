@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import sqlite3
 import string
 import tempfile
 import time
@@ -12,7 +11,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from app_support import processes
+from app_support import processes, topaz
 from app_support.flick_folder import flat_flicks_in
 from app_support.testing import (
     process_alive,
@@ -86,7 +85,6 @@ class LaneLibrary:
         self.generated = videos / "scripts" / "generated"
         self.search_root = videos
         self.gallery_db = root / "gallery.db"
-        self.deleted_for_good = root / "state" / "genau_deleted_for_good.txt"
 
     def config(self, genau_source="example-loop-clips", **extra):
         settings = {
@@ -101,22 +99,10 @@ class LaneLibrary:
             "GENAU_TRASH_DIR": self.genau_trash, "GENAU_AUDIO_DIR": self.genau_audio,
             "CLIP_FOLDERS": (), "VR_VIDEO_DIR": None,
             "ORIGENERATOR_DB_PATH": self.gallery_db,
-            "GENAU_DELETED_FOR_GOOD_FILE": self.deleted_for_good,
         }
         settings.update(extra)
         flat_flicks_in(self.genau_flicks).mkdir(parents=True, exist_ok=True)
         return override_config(**settings)
-
-
-def gallery_of_videos_made_again(path: Path, names) -> Path:
-    conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE generations (prompt_id TEXT, output_files TEXT, remade_at TEXT)")
-    for number, name in enumerate(names):
-        conn.execute("INSERT INTO generations VALUES (?, ?, '2026-01-02 03:04:05')",
-                     (f"made-{number}", json.dumps([{"filename": name, "subfolder": "video"}])))
-    conn.commit()
-    conn.close()
-    return path
 
 
 def recorded_kind(payload: dict) -> str:
@@ -316,8 +302,8 @@ _PROBE_DEFAULTS = {
 
 
 def _topaz_encodes(pids, arguments) -> list[processes.Process]:
-    return [processes.Process(pid=pid, ppid=1, started=0.0, name=config.FFMPEG.name,
-                              exe=str(config.FFMPEG), cmdline=" ".join(arguments),
+    return [processes.Process(pid=pid, ppid=1, started=0.0, name=Path(topaz.ffmpeg()).name,
+                              exe=topaz.ffmpeg(), cmdline=" ".join(arguments),
                               arguments=tuple(arguments))
             for pid in pids]
 
@@ -354,7 +340,7 @@ def probes(**given):
         "running": stack.enter_context(processes_listed(
             side_effect=lambda: _topaz_encodes(options["topaz_pids"], options["arguments"]))),
         "sign_in_expired": stack.enter_context(
-            patch("util.topaz.sign_in_expired", return_value=False)),
+            patch("tasks.nonai_encode.sign_in_expired", return_value=False)),
         "computer_started_at": stack.enter_context(
             patch("util.computer.started_at", return_value=options["computer_started_at"])),
         "pcloud_started_at": stack.enter_context(

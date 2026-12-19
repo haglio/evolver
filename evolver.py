@@ -6,13 +6,12 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
-from contextlib import nullcontext
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
 
-from app_support import library_changes, library_layout, live_session
+from app_support import library_layout, topaz
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 import check_correspondence
@@ -24,7 +23,6 @@ from tasks import (
     clip_scripts,
     fit_videos,
     funscript_drafts,
-    genau_deliver,
     nonai_queue,
     nonai_request,
     nonai_upscale,
@@ -37,16 +35,12 @@ from tasks import (
     scripts_sync,
     sort,
     stray_files,
-    unsent_videos,
-    upscale,
     video_kinds,
     watch_weights,
 )
-from tasks.genau_deliver import GenauDeliverResult
 from tasks.origenerator_commands import DowntimeResult
 from tasks.scripts_sync import ScriptsSyncResult
 from tasks.sort import SortResult
-from tasks.upscale import UpscaleResult
 from util import (
     alert,
     origenerator_gallery,
@@ -55,7 +49,6 @@ from util import (
     run_log,
     run_reads,
     system_resources,
-    topaz,
 )
 from util import upscale_queue as upscale_queue_shape
 from util.stage_result import StageResult
@@ -67,7 +60,6 @@ SKIPPED = "skipped"
 
 FLICK_WORDS = config.GENAU_FLICK_WORDS
 _FLICK = FLICK_WORDS[0]
-_NO_PENDING_WORK = "no_pending_work"
 _ORIGENERATOR_TRAINING = "origenerator_training"
 
 
@@ -79,19 +71,11 @@ class Skipped(StageResult):
 @dataclass
 class ThisRun:
     nonai_enabled: bool | None = None
-    on_progress: Callable[[str, int, int], None] | None = None
     outcomes: dict[str, StageResult | Skipped] = field(default_factory=dict)
     reads: run_reads.RunReads = field(default_factory=run_reads.RunReads)
-    library_job: library_changes.CheckedJob = field(default_factory=library_changes.CheckedJob)
 
     def outcome_of(self, key: str) -> StageResult | Skipped | None:
         return self.outcomes.get(key)
-
-    def progress_of(self, key: str) -> Callable[[int, int], None] | None:
-        on_progress = self.on_progress
-        if on_progress is None:
-            return None
-        return lambda current, total: on_progress(key, current, total)
 
 
 @dataclass(frozen=True)
@@ -102,7 +86,6 @@ class Stage:
     color: tuple[int, int, int]
     run: Callable[[ThisRun], StageResult | Skipped]
     moves_no_videos: bool = False
-    checked_for_changes: bool = False
 
 
 @dataclass(frozen=True)
@@ -111,65 +94,13 @@ class Section:
     stages: tuple[Stage, ...]
 
 
-def _upscale(this_run: ThisRun) -> StageResult | Skipped:
-    log = logging.getLogger(__name__)
-    sorted_ = this_run.outcome_of("sort")
-    priority_files = sorted_.moved_files if isinstance(sorted_, SortResult) else []
-    if not upscale.has_pending_work(priority_files=priority_files):
-        log.info("No videos are waiting to be enhanced. Skipping enhancing.")
-        return Skipped(_NO_PENDING_WORK)
-    if live_session.is_live():
-        log.info("Skipping enhancing: a Funestra is playing.")
-        return Skipped("session_live")
-    if _origenerator_holds_the_graphics_card(this_run):
-        log.info("Skipping enhancing: Origenerator is training a LoRA on the graphics card.")
-        return Skipped(_ORIGENERATOR_TRAINING)
-    if nonai_upscale.foreign_topaz_running():
-        log.info("Skipping enhancing: a Topaz encode Evolver did not start is running.")
-        return Skipped("topaz_busy")
-    with nonai_upscale.frozen_for_ai_videos():
-        return _upscale_unless_the_computer_is_unfit(this_run, priority_files)
-
-
-def _upscale_unless_the_computer_is_unfit(this_run: ThisRun,
-                                          priority_files) -> StageResult | Skipped:
-    log = logging.getLogger(__name__)
-    if _should_skip_upscale_due_to_cpu(log):
-        log.info("Skipping enhancing because CPU usage is above the configured threshold.")
-        return Skipped("cpu_busy")
-    if topaz.sign_in_expired():
-        log.info("Skipping enhancing: Topaz's sign-in has expired, and Topaz can watermark "
-                 "what it makes until someone signs in to the Topaz Video app.")
-        return Skipped(topaz.SIGN_IN_EXPIRED)
-    def filed(source: str, out: Path) -> None:
-        prompt_scrape.tell_the_gallery_of_the_filed(source, out)
-        this_run.library_job.worked_on(out)
-
-    listeners = upscale.Listeners(on_filed=filed)
-    on_progress = this_run.progress_of("upscale")
-    if on_progress is not None:
-        listeners = replace(listeners, on_progress=on_progress)
-    return upscale.run(priority_files=priority_files, max_items=config.UPSCALE_BATCH_LIMIT,
-                       listeners=listeners)
-
-
-def _ai_videos_still_waiting(this_run: ThisRun) -> bool:
-    upscaled = this_run.outcome_of("upscale")
-    if isinstance(upscaled, Skipped):
-        return upscaled.skip_reason != _NO_PENDING_WORK
-    return isinstance(upscaled, UpscaleResult) and upscaled.pending_after_run > 0
-
-
 def _upscale_non_ai(this_run: ThisRun) -> StageResult:
     nonai_enabled = this_run.nonai_enabled
-    ai_waiting = _ai_videos_still_waiting(this_run)
-    allow_start = bool(nonai_enabled and not ai_waiting
-                       and not _should_skip_upscale_due_to_cpu(logging.getLogger(__name__)))
+    allow_start = bool(nonai_enabled and not _should_skip_upscale_due_to_cpu(logging.getLogger(__name__)))
     return nonai_upscale.run(mode=nonai_upscale.RunMode(
         allow_start=allow_start, stop=nonai_enabled is False,
         presence_managed=nonai_enabled is True,
-        take_requests=nonai_enabled is not None,
-        ai_waiting=ai_waiting))
+        take_requests=nonai_enabled is not None))
 
 
 def _make_funscripts(this_run: ThisRun) -> StageResult | Skipped:
@@ -194,11 +125,7 @@ def _origenerator_holds_the_graphics_card(this_run: ThisRun) -> bool:
     return isinstance(downtime, DowntimeResult) and downtime.holds_the_graphics_card
 
 
-def _verify(_this_run: ThisRun) -> StageResult | Skipped:
-    if upscale.has_pending_work():
-        logging.getLogger(__name__).info(
-            "Skipping correspondence check: enhancing has unprocessed files that would cause a false mismatch.")
-        return Skipped("upscale_pending")
+def _verify(_this_run: ThisRun) -> StageResult:
     return check_correspondence.run(show_popup=True, reorganized_items=_reorganized_items())
 
 
@@ -231,14 +158,6 @@ SECTIONS: tuple[Section, ...] = (
         Stage("strays", "Handle stray files",
               "Fix a video whose file name has no dot before its extension, move a funscript found among the videos to its place in the scripts folder -- marking one Origenerator handed over as a script no person wrote -- and report any other file there that is not a video",
               (0x0A, 0x12, 0x2C), run=lambda _: stray_files.run()),
-        Stage("withdrawn", "Delete unsent videos",
-              "When you press Unsend on a video in Origenerator, Origenerator only marks the video as taken "
-              "back, so this stage deletes the copies Evolver made of it and the video stops playing in Kino "
-              "and Genau: its inbox copy, its `1_sorted` copy, its enhanced copy and, for Genau, its "
-              f"{_FLICK}, with their funscripts. It also deletes a copy of a video saved without its audio "
-              "once the same video with its audio has reached Kino or Genau, so the video plays only with "
-              "its audio",
-              (0x00, 0x00, 0x6C), run=lambda _: unsent_videos.run(reorganized_items=_reorganized_items())),
         Stage("watch_weights", "Update weights",
               "Add up the completions, skips and locks Fun Time and Warm Gun recorded for each library video and save the total, as the weight both apps shuffle by, in Origenerator's gallery for an AI video and on its sidecar for any other, and mark the phone's favorites in the same places",
               (0xB5, 0xE6, 0x1D),
@@ -248,7 +167,7 @@ SECTIONS: tuple[Section, ...] = (
     )),
     Section("AI videos", (
         Stage("metadata", "Transfer prompts",
-              "Read the prompt each AI video in `1_sorted` was made from and hand it to Origenerator's gallery once its enhanced video is in its folder",
+              "Read the prompt each AI video in `1_sorted` was made from and hand it to Origenerator's gallery",
               (0x14, 0x7D, 0x3C), run=lambda _: prompt_scrape.run(reorganized_items=_reorganized_items())),
         Stage("sort", "Sort inbox",
               "Move AI videos from `0_inbox` into `1_sorted`, filed by where they came from and by portrait or landscape",
@@ -256,19 +175,12 @@ SECTIONS: tuple[Section, ...] = (
         Stage("origenerator_downtime", "Origenerator downtime tasks",
               "While Origenerator is closed, put its library right (files that moved, new files, "
               "records missing something) and start the work it leaves for then: the experiments "
-              "and other runs it used to hand ComfyUI as it closed. Enhancing waits while a LoRA "
+              "and other runs it used to hand ComfyUI as it closed. Making funscripts waits while a LoRA "
               "started with Origenerator's Train button is still training, since the training needs "
               "the graphics card",
               (0x30, 0xD0, 0x40), run=lambda _: origenerator_commands.run_downtime()),
-        Stage("upscale", "Enhance AI videos",
-              f"Make each AI video and {_FLICK} in `1_sorted` into a 60fps copy four times larger with Topaz, and put it in its Kino or Genau folder",
-              (0xED, 0xC9, 0x48), run=_upscale, checked_for_changes=True),
-        Stage("genau_deliver", "Genau delivery",
-              f"Finish each Genau-lane {_FLICK} that enhancing put in the folder Genau plays from: save its audio and retire the `1_sorted` copy it was made from",
-              (0x7B, 0x41, 0x73), run=lambda _: _only_until_the_library_is_reorganized(
-                  genau_deliver.run, GenauDeliverResult)),
         Stage("verify", "Correspondence check",
-              f"Verify every `1_sorted` video and {_FLICK} has its enhanced copy in its Kino or Genau folder, and no enhanced copy is missing from either",
+              f"Verify every enhanced video and {_FLICK} has the video it was made from, and no enhanced name is in more than one place",
               (0xFF, 0x9D, 0x83), run=_verify),
         Stage("bookmarks", "Bookmarks sync",
               "Copy the web page of each favorite AI video from another site into a folder on Chrome's "
@@ -278,7 +190,7 @@ SECTIONS: tuple[Section, ...] = (
     )),
     Section("Non-AI videos", (
         Stage("upscale_non_ai", "Enhance non-AI videos",
-              "Enhance one `2D/non_AI` video at a time with Topaz, to 60fps and toward 4K, while you are away from the computer and no AI videos are waiting, and pause it when you come back",
+              "Enhance one `2D/non_AI` video at a time with Topaz, to 60fps and toward 4K, while you are away from the computer, and pause it when you come back",
               (0x76, 0x67, 0x47), run=_upscale_non_ai),
         Stage("video_types", "Set video kinds",
               f"Record on each non-AI video's sidecar whether it is a Genau {_FLICK}, a clip or a full video "
@@ -332,6 +244,9 @@ TAKEN_OUT_STAGE_LABELS = MappingProxyType({
     "references": "Follow moved videos",
     "group_non_ai": "Group non-AI video versions",
     "title_non_ai": "Title non-AI videos",
+    "withdrawn": "Delete unsent videos",
+    "upscale": "Enhance AI videos",
+    "genau_deliver": "Genau delivery",
 })
 STAGE_LABELS = MappingProxyType({stage.key: stage.label for stage in STAGES})
 STAGE_TOOLTIPS = MappingProxyType({stage.key: stage.tooltip for stage in STAGES})
@@ -385,7 +300,7 @@ def setup_logging():
 
 
 def check_dependencies():
-    topaz_ffmpeg = config.FFMPEG
+    topaz_ffmpeg = Path(topaz.ffmpeg())
     if not topaz_ffmpeg.is_file():
         raise RuntimeError(f"Topaz ffmpeg not found: {topaz_ffmpeg}")
     probe = subprocess.run(["ffprobe", "-version"], capture_output=True, check=False,
@@ -434,7 +349,6 @@ class _Watchers:
 def run_pipeline(
     on_stage_start: Callable[[str], None] | None = None,
     on_stage_complete: Callable[[StageRecord], None] | None = None,
-    on_stage_progress: Callable[[str, int, int], None] | None = None,
     nonai_enabled: bool | None = None,
     should_stop: Callable[[], bool] | None = None,
     *,
@@ -442,7 +356,7 @@ def run_pipeline(
     tell_of_changes: Callable[[str], None] | None = None,
     on_run_start: Callable[[datetime, int | None], None] | None = None,
 ) -> PipelineResult:
-    this_run = ThisRun(nonai_enabled=nonai_enabled, on_progress=on_stage_progress)
+    this_run = ThisRun(nonai_enabled=nonai_enabled)
     watchers = _Watchers(on_stage_start, on_stage_complete, should_stop,
                          tell_of_changes or _show_the_unmeant_changes, on_run_start)
     with run_lock.held(config.PIPELINE_LOCK_FILE):
@@ -483,15 +397,12 @@ def _run_stage(stage: Stage, this_run: ThisRun, watchers: _Watchers) -> StageRec
         watchers.on_start(stage.key)
     t0 = time.monotonic()
     this_run.reads.files_may_move(not stage.moves_no_videos)
-    unmeant_changes: list[str] = []
-    with run_reads.kept(this_run.reads), out_of_time.watched() as ran_out_of_time, \
-            _checked_if_asked(stage, unmeant_changes.append) as this_run.library_job:
+    with run_reads.kept(this_run.reads), out_of_time.watched() as ran_out_of_time:
         outcome = stage.run(this_run)
     this_run.outcomes[stage.key] = outcome
     if outcome.skip_reason:
         return _told(watchers, StageRecord(stage.key, SKIPPED, 0.0, skip_reason=outcome.skip_reason))
-    unmeant_changes.extend(outcome.unexpected_library_changes)
-    for message in unmeant_changes:
+    for message in outcome.unexpected_library_changes:
         watchers.tell_of_changes(message)
 
     record = StageRecord(stage.key, _status_of(outcome), time.monotonic() - t0, outcome,
@@ -505,12 +416,6 @@ def _told(watchers: _Watchers, record: StageRecord) -> StageRecord:
     if watchers.on_complete:
         watchers.on_complete(record)
     return record
-
-
-def _checked_if_asked(stage: Stage, tell: Callable[[str], None]):
-    if not stage.checked_for_changes:
-        return nullcontext(library_changes.CheckedJob())
-    return library_changes.checked(stage.label, library=_filing().library, tell=tell)
 
 
 UNMEANT_CHANGES_TITLE = "Evolver - Unexpected library changes"

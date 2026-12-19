@@ -3,7 +3,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import config
+from app_support import topaz
+
 from util import mp4_index
 from util.media_files import is_partial_path
 
@@ -68,7 +69,7 @@ def test_the_rewrite_copies_every_stream_but_data_without_compressing_again(tmp_
     (argv, _kwargs), = ffmpeg.calls
     copy = Path(argv[-1])
     assert argv[:-1] == [
-        str(config.FFMPEG), "-v", "error", "-nostdin", "-y", "-i", str(video),
+        topaz.ffmpeg(), "-v", "error", "-nostdin", "-y", "-i", str(video),
         "-map", "0", "-map", "-0:d", "-c", "copy", "-map_metadata", "0",
         "-movflags", "+faststart+use_metadata_tags+write_colr", "-tag:v", "hvc1", "-f", "mp4",
     ]

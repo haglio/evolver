@@ -29,13 +29,13 @@ def test_an_upscale_is_one_entry_however_its_path_is_spelled(tmp_path):
 
 def test_a_failed_scrape_is_remembered_beside_the_records_and_never_read_as_one(tmp_path):
     staged = ScrapedRecords(tmp_path / "scraped.json")
-    upscale = tmp_path / "scene two_topaz.mp4"
+    video = tmp_path / "scene two.mp4"
 
-    staged.mark_failed(upscale, tmp_path / "scene two.mp4", RuntimeError("no prompt on the page"))
+    staged.mark_failed(video, RuntimeError("no prompt on the page"))
 
-    assert staged.failed(upscale)
-    assert not staged.failed(tmp_path / "scene three_topaz.mp4")
-    assert (staged.staged(upscale), staged.waiting()) == (None, [])
+    assert staged.failed(video)
+    assert not staged.failed(tmp_path / "scene three.mp4")
+    assert (staged.staged(video), staged.waiting()) == (None, [])
 
 
 def test_nothing_staged_reads_as_nothing_waiting(tmp_path):

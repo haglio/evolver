@@ -98,15 +98,15 @@ class TestComputerBusyChecks:
     SETTINGS = nonai_encode.EncodeSettings()
 
     def checks(self, **kwargs):
-        options = {"asked_for": False, "ai_waiting": False, **kwargs}
+        options = {"asked_for": False, **kwargs}
         return nonai_encode.busy_checks(Path("cooldown.json"), self.SETTINGS, **options)
 
     def test_the_reasons_are_checked_in_the_order_that_decides_which_one_is_given(self):
         reasons = [reason for reason, _ in self.checks()]
 
         assert reasons == [
-            "user_present", "topaz_busy", "low_ram", "ai_clips_waiting", "cooldown",
-            nonai_encode.topaz.SIGN_IN_EXPIRED,
+            "user_present", "topaz_busy", "low_ram", "cooldown",
+            nonai_encode.SIGN_IN_EXPIRED,
         ]
 
     def test_a_request_from_the_user_skips_the_presence_and_cooldown_checks(self):
@@ -114,10 +114,6 @@ class TestComputerBusyChecks:
 
         assert not applies["user_present"]()
         assert not applies["cooldown"]()
-
-    def test_clips_waiting_for_the_ai_stage_apply_only_when_told_so(self):
-        assert dict(self.checks(ai_waiting=True))["ai_clips_waiting"]()
-        assert not dict(self.checks())["ai_clips_waiting"]()
 
 
 if __name__ == "__main__":

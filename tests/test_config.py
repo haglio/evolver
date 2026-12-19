@@ -138,35 +138,6 @@ class TestTheTreesOfAReorganizedLibrary(unittest.TestCase):
             "videos": str(library / "items"), "search": str(library), "records": str(library / "metadata")}
 
 
-class TestTopazPaths(unittest.TestCase):
-
-    def test_an_overlay_that_says_nothing_gets_the_installer_s_own_paths(self):
-        ffmpeg, models = config.topaz_paths({})
-
-        assert ffmpeg.name == "ffmpeg.exe"
-        assert models.name == "models"
-        assert ffmpeg.is_absolute()
-        assert models.is_absolute()
-
-    def test_an_empty_value_counts_as_unset(self):
-        assert config.topaz_paths({"topaz_ffmpeg": "", "topaz_models": ""}) == config.topaz_paths({})
-
-    def test_a_computer_that_installed_it_elsewhere_says_so_in_the_overlay(self):
-        ffmpeg, models = config.topaz_paths({
-            "topaz_ffmpeg": "D:/Apps/Topaz Video/ffmpeg.exe",
-            "topaz_models": "E:/topaz-models",
-        })
-
-        assert ffmpeg == Path("D:/Apps/Topaz Video/ffmpeg.exe")
-        assert models == Path("E:/topaz-models")
-
-    def test_either_one_can_move_without_the_other(self):
-        ffmpeg, models = config.topaz_paths({"topaz_models": "E:/topaz-models"})
-
-        assert ffmpeg == config.topaz_paths({})[0]
-        assert models == Path("E:/topaz-models")
-
-
 class TestProjectDir(unittest.TestCase):
     def test_finds_a_checkout_in_the_only_root(self):
         with workspace_temp_dir() as temp:
