@@ -142,20 +142,6 @@ PROMPT_BROWSER_PROFILE_DIR = Path(tempfile.gettempdir()) / "evolver-prompt-brows
 
 CLIP_FOLDERS = tuple(_CONTENT.get("excerpt_folders") or ())
 
-# Only Topaz Video's own ffmpeg build has the tvai_* filters both upscale stages use, and the
-# Topaz installer puts its models in a different tree from it.
-_INSTALLED_TOPAZ_FFMPEG = r"C:\Program Files\Topaz Labs LLC\Topaz Video\ffmpeg.exe"
-_INSTALLED_TOPAZ_MODELS = r"C:\ProgramData\Topaz Labs LLC\Topaz Video\models"
-
-
-def topaz_paths(content: dict[str, Any]) -> tuple[Path, Path]:
-    return (
-        Path(content.get("topaz_ffmpeg") or _INSTALLED_TOPAZ_FFMPEG),
-        Path(content.get("topaz_models") or _INSTALLED_TOPAZ_MODELS),
-    )
-
-
-FFMPEG, TVAI_MODEL_DIR = topaz_paths(_CONTENT)
 
 def display_timezone(content: dict[str, Any]) -> tzinfo | None:
     name = content.get("display_timezone")
@@ -167,13 +153,9 @@ DISPLAY_TIMEZONE = display_timezone(_CONTENT)
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".avi", ".wmv", ".webm", ".m4v"}
 FUNSCRIPT_EXTENSION = funscript.EXTENSION
 
-UPSCALE_BATCH_LIMIT = 5
 VIDEO_KIND_PROBES_PER_RUN = 400
 CLOUD_DRIVE_PROBES_PER_RUN = 10
-UPSCALE_RUN_BUDGET_SECONDS = 8 * 60
-UPSCALE_MIN_START_REMAINING_SECONDS = 2 * 60
-PIPELINE_WALL_TIMEOUT_SECONDS = UPSCALE_RUN_BUDGET_SECONDS + 3 * 60
-LOW_DISK_WARNING_GB = 25
+PIPELINE_WALL_TIMEOUT_SECONDS = 11 * 60
 CPU_BUSY_SKIP_THRESHOLD_PCT = 65.0
 CPU_BUSY_SKIP_SAMPLE_SECONDS = 0.75
 
@@ -186,11 +168,9 @@ NONAI_JOB_STATE_FILE = LOCAL_STATE_DIR / "nonai_upscale_job.json"
 NONAI_ATTEMPTS_FILE = LOCAL_STATE_DIR / "nonai_upscale_attempts.json"
 NONAI_COOLDOWN_FILE = LOCAL_STATE_DIR / "nonai_upscale_cooldown.json"
 NONAI_REQUEST_FILE = LOCAL_STATE_DIR / "nonai_upscale_request.json"
-LOW_DISK_WARNING_DISMISSED_FILE = LOCAL_STATE_DIR / "low_disk_warning_dismissed"
 PIPELINE_LOCK_FILE = local_state.pipeline_lock_in(LOCAL_STATE_DIR)
 NONAI_FFMPEG_LOG = LOCAL_STATE_DIR / "nonai_upscale_ffmpeg.log"
 _UNFINISHED_ENCODES_DIR = LOCAL_STATE_DIR / "unfinished_encodes"
-AI_UNFINISHED_ENCODES_DIR = _UNFINISHED_ENCODES_DIR / "ai"
 NONAI_UNFINISHED_ENCODES_DIR = _UNFINISHED_ENCODES_DIR / "non_ai"
 WARM_GUN_FAVORITES_CURSOR_FILE = LOCAL_STATE_DIR / "warm_gun_favorites.json"
 SCRAPED_RECORDS_FILE = LOCAL_STATE_DIR / "scraped_records.json"
@@ -203,6 +183,5 @@ LOG_FILE = LIVE_DIR / "evolver.log"
 RUNS_DIR = LIVE_DIR / "runs"
 RUNS_SHOWN = 1000
 GUI_SETTINGS_FILE = LIVE_DIR / "gui_settings.json"
-GENAU_DELETED_FOR_GOOD_FILE = LIVE_DIR / "state" / "genau_deleted_for_good.txt"
 
 

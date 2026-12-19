@@ -92,32 +92,10 @@ class TestGenauFlicks(unittest.TestCase):
                 assert list(lanes.genau_flicks()) == [loop]
 
 
-class TestSentLanes(unittest.TestCase):
-    def test_each_lane_names_its_inbox_folder_and_the_column_it_is_withdrawn_in(self):
-        with workspace_temp_dir() as root:
-            lib = LaneLibrary(root)
-            with lib.config(genau_source="example-loop-clips"):
-                sent = lanes.sent_lanes()
-
-                assert [(lane.source, lane.unsent_column) for lane in sent] == [("origenerator", "evolver_unsent_at"), ("example-loop-clips", "genau_unsent_at")]
-
-    def test_each_lane_keeps_its_upscales_and_its_trash_in_its_own_folder(self):
-        with workspace_temp_dir() as root:
-            lib = LaneLibrary(root)
-            with lib.config():
-                kino_lane, genau_lane = lanes.sent_lanes()
-
-                assert (kino_lane.upscales, kino_lane.trash) == (
-                    (lib.kino_upscales / "landscape" / "origenerator",
-                     lib.kino_upscales / "portrait" / "origenerator"), lib.trash)
-                assert (genau_lane.upscales, genau_lane.trash) == (
-                    (lib.genau_flicks / "2D" / "AI",), lib.genau_trash)
-
-    def test_no_lane_folder_is_published_in_the_contract(self):
+class TestTheContract(unittest.TestCase):
+    def test_genaus_source_folder_is_not_published_in_the_contract(self):
         with override_config(GENAU_SOURCE="example-loop-clips"):
-            published = contract.published_text()
-
-            assert [lane.source for lane in lanes.sent_lanes() if f'"{lane.source}"' in published] == [], (
+            assert '"example-loop-clips"' not in contract.published_text(), (
                 "a lane's folder is library vocabulary each app reads from its own settings")
 
 

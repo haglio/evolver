@@ -14,8 +14,7 @@ from app_support import library_layout
 from app_support.gallery_rows import VideoRows
 
 import config
-from tasks import originals_to_enhance
-from tasks.origenerator_commands import GalleryRecords, write_gallery_entries
+from tasks.origenerator_commands import GalleryRecords
 from tasks.provider_page_as_shown import as_shown, shows_a_sign_in
 from util import geometries, lanes, origenerator_gallery
 from util.headless_browser import fetch_dom, find_browser_executable
@@ -75,17 +74,15 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
     waiting = (_from_sites_today(sorted_dir) if reorganized_items is None
                else _from_sites_in_a_reorganized_library(reorganized_items))
     waits_for_a_signed_in_read = 0
-    for source, video, upscale in waiting:
+    for source, video in waiting:
         strategy = strategies.get(source)
         if strategy is None:
             result.no_scrape_strat += 1
             continue
-        if upscale is None:
-            continue
-        if scraped.staged(upscale) is not None or in_the_gallery(upscale):
+        if scraped.staged(video) is not None or in_the_gallery(video):
             result.already_scraped += 1
             continue
-        if scraped.failed(upscale):
+        if scraped.failed(video):
             result.skipped_failed += 1
             continue
 
@@ -97,16 +94,16 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
             continue
         except Exception as exc:
             result.errors += 1
-            scraped.mark_failed(upscale, video, exc)
+            scraped.mark_failed(video, exc)
             log.exception("Metadata build failed for: %s", video)
             continue
 
-        scraped.stage(upscale, payload)
+        scraped.stage(video, payload)
         result.newly_scraped += 1
         log.info("Scraped the record of %s", video)
 
-    result.handed_over = sum(hand_over_the_record_of(upscale, scraped=scraped, gallery=gallery)
-                             for upscale, _record in scraped.waiting() if upscale.is_file())
+    result.handed_over = sum(hand_over_the_record_of(video, scraped=scraped, gallery=gallery)
+                             for video, _record in scraped.waiting() if video.is_file())
     log.info(
         "Metadata scrape done. Scraped: %d, Already: %d, Skipped failed: %d, Waiting: %d, "
         "No strategy: %d, Errors: %d, Handed to Origenerator's gallery: %d",
@@ -121,53 +118,40 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
     return result
 
 
-def _from_sites_today(sorted_dir: Path) -> Iterator[tuple[str, Path, Path | None]]:
+def _from_sites_today(sorted_dir: Path) -> Iterator[tuple[str, Path]]:
     for source_dir in child_dirs(sorted_dir):
         source = source_dir.name
-        if lanes.sent_by_origenerator(source):
+        if source in (lanes.ORIGENERATOR_SOURCE, lanes.genau_source()):
             continue
         for video in sorted(library_videos(source_dir)):
-            geometry = video.relative_to(source_dir).parts[0]
-            yield source, video, lanes.upscale_of(source, geometry, video.stem) if geometry in geometries.SORTED else None
+            if video.relative_to(source_dir).parts[0] in geometries.SORTED:
+                yield source, video
 
 
-def _from_sites_in_a_reorganized_library(items: Path) -> Iterator[tuple[str, Path, Path | None]]:
-    for original, source, _geometry in originals_to_enhance.queued(items, genau_source=""):
-        if library_layout.place_filed_at(original).category == library_layout.EXTERNAL_SITE:
-            yield source, original, lanes.enhanced_of(original)
+def _from_sites_in_a_reorganized_library(items: Path) -> Iterator[tuple[str, Path]]:
+    for original in sorted(library_videos(items / library_layout.ORIGINALS)):
+        filed = library_layout.place_filed_at(original)
+        if (filed.category == library_layout.EXTERNAL_SITE and filed.made_by_a_model
+                and filed.item_type == library_layout.VIDEOS):
+            yield filed.subcategory, original
 
 
-def hand_over_the_record_of(upscale: Path, *, scraped: ScrapedRecords,
+def hand_over_the_record_of(video: Path, *, scraped: ScrapedRecords,
                             gallery: GalleryRecords) -> bool:
-    record = scraped.staged(upscale)
+    record = scraped.staged(video)
     if record is None:
         return False
-    answer = gallery.record(upscale, record)
+    answer = gallery.record(video, record)
     if answer is None or not answer.done:
         log.info("Origenerator's gallery did not take the record of %s; it waits for the next run",
-                 upscale)
+                 video)
         return False
-    scraped.drop(upscale)
+    scraped.drop(video)
     return True
-
-
-def tell_the_gallery_of_the_filed(
-        _source: str, upscale: Path, *, scraped: ScrapedRecords | None = None,
-        gallery: GalleryRecords | None = None,
-        write_entries: Callable[[], object] = write_gallery_entries) -> None:
-    hand_over_the_record_of(
-        upscale, scraped=kept_for_the_gallery() if scraped is None else scraped,
-        gallery=GalleryRecords() if gallery is None else gallery)
-    write_entries()
 
 
 def kept_for_the_gallery() -> ScrapedRecords:
     return ScrapedRecords(config.SCRAPED_RECORDS_FILE)
-
-
-def made_from_words_alone(upscale: Path) -> bool | None:
-    scraped = kept_for_the_gallery().staged(upscale)
-    return None if not scraped else SOURCE_IMAGE_BLOCK not in scraped
 
 
 GALLERY_COLUMNS = ("prompt_id", "output_files", "positive_prompt")
@@ -185,7 +169,7 @@ def _recorded_in_the_gallery() -> Callable[[Path], bool] | None:
                     exc_info=True)
         return None
     found = VideoRows(prompted)
-    return lambda upscale: found(upscale) is not None
+    return lambda video: found(video) is not None
 
 
 _PAGE_ID_ANYWHERE_IN_THE_NAME = re.compile(

@@ -33,7 +33,6 @@ CONFIG_REFERENCE_CEILINGS = {
     "tasks/bookmarks_sync.py": 4,
     "tasks/clip_scripts.py": 1,
     "tasks/fit_videos.py": 2,
-    "tasks/genau_deliver.py": 4,
     "tasks/nonai_encode.py": 3,
     "tasks/nonai_files.py": 7,
     "tasks/nonai_upscale.py": 1,
@@ -44,10 +43,8 @@ CONFIG_REFERENCE_CEILINGS = {
     "tasks/scripts_sync.py": 8,
     "tasks/sort.py": 3,
     "tasks/stray_files.py": 8,
-    "tasks/upscale.py": 9,
     "tasks/video_kinds.py": 6,
     "tasks/watch_weights.py": 4,
-    "tasks/unsent_videos.py": 2,
     "util/lanes.py": 12,
     "util/origenerator_gallery.py": 2,
     "util/preview.py": 2,
@@ -72,8 +69,6 @@ OVERLAY_KEYS = {
     "scrape_provider",
     "scrape_provider.base_url",
     "scrape_provider.source",
-    "topaz_ffmpeg",
-    "topaz_models",
     "video_actions_given_no_funscript",
     "vr_videos",
     "warm_gun_outbox",
@@ -81,8 +76,8 @@ OVERLAY_KEYS = {
 
 OPTIONAL_OVERLAY_KEYS = {
     "site_page_bases",
-    "display_timezone", "goblinscript_dir", "retired_root", "topaz_ffmpeg",
-    "topaz_models", "video_actions_given_no_funscript", "vr_videos",
+    "display_timezone", "goblinscript_dir", "retired_root",
+    "video_actions_given_no_funscript", "vr_videos",
     "warm_gun_outbox",
 }
 

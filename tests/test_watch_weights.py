@@ -150,14 +150,14 @@ class TestCountsOfAnAiVideo(unittest.TestCase):
             assert not sidecar.sidecar_path(flick).exists()
         assert gallery.watched_totals == [{upscale: _counts(), flick: _counts(skips=1)}]
 
-    def test_an_upscale_not_made_yet_is_not_handed_over(self):
+    def test_an_ai_video_never_enhanced_is_handed_over_as_itself(self):
         gallery = FakeGallery()
         with _setting() as s:
-            touch_video(s.sorted_dir / "provider2" / "portrait" / "clip_a.mp4")
+            video = touch_video(s.sorted_dir / "provider2" / "portrait" / "clip_a.mp4")
 
             watch_weights.run(gallery=gallery)
 
-        assert gallery.watched_totals == [{}]
+        assert gallery.watched_totals == [{video: _counts()}]
 
     def test_a_gallery_that_did_not_take_the_counts_fails_the_stage(self):
         with _setting() as s:
@@ -303,18 +303,15 @@ class TestWhatWasPlayedBeforeTheLibraryWasReorganized(unittest.TestCase):
         assert gallery.watched_totals == [{enhanced: _counts(completions=2, skips=1, locks=1)}]
         assert result.unmapped == 0
 
-    def test_a_favorite_waits_for_the_enhanced_video_the_old_path_leads_to(self):
+    def test_a_favorite_of_an_ai_video_never_enhanced_is_set_on_the_video_as_it_was_made(self):
         gallery = FakeGallery()
         with _setting_of_a_reorganized_library() as s:
-            touch_video(s.root / "items/originals" / self._FOLDER / "clip_a.mp4")
+            original = touch_video(s.root / "items/originals" / self._FOLDER / "clip_a.mp4")
             s.journal((10, "favorite", "1_sorted/provider2/portrait/clip_a.mp4"))
-            watch_weights.run(gallery=gallery)
-            assert gallery.favorites == []
-            enhanced = touch_video(s.root / "items/enhanced" / self._FOLDER / "clip_a_topaz.mp4")
 
             watch_weights.run(gallery=gallery)
 
-        assert gallery.favorites == [(enhanced, True)]
+        assert gallery.favorites == [(original, True)]
 
 
 class TestThePhonesFolderCannotBeReached(unittest.TestCase):
@@ -455,18 +452,15 @@ class TestFavorites(unittest.TestCase):
         assert gallery.favorites == [(upscale, True)]
         assert result.favorites_added == 0
 
-    def test_a_phone_favorite_for_a_video_not_here_yet_is_left_for_a_later_run(self):
+    def test_a_phone_favorite_of_a_video_never_enhanced_is_set_on_the_video_as_it_was_sorted(self):
         gallery = FakeGallery()
         with _setting() as s:
-            touch_video(s.sorted_dir / "provider2" / "portrait" / "clip_a.mp4")
+            sorted_video = touch_video(s.sorted_dir / "provider2" / "portrait" / "clip_a.mp4")
             s.journal((10, "favorite", "1_sorted/provider2/portrait/clip_a.mp4"))
 
             watch_weights.run(gallery=gallery)
-            assert gallery.favorites == []
-            _, upscale = s.sorted_clip("clip_a")
-            watch_weights.run(gallery=gallery)
 
-        assert gallery.favorites == [(upscale, True)]
+        assert gallery.favorites == [(sorted_video, True)]
 
     def test_a_phone_favorite_the_gallery_could_not_take_is_handed_over_on_a_later_run(self):
         with _setting() as s:

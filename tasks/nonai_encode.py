@@ -7,15 +7,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support import live_session, processes
+from app_support import live_session, processes, topaz
 from app_support.subprocess_utils import hidden_subprocess_kwargs
+from app_support.topaz import sign_in_expired
 from app_support.win32 import seconds_since_input
 
 import config
 from tasks.nonai_files import StageFiles
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, queue_key
-from util import ffprobe, geometries, nonai_job, nonai_library, provenance, system_resources, topaz
+from util import ffprobe, geometries, nonai_job, nonai_library, provenance, system_resources
 from util.media_files import partial_path, remove_partial_files
+from util.topaz import SIGN_IN_EXPIRED
 
 log = logging.getLogger(__name__)
 
@@ -236,21 +238,20 @@ def is_low_disk(settings: EncodeSettings) -> bool:
 
 
 def computer_busy_reason(cooldown_file: Path, settings: EncodeSettings, *,
-                        asked_for: bool = False, ai_waiting: bool = False) -> str:
-    checks = busy_checks(cooldown_file, settings, asked_for=asked_for, ai_waiting=ai_waiting)
+                        asked_for: bool = False) -> str:
+    checks = busy_checks(cooldown_file, settings, asked_for=asked_for)
     return next((reason for reason, applies in checks if applies()), "")
 
 
-def busy_checks(cooldown_file: Path, settings: EncodeSettings, *, asked_for: bool,
-                ai_waiting: bool) -> tuple[tuple[str, Callable[[], object]], ...]:
+def busy_checks(cooldown_file: Path, settings: EncodeSettings, *,
+                asked_for: bool) -> tuple[tuple[str, Callable[[], object]], ...]:
     return (
         ("user_present", lambda: not asked_for and user_present(settings)),
         # A live Topaz ffmpeg owns the graphics card, which the CPU reading never sees.
         ("topaz_busy", topaz_pids),
         ("low_ram", lambda: system_resources.available_ram_gb() < settings.min_available_ram_gb),
-        ("ai_clips_waiting", lambda: ai_waiting),
         ("cooldown", lambda: not asked_for and _cooling_down(cooldown_file, settings)),
-        (topaz.SIGN_IN_EXPIRED, topaz.sign_in_expired),
+        (SIGN_IN_EXPIRED, sign_in_expired),
     )
 
 

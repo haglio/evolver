@@ -5,16 +5,17 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import tempfile
 import uuid
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
-from app_support import gallery_rows, library_changes, live_session
+from app_support import gallery_rows
 from app_support.library_layout import Filing
 
 import config
@@ -22,21 +23,16 @@ import evolver
 from check_correspondence import CorrespondenceResult
 from gui.run_record import RunRecord
 from tasks import nonai_upscale, origenerator_commands
-from tasks.genau_deliver import GenauDeliverResult
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.origenerator_commands import DowntimeResult, GalleryRecords
 from tasks.scripts_sync import ScriptsSyncResult
-from tasks.sort import SortResult
 from tasks.stray_files import StrayFilesResult
-from tasks.unsent_videos import UnsentVideosResult
-from tasks.upscale import UpscaleResult
 from tests.temp_helpers import LaneLibrary, override_config, touch_video, workspace_temp_dir
-from util import run_lock, run_log, sidecar, topaz
+from util import run_lock, run_log, sidecar
 from util.sidecar import sidecar_path
 from util.stage_result import StageResult
 
 WHAT_LOGGING_ENDS_A_LINE_WITH = os.linesep.encode("ascii")
-HIS_DESKTOP = "WinSta0\\Default"
 
 
 @dataclass
@@ -197,23 +193,6 @@ class TestTheListOfStagesRunsItself:
 
         assert [record.ran_out_of_time for record in result.stages] == [True, False]
 
-    def test_each_stage_reports_its_progress_under_its_own_name(self):
-        progress = []
-
-        _run(_made_up("counting", run=lambda this_run: this_run.progress_of("counting")(1, 5)
-                      or _Done()),
-             on_stage_progress=lambda *reported: progress.append(reported))
-
-        assert progress == [("counting", 1, 5)]
-
-    def test_a_run_without_a_progress_bar_hands_its_stages_none(self):
-        handed = []
-
-        _run(_made_up("counting", run=lambda this_run: handed.append(
-            this_run.progress_of("counting")) or _Done()))
-
-        assert handed == [None]
-
     def test_a_clean_run_reports_every_stage_it_ran_and_no_errors(self):
         result = _run(_made_up("first"), _made_up("second"))
 
@@ -239,19 +218,6 @@ class TestTheListOfStagesRunsItself:
 
         assert _statuses(result) == {"first": "error"}
 
-    def test_an_undelivered_genau_video_fails_the_run(self):
-        result = _run(replace(_stage("genau_deliver"), run=lambda _: GenauDeliverResult(failed=1)))
-
-        assert _statuses(result) == {"genau_deliver": "error"}, (
-            "a video Genau holds open is delivered next run, but a folder that cannot be written "
-            "looks the same from here, and only a failure gets seen")
-
-    def test_an_unsent_video_left_undeleted_fails_the_run(self):
-        result = _run(replace(_stage("withdrawn"), run=lambda _: UnsentVideosResult(failed=1)))
-
-        assert _statuses(result) == {"withdrawn": "error"}, (
-            "he was told the video was going; a silent failure would leave it in the library")
-
     def test_origenerator_not_answering_fails_the_run(self):
         result = _run(replace(_stage("origenerator_downtime"),
                               run=lambda _: DowntimeResult(failed=True)))
@@ -266,14 +232,6 @@ class TestTheListOfStagesRunsItself:
         assert _statuses(result) == {"strays": "error"}, (
             "a file Evolver cannot put right waits on him, and only a failure gets seen")
         assert result.has_errors
-
-    def test_upscales_held_back_for_disk_space_warn(self):
-        result = _run(replace(_stage("upscale"),
-                              run=lambda _: UpscaleResult(deferred_low_disk=True)))
-
-        assert _statuses(result) == {"upscale": "warning"}, (
-            "nothing broke: the queue resumes the moment room frees up")
-        assert not result.has_errors
 
     def test_skips_alone_do_not_make_a_run_a_failure(self):
         result = _run(_made_up("first", run=lambda _: evolver.Skipped("cpu_busy")),
@@ -358,49 +316,7 @@ class TestReadsSharedBetweenStages:
         assert reads == [record] * 4
 
 
-class TestALibraryCheckedStageHearsWhatItChangedBeyondItsWork:
-    _ORIGINALS = Path("items/originals/videos/2D/portrait/non_AI/full/a_studio")
-
-    def _library_with(self, library: Path, *names: str) -> list[Path]:
-        (library / self._ORIGINALS).mkdir(parents=True)
-        made = [library / self._ORIGINALS / name for name in names]
-        for video in made:
-            video.write_bytes(b"made up")
-            os.utime(video, (1_700_000_000, 1_700_000_000))
-        return made
-
-    def test_a_file_it_redated_outside_the_videos_it_worked_on_is_reported(self, tmp_path):
-        worked_on, left_alone = self._library_with(tmp_path, "video one.mp4", "video two.mp4")
-        told = []
-
-        def redating_both(this_run):
-            for video in (worked_on, left_alone):
-                os.utime(video, (1_700_000_060, 1_700_000_060))
-            this_run.library_job.worked_on(worked_on)
-            return _Done()
-
-        with override_config(FILING=Filing(tmp_path, reorganized=True)):
-            _run(replace(_made_up("redater", run=redating_both), checked_for_changes=True),
-                 tell_of_changes=told.append)
-
-        assert told == [library_changes.report("Made-up redater", [
-            library_changes.Change(library_changes.DATED_LATER, self._ORIGINALS / "video two.mp4")])]
-
-    def test_what_changes_while_it_skips_is_not_reported_as_its_doing(self, tmp_path):
-        moved_by_someone_else, = self._library_with(tmp_path, "video one.mp4")
-        told = []
-
-        def skipping_while_another_moves_a_video(_this_run):
-            moved_by_someone_else.unlink()
-            return evolver.Skipped("nothing to do")
-
-        with override_config(FILING=Filing(tmp_path, reorganized=True)):
-            _run(replace(_made_up("skipper", run=skipping_while_another_moves_a_video), checked_for_changes=True),
-                 tell_of_changes=told.append)
-
-        assert told == []
-
-
+class TestAStageHearsWhatItsProgramChangedBeyondItsWork:
     def test_changes_a_stage_hears_of_from_the_program_it_ran_are_reported(self):
         told = []
 
@@ -432,13 +348,11 @@ class TestCooperativeStop:
 class TestEachStagesWork:
     @pytest.mark.parametrize(("key", "work", "settings"), [
         pytest.param("strays", "evolver.stray_files.run", {}, id="strays"),
-        pytest.param("withdrawn", "evolver.unsent_videos.run", {"reorganized_items": None}, id="withdrawn"),
         pytest.param("metadata", "evolver.prompt_scrape.run", {"reorganized_items": None}, id="metadata"),
 
         pytest.param("sort", "evolver.sort.run", {}, id="sort"),
         pytest.param("origenerator_downtime", "evolver.origenerator_commands.run_downtime", {},
                      id="origenerator_downtime"),
-        pytest.param("genau_deliver", "evolver.genau_deliver.run", {}, id="genau_deliver"),
         pytest.param("watch_weights", "evolver.watch_weights.run",
                      {"tell_the_gallery": evolver.origenerator_commands.write_gallery_entries},
                      id="watch_weights tells origenerator's gallery"),
@@ -468,170 +382,25 @@ class TestEachStagesWork:
 
         done.assert_called_once_with(library / "items")
 
-    @pytest.mark.parametrize(("key", "work"), [("withdrawn", "evolver.unsent_videos.run"),
-                                               ("metadata", "evolver.prompt_scrape.run")])
-    def test_a_stage_that_walks_the_library_is_handed_the_items_of_a_reorganized_one(self, key, work):
+    def test_the_prompt_transfer_is_handed_the_items_of_a_reorganized_library(self):
         library = Path("C:/a library")
-        with override_config(FILING=Filing(library, reorganized=True)),                 patch(work, return_value=_Done()) as done:
-            _stage(key).run(evolver.ThisRun())
+        with override_config(FILING=Filing(library, reorganized=True)), \
+                patch("evolver.prompt_scrape.run", return_value=_Done()) as done:
+            _stage("metadata").run(evolver.ThisRun())
 
         done.assert_called_once_with(reorganized_items=library / "items")
 
-    @pytest.mark.parametrize(("key", "work", "nothing_done"), [
-        ("genau_deliver", "evolver.genau_deliver.run", GenauDeliverResult()),
-        ("scripts", "evolver.scripts_sync.run", ScriptsSyncResult()),
-    ])
-    def test_a_stage_a_reorganized_library_leaves_nothing_for_hands_back_nothing_done(self, key, work, nothing_done):
-        with override_config(FILING=Filing(Path("C:/a library"), reorganized=True)), patch(work) as todays:
-            did = _stage(key).run(evolver.ThisRun())
+    def test_the_scripts_sync_hands_back_nothing_done_in_a_reorganized_library(self):
+        with override_config(FILING=Filing(Path("C:/a library"), reorganized=True)), \
+                patch("evolver.scripts_sync.run") as todays:
+            did = _stage("scripts").run(evolver.ThisRun())
 
         todays.assert_not_called()
-        assert did == nothing_done
+        assert did == ScriptsSyncResult()
 
 
 def _after(**outcomes) -> evolver.ThisRun:
     return evolver.ThisRun(outcomes=dict(outcomes))
-
-
-def _newly_sorted(*videos: str) -> dict:
-    return {"sort": SortResult(moved=len(videos), moved_files=list(videos))}
-
-
-@contextmanager
-def _the_computer(*, pending=True, foreign_topaz=False, cpu_busy=False, signed_out=False,
-                  upscaled=None, frozen=nullcontext):
-    with ExitStack() as stack:
-        yield SimpleNamespace(
-            pending=stack.enter_context(
-                patch("evolver.upscale.has_pending_work", return_value=pending)),
-            foreign_topaz=stack.enter_context(
-                patch("evolver.nonai_upscale.foreign_topaz_running", return_value=foreign_topaz)),
-            frozen=stack.enter_context(
-                patch("evolver.nonai_upscale.frozen_for_ai_videos", side_effect=frozen)),
-            cpu_busy=stack.enter_context(
-                patch("evolver._should_skip_upscale_due_to_cpu", return_value=cpu_busy)),
-            signed_out=stack.enter_context(
-                patch("util.topaz.sign_in_expired", return_value=signed_out)),
-            upscale=stack.enter_context(
-                patch("evolver.upscale.run", return_value=upscaled or UpscaleResult())),
-        )
-
-
-class TestTheUpscaleStage:
-    def test_skips_with_its_reason_when_nothing_is_pending(self):
-        with _the_computer(pending=False) as computer:
-            outcome = _stage("upscale").run(_after(**_newly_sorted()))
-
-        assert outcome == evolver.Skipped("no_pending_work")
-        computer.upscale.assert_not_called()
-
-    def test_waits_while_origenerator_trains_a_lora_on_the_graphics_card(self):
-        with _the_computer() as computer:
-            outcome = _stage("upscale").run(_after(
-                **_newly_sorted("f"),
-                origenerator_downtime=DowntimeResult(holds_the_graphics_card=True)))
-
-        assert outcome == evolver.Skipped("origenerator_training")
-        computer.upscale.assert_not_called()
-
-    def test_waits_while_a_funestra_plays_for_him(self):
-        with _the_computer() as computer, live_session.holding_a_live_session(desktop=lambda: HIS_DESKTOP, checkout=lambda: None):
-            outcome = _stage("upscale").run(_after(**_newly_sorted("f")))
-
-        assert outcome == evolver.Skipped("session_live")
-        computer.upscale.assert_not_called()
-        computer.frozen.assert_not_called()
-
-    def test_waits_while_a_topaz_encode_evolver_did_not_start_is_running(self):
-        with _the_computer(foreign_topaz=True) as computer:
-            outcome = _stage("upscale").run(_after(**_newly_sorted("f")))
-
-        assert outcome == evolver.Skipped("topaz_busy")
-        computer.upscale.assert_not_called()
-        computer.frozen.assert_not_called()
-
-    def test_waits_while_the_computer_is_busy(self):
-        with _the_computer(cpu_busy=True) as computer:
-            outcome = _stage("upscale").run(_after(**_newly_sorted("new-file")))
-
-        assert outcome == evolver.Skipped("cpu_busy")
-        computer.upscale.assert_not_called()
-
-    def test_waits_with_its_reason_while_topaz_is_signed_out(self):
-        with _the_computer(signed_out=True) as computer:
-            outcome = _stage("upscale").run(_after(**_newly_sorted("f")))
-
-        assert outcome == evolver.Skipped(topaz.SIGN_IN_EXPIRED)
-        computer.upscale.assert_not_called()
-
-    def test_topaz_is_asked_about_its_sign_in_only_when_an_upscale_could_start(self):
-        for held_back in ({"pending": False}, {"foreign_topaz": True}):
-            with _the_computer(**held_back) as computer:
-                _stage("upscale").run(_after(**_newly_sorted("f")))
-
-            computer.signed_out.assert_not_called()
-
-    def test_upscales_the_newly_sorted_videos_first_within_the_batch_limit(self):
-        upscaled = UpscaleResult(processed=1)
-        with _the_computer(upscaled=upscaled) as computer:
-            outcome = _stage("upscale").run(_after(**_newly_sorted("new-file")))
-
-        assert outcome is upscaled
-        asked = computer.upscale.call_args.kwargs
-        assert (asked["priority_files"], asked["max_items"]) == (["new-file"], config.UPSCALE_BATCH_LIMIT)
-
-    def test_each_enhanced_video_it_files_is_told_to_the_gallery_and_counted_as_its_work(self):
-        this_run, told = _after(**_newly_sorted("new-file")), []
-        with _the_computer() as computer, \
-                patch("evolver.prompt_scrape.tell_the_gallery_of_the_filed",
-                      side_effect=lambda source, out: told.append((source, out))):
-            _stage("upscale").run(this_run)
-            computer.upscale.call_args.kwargs["listeners"].on_filed("a_site", Path("video one_topaz.mp4"))
-
-        assert (told, this_run.library_job.meant(Path("items/originals/video one.mp4"))) == (
-            [("a_site", Path("video one_topaz.mp4"))], True)
-
-    def test_enhancing_ai_videos_is_the_stage_checked_for_library_changes_it_did_not_mean(self):
-        assert [stage.key for stage in evolver.STAGES if stage.checked_for_changes] == ["upscale"]
-
-    def test_the_library_encode_is_frozen_around_every_topaz_step(self):
-        steps = []
-
-        @contextmanager
-        def frozen():
-            steps.append("frozen")
-            yield
-            steps.append("thawed")
-
-        with _the_computer(frozen=frozen) as computer:
-            computer.cpu_busy.side_effect = lambda log: steps.append("cpu sampled") and False
-            computer.signed_out.side_effect = lambda: steps.append("sign-in asked") and False
-            computer.upscale.side_effect = lambda **kwargs: steps.append("upscaled") or UpscaleResult()
-            _stage("upscale").run(_after(**_newly_sorted("f")))
-
-        assert steps == ["frozen", "cpu sampled", "sign-in asked", "upscaled", "thawed"]
-
-    def test_it_reports_its_progress_under_its_own_name(self):
-        progress = []
-
-        def two_of_five(**kwargs):
-            kwargs["listeners"].on_progress(1, 5)
-            kwargs["listeners"].on_progress(2, 5)
-            return UpscaleResult()
-
-        with _the_computer() as computer:
-            computer.upscale.side_effect = two_of_five
-            _stage("upscale").run(evolver.ThisRun(
-                outcomes=_newly_sorted("f"), on_progress=lambda *said: progress.append(said)))
-
-        assert progress == [("upscale", 1, 5), ("upscale", 2, 5)]
-
-    def test_without_a_progress_bar_it_keeps_the_upscales_own_listener(self):
-        with _the_computer() as computer:
-            _stage("upscale").run(_after(**_newly_sorted("f")))
-
-        listeners = computer.upscale.call_args.kwargs["listeners"]
-        assert listeners.on_progress is evolver.upscale.Listeners().on_progress
 
 
 class TestTheMakeFunscriptsStage:
@@ -683,68 +452,32 @@ def _the_non_ai_mode(this_run: evolver.ThisRun, *, cpu_busy=False) -> nonai_upsc
     return run.call_args.kwargs["mode"]
 
 
-_NOTHING_PENDING = {"upscale": evolver.Skipped("no_pending_work")}
-
-
 class TestTheNonAiUpscaleStage:
     def test_a_command_line_run_neither_starts_nor_stops_nor_manages_its_encodes(self):
-        assert _the_non_ai_mode(_after(**_NOTHING_PENDING)) == nonai_upscale.RunMode(
-            allow_start=False, stop=False, presence_managed=False,
-            take_requests=False, ai_waiting=False)
+        assert _the_non_ai_mode(evolver.ThisRun()) == nonai_upscale.RunMode(
+            allow_start=False, stop=False, presence_managed=False, take_requests=False)
 
-    def test_switched_on_it_starts_once_the_ai_videos_are_done(self):
-        this_run = evolver.ThisRun(nonai_enabled=True, outcomes=dict(_NOTHING_PENDING))
-
-        assert _the_non_ai_mode(this_run) == nonai_upscale.RunMode(
-            allow_start=True, stop=False, presence_managed=True,
-            take_requests=True, ai_waiting=False)
-
-    def test_switched_on_it_never_starts_while_ai_videos_remain(self):
-        this_run = evolver.ThisRun(nonai_enabled=True,
-                                   outcomes={"upscale": UpscaleResult(pending_after_run=2)})
-
-        assert _the_non_ai_mode(this_run) == nonai_upscale.RunMode(
-            allow_start=False, stop=False, presence_managed=True,
-            take_requests=True, ai_waiting=True)
-
-    def test_ai_videos_held_back_by_a_topaz_encode_evolver_did_not_start_are_still_waiting(self):
-        this_run = evolver.ThisRun(nonai_enabled=True,
-                                   outcomes={"upscale": evolver.Skipped("topaz_busy")})
-
-        assert _the_non_ai_mode(this_run).ai_waiting is True
+    def test_switched_on_it_starts_with_no_ai_video_to_wait_for(self):
+        assert _the_non_ai_mode(evolver.ThisRun(nonai_enabled=True)) == nonai_upscale.RunMode(
+            allow_start=True, stop=False, presence_managed=True, take_requests=True)
 
     def test_switched_on_it_never_starts_while_the_computer_is_busy(self):
-        this_run = evolver.ThisRun(nonai_enabled=True, outcomes=dict(_NOTHING_PENDING))
-
-        assert _the_non_ai_mode(this_run, cpu_busy=True) == nonai_upscale.RunMode(
-            allow_start=False, stop=False, presence_managed=True,
-            take_requests=True, ai_waiting=False)
+        assert _the_non_ai_mode(evolver.ThisRun(nonai_enabled=True), cpu_busy=True) == nonai_upscale.RunMode(
+            allow_start=False, stop=False, presence_managed=True, take_requests=True)
 
     def test_switched_off_it_stops_the_encode_under_way(self):
-        this_run = evolver.ThisRun(nonai_enabled=False, outcomes=dict(_NOTHING_PENDING))
-
-        assert _the_non_ai_mode(this_run) == nonai_upscale.RunMode(
-            allow_start=False, stop=True, presence_managed=False,
-            take_requests=True, ai_waiting=False)
+        assert _the_non_ai_mode(evolver.ThisRun(nonai_enabled=False)) == nonai_upscale.RunMode(
+            allow_start=False, stop=True, presence_managed=False, take_requests=True)
 
 
 class TestTheCorrespondenceCheck:
-    def test_it_checks_with_its_popup_once_no_video_waits_to_be_enhanced(self):
+    def test_it_checks_with_its_popup_whatever_is_still_to_be_enhanced(self):
         checked = CorrespondenceResult(sorted_count=1, upscale_count=1)
-        with patch("evolver.upscale.has_pending_work", return_value=False), \
-             patch("evolver.check_correspondence.run", return_value=checked) as check:
-            outcome = _stage("verify").run(_after(upscale=UpscaleResult(processed=2)))
+        with patch("evolver.check_correspondence.run", return_value=checked) as check:
+            outcome = _stage("verify").run(evolver.ThisRun())
 
         assert outcome is checked
         check.assert_called_once_with(show_popup=True, reorganized_items=None)
-
-    def test_it_waits_for_a_video_sent_to_kino_after_enhancing_had_drained_its_queue(self):
-        with patch("evolver.upscale.has_pending_work", return_value=True), \
-             patch("evolver.check_correspondence.run") as check:
-            outcome = _stage("verify").run(_after(upscale=UpscaleResult(processed=2, pending_after_run=0)))
-
-        assert outcome == evolver.Skipped("upscale_pending")
-        check.assert_not_called()
 
 
 class TestEvolverMain:
@@ -797,13 +530,13 @@ class TestCheckDependencies:
             return Mock(returncode=1)
 
         with patch("evolver.subprocess.run", ffprobe_exiting_nonzero), \
-             patch("evolver.config.FFMPEG", Mock(is_file=Mock(return_value=True))), \
+             patch("evolver.topaz.ffmpeg", return_value=sys.executable), \
              pytest.raises(RuntimeError, match="ffprobe"):
             evolver.check_dependencies()
 
     def test_ffprobe_check_passes_create_no_window(self):
         with patch("evolver.subprocess.run") as mock_run, \
-             patch("evolver.config.FFMPEG", Mock(is_file=Mock(return_value=True))):
+             patch("evolver.topaz.ffmpeg", return_value=sys.executable):
             mock_run.return_value = Mock(returncode=0)
             evolver.check_dependencies()
             kwargs = mock_run.call_args.kwargs

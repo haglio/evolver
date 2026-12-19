@@ -13,8 +13,7 @@ from util.run_lock import Busy
 
 class TestPipelineWorker(unittest.TestCase):
 
-    def _run_worker(self, pipeline_result=None, pipeline_error=None, trigger="manual",
-                    progress_events=None):
+    def _run_worker(self, pipeline_result=None, pipeline_error=None, trigger="manual"):
         if pipeline_result is None and pipeline_error is None:
             pipeline_result = PipelineResult(
                 stages=[
@@ -30,10 +29,9 @@ class TestPipelineWorker(unittest.TestCase):
         completed = []
         finished = []
         errors = []
-        progress = []
 
         def fake_run_pipeline(on_stage_start=None, on_stage_complete=None,
-                              on_stage_progress=None, nonai_enabled=None,
+                              nonai_enabled=None,
                               should_stop=None, on_run_start=None):
             if pipeline_error:
                 raise pipeline_error
@@ -43,9 +41,6 @@ class TestPipelineWorker(unittest.TestCase):
                     on_stage_start(sr.name)
                 if on_stage_complete:
                     on_stage_complete(sr)
-            if on_stage_progress and progress_events:
-                for name, cur, tot in progress_events:
-                    on_stage_progress(name, cur, tot)
             return pipeline_result
 
         worker = PipelineWorker(trigger=trigger)
@@ -54,7 +49,6 @@ class TestPipelineWorker(unittest.TestCase):
         worker.stage_completed.connect(lambda *args: completed.append(args))
         worker.pipeline_finished.connect(appending_to(finished))
         worker.pipeline_error.connect(appending_to(errors))
-        worker.stage_progress.connect(lambda *args: progress.append(args))
 
         with patch("gui.worker.evolver.setup_logging"), \
              patch("gui.worker.evolver.check_dependencies"), \
@@ -68,11 +62,11 @@ class TestPipelineWorker(unittest.TestCase):
         loop.exec()
 
         self.began = began
-        return started, completed, finished, errors, progress
+        return started, completed, finished, errors
 
     def test_a_run_another_evolver_has_the_turn_for_says_why_it_did_not_start(self):
         with self.assertLogs("gui.worker", level="INFO") as logged:
-            _, _, finished, errors, _ = self._run_worker(
+            _, _, finished, errors = self._run_worker(
                 pipeline_error=Busy("another Evolver (process 42) holds the pipeline's turn"))
 
         assert finished == []
@@ -80,16 +74,16 @@ class TestPipelineWorker(unittest.TestCase):
         assert "Traceback" not in "\n".join(logged.output)
 
     def test_emits_stage_started_for_each_stage(self):
-        started, _, _, _, _ = self._run_worker()
+        started, _, _, _ = self._run_worker()
         assert started == ["sort", "upscale"]
 
     def test_emits_stage_completed_for_each_stage_with_what_it_did(self):
-        _, completed, _, _, _ = self._run_worker()
+        _, completed, _, _ = self._run_worker()
         assert [(name, stage.status) for name, stage in completed] == [
             ("sort", "completed"), ("upscale", "skipped")]
 
     def test_announces_the_run_as_going_with_the_id_and_log_mark_its_record_will_carry(self):
-        _, _, finished, _, _ = self._run_worker()
+        _, _, finished, _ = self._run_worker()
 
         [going] = self.began
         assert going.is_going
@@ -97,13 +91,13 @@ class TestPipelineWorker(unittest.TestCase):
             finished[0].id, finished[0].started_at, "manual", 4096)
 
     def test_emits_pipeline_finished_with_run_record(self):
-        _, _, finished, _, _ = self._run_worker()
+        _, _, finished, _ = self._run_worker()
         assert len(finished) == 1
         assert finished[0].trigger == "manual"
         assert finished[0].status == "success"
 
     def test_emits_pipeline_error_on_exception(self):
-        _, _, _, errors, _ = self._run_worker(pipeline_error=RuntimeError("boom"))
+        _, _, _, errors = self._run_worker(pipeline_error=RuntimeError("boom"))
         assert len(errors) == 1
         assert "boom" in errors[0]
 
@@ -114,15 +108,8 @@ class TestPipelineWorker(unittest.TestCase):
         assert any(record.exc_info for record in caught.records)
 
     def test_trigger_passed_to_run_record(self):
-        _, _, finished, _, _ = self._run_worker(trigger="scheduled")
+        _, _, finished, _ = self._run_worker(trigger="scheduled")
         assert finished[0].trigger == "scheduled"
-
-    def test_emits_stage_progress_signal(self):
-        events = [("upscale", 1, 3), ("upscale", 2, 3), ("upscale", 3, 3)]
-        _, _, _, _, progress = self._run_worker(progress_events=events)
-        assert len(progress) == 3
-        assert progress[0] == ("upscale", 1, 3)
-        assert progress[2] == ("upscale", 3, 3)
 
     def test_forwards_the_nonai_toggle_to_the_pipeline(self):
         worker = PipelineWorker(trigger="scheduled", nonai_enabled=True)

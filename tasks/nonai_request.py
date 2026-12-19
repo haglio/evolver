@@ -55,10 +55,10 @@ def make_way_for(video: str, job: nonai_job.Job,
 
 
 def start_requested(request: nonai_job.Request, files: StageFiles, settings: EncodeSettings,
-                    queued: list[QueuedVideo], *, ai_waiting: bool) -> StartAttempt:
+                    queued: list[QueuedVideo]) -> StartAttempt:
     low_disk = nonai_encode.is_low_disk(settings)
     busy = nonai_encode.LOW_DISK if low_disk else nonai_encode.computer_busy_reason(
-        files.cooldown, settings, asked_for=True, ai_waiting=ai_waiting)
+        files.cooldown, settings, asked_for=True)
     if busy:
         log.info("Holding back the non-AI enhancement asked for: %s.", busy)
         nonai_job.save_request(files.request, nonai_job.Request(request.video, held_back=busy))

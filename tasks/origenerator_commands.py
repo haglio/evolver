@@ -153,9 +153,6 @@ class GalleryRecords:
     def favorite(self, video: Path, is_favorite: bool) -> Handed | None:
         return self._hand_over("favorite", "--video", str(video), "--on" if is_favorite else "--off")
 
-    def upscaled(self, video: Path, provenance: dict) -> Handed | None:
-        return self._hand_over("upscaled", "--video", str(video), provenance=provenance)
-
     def _leaving_the_phones_file(self) -> tuple[str, ...]:
         checkout = _origenerators(self._checkout)
         if not _LEFT_FOR_ONE_REWRITE or published_command(checkout, PHONES_FILE) is None:

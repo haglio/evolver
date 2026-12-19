@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 from app_support import library_layout
 
 import evolver
+from tests.gallery_fakes import FakeGallery
 from tests.temp_helpers import make_video, override_config
 
 STAGES_THAT_ONLY_READ_VIDEOS_AND_WRITE_RECORDS = (
@@ -24,7 +27,8 @@ def test_the_stage_runs_on_a_reorganized_library_and_writes_only_records_that_mi
                          METADATA_DIR=filing.records, NON_AI_DIR=gone, SORTED_DIR=gone, INBOX_DIR=gone,
                          GENAU_DIR=gone, ORIGENERATOR_VIDEOS_DIR=gone, ORIGENERATOR_SCRIPTS_DIR=gone,
                          ORIGENERATOR_DB_PATH=gone / "gallery.db", SCRIPT_LIBRARY_DIR=gone, AI_DIR=gone,
-                         FUN_TIME_WATCH_STATS_FILE=gone / "watch_stats.json", WARM_GUN_JOURNAL_DIRS=()):
+                         FUN_TIME_WATCH_STATS_FILE=gone / "watch_stats.json", WARM_GUN_JOURNAL_DIRS=()), \
+            patch("tasks.watch_weights.GalleryRecords", FakeGallery):
         result = next(stage for stage in evolver.STAGES if stage.key == key).run(evolver.ThisRun())
 
     written = {path for path in tmp_path.rglob("*") if path.is_file()} - set(videos)

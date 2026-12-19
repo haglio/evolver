@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from gui.run_record import RunRecord
-from util import topaz
 from util.alert import show_warning
+from util.topaz import SIGN_IN_EXPIRED
 
 TITLE = "Evolver - Topaz sign-in expired"
 MESSAGE = (
@@ -28,7 +28,7 @@ class SignInNotice:
 
 def _held_for_sign_in(record: RunRecord) -> bool:
     return any(
-        stage.get("skip_reason") == topaz.SIGN_IN_EXPIRED
-        or (stage.get("result") or {}).get("start_deferred") == topaz.SIGN_IN_EXPIRED
+        stage.get("skip_reason") == SIGN_IN_EXPIRED
+        or (stage.get("result") or {}).get("start_deferred") == SIGN_IN_EXPIRED
         for stage in record.stages
     )

@@ -15,8 +15,8 @@ from app_support.kino_folder import is_ai_video
 
 import config
 from tasks.origenerator_commands import GalleryRecords, Handed
-from util import lanes, origenerator_gallery, run_reads, sidecar, warm_gun, watch
-from util.media_files import library_videos, path_key, reachable
+from util import lanes, origenerator_gallery, sidecar, warm_gun, watch
+from util.media_files import path_key, reachable
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -110,15 +110,13 @@ def _weights_changed(handed: Handed) -> int:
 
 def _ai_totals(videos: list[Path], fun_times: Callable[[str], dict | None],
                phone_counts: dict[str, dict[str, int]], keys: ItemKeys) -> dict[Path, dict[str, int]]:
-    made = {upscale for folder in lanes.upscale_folders()
-            for upscale in run_reads.videos_in(folder, library_videos)}
     return {video: watch_weights.add_counts(fun_times(keys.key_of(video)), phone_counts.get(path_key(video)))
-            for video in videos if video in made}
+            for video in videos}
 
 
 def _played_videos() -> Iterator[Path]:
     for clip in lanes.ai_videos():
-        yield clip.upscale
+        yield clip.played()
     yield from lanes.genau_flicks()
     yield from lanes.non_ai_videos()
 
@@ -150,9 +148,6 @@ def _apply_phone_favorites(
                          event.event, video)
                 return False
             carried[favorite] += handed.done
-        elif video is not None and warm_gun.played_video(event.path).exists():
-            log.info("Phone %s of %s waits for its enhanced video.", event.event, video)
-            return False
         return True
 
     try:

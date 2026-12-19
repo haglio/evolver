@@ -20,7 +20,6 @@ class PipelineWorker(QThread):
     run_began = Signal(object)
     stage_started = Signal(str)
     stage_completed = Signal(str, object)
-    stage_progress = Signal(str, int, int)
     pipeline_finished = Signal(object)
     pipeline_error = Signal(str)
 
@@ -36,7 +35,6 @@ class PipelineWorker(QThread):
             result = evolver.run_pipeline(
                 on_stage_start=self._on_stage_start,
                 on_stage_complete=self._on_stage_complete,
-                on_stage_progress=self._on_stage_progress,
                 nonai_enabled=self._nonai_enabled,
                 should_stop=self.isInterruptionRequested,
                 on_run_start=self._on_run_start,
@@ -62,6 +60,3 @@ class PipelineWorker(QThread):
 
     def _on_stage_complete(self, stage: StageRecord):
         self.stage_completed.emit(stage.name, stage)
-
-    def _on_stage_progress(self, name: str, current: int, total: int):
-        self.stage_progress.emit(name, current, total)

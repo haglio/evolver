@@ -151,35 +151,14 @@ class TestPopupStageLifecycle(unittest.TestCase):
         assert bar.value() == 100
 
     def test_stage_skipped_sets_bar_to_100(self):
-        self.popup.on_stage_completed("upscale")
-        bar = self.popup._bars["upscale"]
+        self.popup.on_stage_completed("metadata")
+        bar = self.popup._bars["metadata"]
         assert bar.value() == 100
 
     def test_stage_error_sets_bar_to_100(self):
         self.popup.on_stage_completed("dupes")
         bar = self.popup._bars["dupes"]
         assert bar.value() == 100
-
-
-class TestPopupIntraProgress(unittest.TestCase):
-    def setUp(self):
-        self.popup = ProgressPopup()
-
-    def tearDown(self):
-        self.popup.close()
-
-    def test_stage_progress_updates_bar(self):
-        self.popup.on_stage_started("upscale")
-        self.popup.on_stage_progress("upscale", 3, 10)
-        bar = self.popup._bars["upscale"]
-        assert bar.maximum() == 100
-        assert bar.value() == 30
-
-    def test_stage_progress_updates_total_bar(self):
-        self.popup.on_stage_completed("sort")
-        self.popup.on_stage_started("upscale")
-        self.popup.on_stage_progress("upscale", 2, 5)
-        assert self.popup._total_bar.value() == 140
 
 
 class TestPopupTotalBar(unittest.TestCase):

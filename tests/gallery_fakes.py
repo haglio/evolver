@@ -4,8 +4,6 @@ import json
 import sqlite3
 from pathlib import Path
 
-from app_support.gallery_rows import VideoRows
-
 from tasks.origenerator_commands import Handed
 
 TAKEN = Handed(done=1, no_row=0)
@@ -17,7 +15,6 @@ class FakeGallery:
         self.records: list[tuple[Path, dict]] = []
         self.watched_totals: list[dict[Path, dict]] = []
         self.favorites: list[tuple[Path, bool]] = []
-        self.upscales: list[tuple[Path, dict]] = []
 
     def record(self, video: Path, record: dict) -> Handed | None:
         self.records.append((video, record))
@@ -29,10 +26,6 @@ class FakeGallery:
 
     def favorite(self, video: Path, is_favorite: bool) -> Handed | None:
         self.favorites.append((video, is_favorite))
-        return self.answer
-
-    def upscaled(self, video: Path, provenance: dict) -> Handed | None:
-        self.upscales.append((video, provenance))
         return self.answer
 
 
@@ -53,27 +46,3 @@ def kept_at(prompt_id: str, video: Path, **columns) -> dict:
             "output_files": json.dumps([{"filename": video.name, "library_path": str(video)}]),
             **columns}
 
-
-class GalleryOnDisk(FakeGallery):
-    def __init__(self, db_path: Path) -> None:
-        super().__init__()
-        self._db_path = db_path
-
-    def upscaled(self, video: Path, provenance: dict) -> Handed | None:
-        super().upscaled(video, provenance)
-        conn = sqlite3.connect(self._db_path)
-        try:
-            columns = {column[1] for column in conn.execute("PRAGMA table_info(generations)")}
-            if "upscale_provenance" not in columns:
-                conn.execute("ALTER TABLE generations ADD COLUMN upscale_provenance TEXT")
-            rows = [dict(zip(("prompt_id", "output_files"), row, strict=True))
-                    for row in conn.execute("SELECT prompt_id, output_files FROM generations")]
-            prompt_id = VideoRows(rows)(video)
-            if prompt_id is None:
-                return Handed(done=0, no_row=1)
-            conn.execute("UPDATE generations SET upscale_provenance = ? WHERE prompt_id = ?",
-                         (json.dumps(provenance), prompt_id))
-            conn.commit()
-        finally:
-            conn.close()
-        return self.answer

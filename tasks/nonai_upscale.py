@@ -3,8 +3,6 @@ from __future__ import annotations
 import dataclasses
 import logging
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -95,7 +93,6 @@ class RunMode:
     stop: bool = False
     presence_managed: bool = False
     take_requests: bool = False
-    ai_waiting: bool = False
 
 
 def run(mode: RunMode | None = None, files: StageFiles | None = None,
@@ -127,8 +124,7 @@ def run(mode: RunMode | None = None, files: StageFiles | None = None,
         queued = files.queued_videos(by_bucket)
         attempt = None
         if not result.in_flight and request is not None:
-            attempt = nonai_request.start_requested(
-                request, files, settings, queued, ai_waiting=mode.ai_waiting)
+            attempt = nonai_request.start_requested(request, files, settings, queued)
             result.on_request = bool(attempt.started)
         elif not result.in_flight and mode.allow_start and not mode.stop:
             attempt = _start_next_queued_video(files, settings, queued)
@@ -191,27 +187,6 @@ def _match_presence(job_file: Path, settings: EncodeSettings) -> str:
         nonai_encode.resume_job(job, job_file, because=_COMPUTER_IS_IDLE)
         return "resumed"
     return ""
-
-
-def foreign_topaz_running(*, job_file: Path | None = None) -> bool:
-    job = nonai_job.load_job(StageFiles.configured(job=job_file).job)
-    own = job.pid if job is not None else None
-    return any(pid != own for pid in nonai_encode.topaz_pids())
-
-
-@contextmanager
-def frozen_for_ai_videos(*, job_file: Path | None = None) -> Iterator[None]:
-    job_file = StageFiles.configured(job=job_file).job
-    with run_poll_and_window_lock:
-        job = nonai_job.load_job(job_file)
-        was_running = job is not None and not job.suspended and job.is_running()
-        if was_running:
-            nonai_encode.suspend_job(job, job_file, because="AI videos are enhanced first")
-        try:
-            yield
-        finally:
-            if was_running:
-                nonai_encode.resume_job(job, job_file, because="the AI videos are done")
 
 
 def _supervise(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings, *,

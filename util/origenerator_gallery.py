@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
-from fractions import Fraction
 from pathlib import Path
 
 from app_support import gallery_rows
@@ -14,19 +13,13 @@ from app_support.gallery_records import (
     title_of,
 )
 from app_support.gallery_rows import (
-    VideoRows,
     file_entries,
-    is_video_name,
-    output_names,
     place_of_its_own,
 )
 from app_support.item_keys import ItemKeys
-from app_support.video_names import generation_stem
 
 import config
 
-WORKFLOW_PREFIXES = "outside_workflow_prefixes"
-GENERATED_FPS_BY_WORKFLOW = "generated_fps_by_workflow"
 ITEM_TYPE_BY_WORKFLOW = "item_type_by_workflow"
 FLICK = "flick"
 
@@ -35,43 +28,11 @@ def published(checkout: Path) -> dict:
     return gallery_rows.published_by(checkout)
 
 
-def generated_fps(checkout: Path, video: Path | None = None) -> Fraction | None:
-    document = published(checkout)
-    by_workflow = document.get(GENERATED_FPS_BY_WORKFLOW)
-    workflow = _workflow_of(video) if video is not None else ""
-    if isinstance(by_workflow, dict) and workflow in by_workflow:
-        return _rate(by_workflow[workflow])
-    return _rate(document.get("generated_fps"))
-
-
-def _rate(published_rate) -> Fraction | None:
-    try:
-        rate = Fraction(str(published_rate))
-    except (ValueError, TypeError):
-        return None
-    return rate if rate > 0 else None
-
-
 def flick_workflows(checkout: Path) -> frozenset[str]:
     by_workflow = published(checkout).get(ITEM_TYPE_BY_WORKFLOW)
     if not isinstance(by_workflow, dict):
         return frozenset()
     return frozenset(workflow for workflow, item_type in by_workflow.items() if item_type == FLICK)
-
-
-@dataclass(frozen=True)
-class WorkflowPrefixes:
-    made_from_words: str
-    made_from_an_image: str
-
-
-def workflow_prefixes(checkout: Path) -> WorkflowPrefixes | None:
-    try:
-        named = published(checkout)[WORKFLOW_PREFIXES]
-        prefixes = WorkflowPrefixes(str(named["text_to_video"]), str(named["image_to_video"]))
-    except (KeyError, TypeError):
-        return None
-    return prefixes if prefixes.made_from_words and prefixes.made_from_an_image else None
 
 
 def rows(columns: Iterable[str], *, optional: Iterable[str] = (), db_path=None) -> list[dict]:
@@ -86,57 +47,12 @@ def _database() -> Path:
     return config.ORIGENERATOR_DB_PATH
 
 
-REMADE_AT = "remade_at"
 EVOLVER_UPSCALE = "evolver_upscale"
-UPSCALE_PROVENANCE = "upscale_provenance"
 WEB_URL = "web_url"
 
 
 def origenerators_checkout() -> Path:
     return config.ORIGENERATOR_PROJECT_DIR
-
-
-def made_from_words_alone(video: Path) -> bool | None:
-    prefixes = workflow_prefixes(origenerators_checkout())
-    if prefixes is None:
-        return None
-    workflow = _workflow_of(video)
-    if workflow is None:
-        return None
-    if workflow.startswith(prefixes.made_from_words):
-        return True
-    return False if workflow.startswith(prefixes.made_from_an_image) else None
-
-
-def _workflow_of(video: Path) -> str | None:
-    try:
-        made = rows(("prompt_id", "output_files", "workflow_name"), optional=(EVOLVER_UPSCALE,))
-    except (FileNotFoundError, sqlite3.Error):
-        return None
-    found = VideoRows(made)(video)
-    return next((row.get("workflow_name") or "" for row in made
-                 if found is not None and row["prompt_id"] == found), "")
-
-
-def stems_made_again() -> set[str]:
-    try:
-        made = rows(("output_files",), optional=(REMADE_AT,))
-    except FileNotFoundError:
-        return set()
-    return {generation_stem(stem) for stem in video_stems(made, lambda row: row.get(REMADE_AT))}
-
-
-def video_stems(made: Iterable[dict], where: Callable[[dict], object]) -> set[str]:
-    return {Path(name).stem for row in made if where(row)
-            for name in output_names(row) if is_video_name(name)}
-
-
-def the_one_version_in(folder: Path, name: str) -> Path | None:
-    made_from = generation_stem(Path(name).stem)
-    versions = [video for video in folder.iterdir()
-                if video.is_file() and is_video_name(video.name)
-                and generation_stem(video.stem) == made_from] if folder.is_dir() else []
-    return versions[0] if len(versions) == 1 else None
 
 
 def places_of(row: dict) -> list[Path]:

@@ -3,7 +3,8 @@ from __future__ import annotations
 import time
 import unittest
 
-import config
+from app_support import topaz
+
 from tasks import nonai_queue, nonai_request, nonai_upscale
 from tests.temp_helpers import (
     make_video,
@@ -36,7 +37,7 @@ class TestAskingForOneNow(unittest.TestCase):
             _busy, tmp, _out = write_job(root, overrides)
             make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
 
-            stack, mocks = probes(is_running=True, image=str(config.FFMPEG))
+            stack, mocks = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 nonai_request.request_now("lagoon/0 unsorted/b.mp4")
 
@@ -51,7 +52,7 @@ class TestAskingForOneNow(unittest.TestCase):
             overrides = library_overrides(root)
             write_job(root, overrides, suspended=True, suspended_at=time.time() - 60)
 
-            stack, mocks = probes(is_running=True, image=str(config.FFMPEG))
+            stack, mocks = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 nonai_request.request_now("lagoon/0 unsorted/busy.mp4")
 
@@ -82,7 +83,7 @@ class TestPuttingOneFirst(unittest.TestCase):
             _busy, tmp, _out = write_job(root, overrides, suspended=True)
             make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
 
-            stack, mocks = probes(is_running=True, image=str(config.FFMPEG))
+            stack, mocks = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 nonai_request.put_first("lagoon/0 unsorted/b.mp4")
 
@@ -126,7 +127,7 @@ class TestWithdrawingTheAsk(unittest.TestCase):
             overrides = library_overrides(root)
             _source, tmp, _out = write_job(root, overrides, on_request=True)
 
-            stack, mocks = probes(is_running=True, image=str(config.FFMPEG),
+            stack, mocks = probes(is_running=True, image=topaz.ffmpeg(),
                                   idle_seconds=5.0)
             with override_config(**overrides), stack:
                 nonai_request.withdraw_request()

@@ -428,7 +428,7 @@ class TestAnOpenWindow:
 
     def test_has_words_for_every_hold_on_an_asked_for_video(self, tmp_path):
         checks = dict(nonai_encode.busy_checks(tmp_path / "cooldown", nonai_encode.EncodeSettings(),
-                                               asked_for=True, ai_waiting=False))
+                                               asked_for=True))
         never_hold_one_asked_for = {"user_present", "cooldown"}
 
         assert not any(checks[hold]() for hold in never_hold_one_asked_for)

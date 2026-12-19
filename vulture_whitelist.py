@@ -23,7 +23,3 @@ _.handle_starttag
 _.handle_endtag
 _.handle_startendtag
 _.handle_data
-
-# -- Dataclass fields consumed via dataclasses.asdict() --
-_.stopped_at_budget
-

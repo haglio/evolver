@@ -103,15 +103,15 @@ class TestStackedAreaChartSeries:
     @pytest.fixture
     def chart(self):
         return StackedAreaChart(RunHistory.of([
-            _make_record({"sort": 2.0, "withdrawn": 1.0}, started_at="2026-03-30T00:00:00"),
-            _make_record({"sort": 4.0, "withdrawn": 2.0}, started_at="2026-03-30T00:10:00"),
-            _make_record({"sort": 6.0, "withdrawn": 3.0}, started_at="2026-03-30T00:20:00"),
+            _make_record({"sort": 2.0, "metadata": 1.0}, started_at="2026-03-30T00:00:00"),
+            _make_record({"sort": 4.0, "metadata": 2.0}, started_at="2026-03-30T00:10:00"),
+            _make_record({"sort": 6.0, "metadata": 3.0}, started_at="2026-03-30T00:20:00"),
         ]))
 
     def test_a_stage_is_plotted_at_the_times_it_took_oldest_run_first(self, chart):
         series = chart._compute_series()
-        withdrawn_series = series[ALL_STAGES.index("withdrawn")]
-        assert withdrawn_series.tolist() == [1.0, 2.0, 3.0]
+        metadata_series = series[ALL_STAGES.index("metadata")]
+        assert metadata_series.tolist() == [1.0, 2.0, 3.0]
 
     def test_every_stage_charts_its_own_durations(self, chart):
         series = chart._compute_series()
@@ -120,14 +120,14 @@ class TestStackedAreaChartSeries:
 
     def test_a_stage_no_run_mentions_is_flat_at_zero(self, chart):
         series = chart._compute_series()
-        metadata_series = series[ALL_STAGES.index("metadata")]
-        assert metadata_series.tolist() == [0.0, 0.0, 0.0]
+        verify_series = series[ALL_STAGES.index("verify")]
+        assert verify_series.tolist() == [0.0, 0.0, 0.0]
 
     def test_in_averages_mode_a_stage_is_plotted_as_its_running_mean(self, chart):
         chart.set_mode("averages")
         series = chart._compute_series()
-        withdrawn_series = series[ALL_STAGES.index("withdrawn")]
-        assert withdrawn_series == pytest.approx([1.0, 1.5, 2.0])
+        metadata_series = series[ALL_STAGES.index("metadata")]
+        assert metadata_series == pytest.approx([1.0, 1.5, 2.0])
 
     def test_averages_mode_means_every_stage_not_just_the_first(self, chart):
         chart.set_mode("averages")
@@ -183,7 +183,7 @@ _RAW_300_S_AT_THE_END_BUT_A_MEAN_OF_200 = ({"sort": 100.0}, {"sort": 300.0})
 
 class TestStackedAreaChartPainting:
     def test_a_run_paints_each_stage_as_a_band_of_its_own_color(self):
-        lower, upper = sorted(("withdrawn", "sort"), key=ALL_STAGES.index)
+        lower, upper = sorted(("metadata", "sort"), key=ALL_STAGES.index)
         chart = StackedAreaChart(
             _two_runs({lower: 200.0, upper: 200.0}, {lower: 200.0, upper: 200.0})
         )

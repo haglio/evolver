@@ -18,7 +18,6 @@ from tasks.bookmarks_sync import BookmarksSyncResult
 from tasks.clip_scripts import ClipScriptsResult
 from tasks.fit_videos import FitVideosResult
 from tasks.funscript_drafts import FunscriptDraftsResult
-from tasks.genau_deliver import GenauDeliverResult
 from tasks.origenerator_commands import DowntimeResult
 from tasks.pcloud_stuck import PcloudStuckResult
 from tasks.prompt_scrape import PromptScrapeResult
@@ -26,16 +25,13 @@ from tasks.provenance_sweep import ProvenanceResult
 from tasks.scene_scripts import SceneScriptsResult
 from tasks.sort import SortResult
 from tasks.stray_files import StrayFilesResult
-from tasks.unsent_videos import UnsentVideosResult
-from tasks.upscale import UpscaleResult
 from tasks.video_kinds import VideoKindsResult
 from tasks.watch_weights import WatchWeightsResult
 
 FLICK_WORDS = ("loopy", "loopies")
 RESULT_OF_STAGE = {
-    "strays": StrayFilesResult, "withdrawn": UnsentVideosResult, "metadata": PromptScrapeResult,
-    "sort": SortResult, "origenerator_downtime": DowntimeResult, "upscale": UpscaleResult,
-    "genau_deliver": GenauDeliverResult, "funscript_drafts": FunscriptDraftsResult,
+    "strays": StrayFilesResult, "metadata": PromptScrapeResult,
+    "sort": SortResult, "origenerator_downtime": DowntimeResult, "funscript_drafts": FunscriptDraftsResult,
     "verify": CorrespondenceResult,
     "watch_weights": WatchWeightsResult, "bookmarks": BookmarksSyncResult,
     "clip_scripts": ClipScriptsResult, "scene_scripts": SceneScriptsResult,
@@ -45,7 +41,11 @@ RESULT_OF_STAGE = {
 COUNTS_OF_A_STAGE_TAKEN_OUT = {
     "labels": {"copied": "int", "already": "int"},
     "group_non_ai": dict.fromkeys(("grouped", "families", "joined", "measured", "written", "pruned"), "int"),
-    "title_non_ai": dict.fromkeys(("titled", "videos", "written"), "int")}
+    "title_non_ai": dict.fromkeys(("titled", "videos", "written"), "int"),
+    "withdrawn": dict.fromkeys(("deleted", "deleted_flicks", "deleted_scripts", "failed"), "int"),
+    "upscale": {**dict.fromkeys(("processed", "failed", "stopped_at_budget", "pending_after_run"), "int"),
+                "deferred_low_disk": "bool"},
+    "genau_deliver": dict.fromkeys(("delivered", "failed"), "int")}
 WHAT_A_STAGE_HANDS_ON_RATHER_THAN_SHOWS = {
     "sort": {"moved_files"}, "origenerator_downtime": {"unexpected_library_changes", "origenerator_open"}}
 
@@ -138,7 +138,7 @@ def test_an_older_skip_reason_with_no_sentence_is_shown_as_it_was_recorded():
 
 
 def test_counts_read_as_a_sentence_and_a_zero_is_left_out():
-    said = details_of({"moved": 3, "made_again": 0, "deleted_collisions": 1,
+    said = details_of({"moved": 3, "deleted_collisions": 1,
                        "skipped_unknown": 0, "moved_files": ["a.mp4"]}, None, "sort", FLICK_WORDS)
 
     assert said == "3 moved into `1_sorted`, 1 already in `1_sorted` and deleted from `0_inbox`"
@@ -199,22 +199,19 @@ def test_prompts_read_and_failures_are_shown_even_at_zero():
 
 def test_the_correspondence_check_names_what_does_not_match():
     said = details_of({"sorted_count": 412, "upscale_count": 411,
-                       "orphan_sorted": ["Example Studio/portrait/video one.mp4"],
-                       "orphan_upscales": [], "duplicates": {}, "missing_flicks": []},
+                       "orphan_upscales": ["Example Studio/portrait/video one_topaz.mp4"], "duplicates": {}},
                       None, "verify", FLICK_WORDS)
 
-    assert said == ("412 `1_sorted` videos, 411 enhanced videos, 1 `1_sorted` video without its "
-                    "enhanced video (Example Studio/portrait/video one.mp4)")
+    assert said == ("412 `1_sorted` videos, 411 enhanced videos, 1 enhanced video without its "
+                    "`1_sorted` video (Example Studio/portrait/video one_topaz.mp4)")
 
 
 def test_the_correspondence_check_names_the_genau_lanes_copies_with_the_settings_word():
     said = details_of({"sorted_count": 412, "upscale_count": 411, "sorted_flicks": 1, "upscale_flicks": 30,
-                       "orphan_sorted_flicks": ["example-loop-clips/portrait/loop one.mp4"],
                        "duplicate_flicks": {"loop two_topaz.mp4": ["a", "b"]}},
                       None, "verify", FLICK_WORDS)
 
     assert said == ("412 `1_sorted` videos, 1 `1_sorted` loopy, 411 enhanced videos, 30 enhanced loopies, "
-                    "1 `1_sorted` loopy without its enhanced loopy (example-loop-clips/portrait/loop one.mp4), "
                     "1 enhanced loopy name in more than one place (loop two_topaz.mp4)")
 
 

@@ -59,12 +59,12 @@ def _event(line: str) -> Event | None:
 def library_video(journal_path: str) -> Path | None:
     items = lanes.reorganized_items()
     if items is not None:
-        version = _version_kept_to_play(items, journal_path)
-        return None if version is None else _version_its_counts_are_kept_for(version)
+        return _version_kept_to_play(items, journal_path)
     parts = journal_path.replace("\\", "/").split("/")
     match parts:
         case ["1_sorted", source, geometry, name]:
-            return lanes.upscale_of(source, geometry, Path(name).stem)
+            return lanes.AiVideo(config.SORTED_DIR.joinpath(source, geometry, name), source, geometry,
+                                 lanes.upscale_of(source, geometry, Path(name).stem)).played()
         case ["non_AI", *rest] if rest:
             return config.NON_AI_DIR.joinpath(*rest)
         case [folder, folder_named, *inside] if folder == PHONES_FOLDER_FOR_GENAU and inside:
@@ -134,19 +134,3 @@ def _was_played_as_a_flick(journal_path: str) -> bool:
     return (lanes.is_a_flick_of_the_reorganized_library(Path(journal_path))
             or PHONES_FOLDER_FOR_GENAU in folders or lanes.genau_source() in folders)
 
-
-def _version_its_counts_are_kept_for(version: Path) -> Path:
-    filed = library_layout.place_filed_at(version)
-    is_an_ai_original = (filed.stage == library_layout.ORIGINALS and filed.made_by_a_model
-                         and filed.item_type == library_layout.VIDEOS)
-    return lanes.enhanced_of(version) if is_an_ai_original else version
-
-
-def played_video(journal_path: str) -> Path | None:
-    items = lanes.reorganized_items()
-    if items is not None:
-        return _version_kept_to_play(items, journal_path)
-    match journal_path.replace("\\", "/").split("/"):
-        case ["1_sorted", source, geometry, name]:
-            return config.SORTED_DIR.joinpath(source, geometry, name)
-    return library_video(journal_path)

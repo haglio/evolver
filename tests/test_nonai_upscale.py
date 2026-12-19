@@ -8,7 +8,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from app_support import funscript, video_probe
+from app_support import funscript, topaz, video_probe
 
 import config
 from tasks import nonai_encode, nonai_files, nonai_upscale
@@ -36,7 +36,6 @@ from util import (
     provenance,
     script_library,
     sidecar,
-    topaz,
     video_kind,
 )
 from util.media_files import partial_path
@@ -350,7 +349,7 @@ class TestRunStartsWhatYouAskedFor(unittest.TestCase):
             make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
             ask_for(overrides, "lagoon/0 unsorted/b.mp4")
 
-            stack, mocks = probes(is_running=True, image=str(config.FFMPEG))
+            stack, mocks = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, take_requests=True))
 
@@ -416,21 +415,6 @@ class TestRunStartsWhatYouAskedFor(unittest.TestCase):
             mocks["popen"].assert_not_called()
             assert request_of(overrides) is None
 
-    def test_new_ai_videos_still_waiting_go_first(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/b.mp4")
-
-            stack, mocks = probes()
-            with override_config(**overrides), stack:
-                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, take_requests=True,
-                                           ai_waiting=True))
-
-            assert (result.started, result.start_deferred) == ("", "ai_clips_waiting")
-            mocks["popen"].assert_not_called()
-            assert request_of(overrides).held_back == "ai_clips_waiting"
-
 
 class TestAnEncodeYouAskedForRunsOn(unittest.TestCase):
     def test_a_present_user_does_not_park_it(self):
@@ -464,7 +448,7 @@ class TestAnEncodeYouAskedForRunsOn(unittest.TestCase):
             overrides = library_overrides(root)
             _source, tmp, _out = write_job(root, overrides, on_request=True)
 
-            stack, mocks = probes(is_running=True, image=str(config.FFMPEG))
+            stack, mocks = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, stop=True))
 
@@ -484,7 +468,7 @@ class TestRunStopsAJob(unittest.TestCase):
             )
             make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "next.mp4")
 
-            stack, mocks = probes(is_running=True, image=str(config.FFMPEG))
+            stack, mocks = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True, stop=True))
 
@@ -803,7 +787,7 @@ class TestPresenceThrottle(unittest.TestCase):
             )
 
             stack, mocks = probes(is_running=True, idle_seconds=10_000.0, duration=None,
-                                  image=str(config.FFMPEG))
+                                  image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, presence_managed=True))
 
@@ -924,110 +908,6 @@ class TestThrottleToPresence(unittest.TestCase):
             assert passed_while_held
             assert answered == [""]
             mocks["suspend"].assert_not_called()
-
-
-class TestMakingWayForAiVideos(unittest.TestCase):
-    def test_a_running_encode_is_frozen_while_the_clips_upscale_and_thawed_after(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            write_job(root, overrides)
-
-            stack, mocks = probes(is_running=True)
-            with override_config(**overrides), stack, nonai_upscale.frozen_for_ai_videos():
-                frozen_during = [call.args for call in mocks["suspend"].call_args_list]
-                thawed_during = mocks["resume"].called
-
-            assert frozen_during == [(4242,)]
-            assert not thawed_during
-            mocks["resume"].assert_called_once_with(4242)
-
-    def test_an_encode_frozen_for_the_user_stays_frozen_after(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            write_job(root, overrides, suspended=True, suspended_at=time.time() - 30)
-
-            stack, mocks = probes(is_running=True)
-            with override_config(**overrides), stack, nonai_upscale.frozen_for_ai_videos():
-                pass
-
-            mocks["resume"].assert_not_called()
-            job = json.loads(overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
-            assert job["suspended"]
-
-    def test_there_is_nothing_to_freeze_without_an_encode_in_flight(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-
-            stack, mocks = probes()
-            with override_config(**overrides), stack, nonai_upscale.frozen_for_ai_videos():
-                pass
-
-            mocks["suspend"].assert_not_called()
-            mocks["resume"].assert_not_called()
-
-    def test_an_encode_that_has_ended_is_left_for_supervision_to_conclude(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            write_job(root, overrides)
-            record_before = overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8")
-
-            stack, mocks = probes(is_running=False)
-            with override_config(**overrides), stack, nonai_upscale.frozen_for_ai_videos():
-                pass
-
-            mocks["suspend"].assert_not_called()
-            assert overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8") == record_before
-
-    def test_the_user_leaving_does_not_thaw_it_until_the_clips_are_done(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            write_job(root, overrides)
-            answered = []
-            poll = threading.Thread(
-                target=lambda: answered.append(nonai_upscale.throttle_to_presence()),
-                daemon=True)
-
-            stack, mocks = probes(is_running=True, idle_seconds=10_000.0)
-            with override_config(**overrides), stack, nonai_upscale.frozen_for_ai_videos():
-                poll.start()
-                poll.join(timeout=10)
-                thawed_during = mocks["resume"].called
-
-            assert answered == [""]
-            assert not thawed_during
-
-    def test_the_encode_it_supervises_does_not_hold_the_clips_back(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            write_job(root, overrides)
-
-            stack, _ = probes(topaz_pids=(4242,))
-            with override_config(**overrides), stack:
-                assert not nonai_upscale.foreign_topaz_running()
-
-    def test_a_topaz_encode_it_did_not_start_holds_the_clips_back(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            write_job(root, overrides)
-
-            stack, _ = probes(topaz_pids=(4242, 31337))
-            with override_config(**overrides), stack:
-                assert nonai_upscale.foreign_topaz_running()
-
-    def test_the_log_gives_the_ai_videos_as_the_reason_for_the_pause(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            write_job(root, overrides)
-
-            stack, _ = probes(is_running=True)
-            with override_config(**overrides), stack, \
-                    self.assertLogs("tasks.nonai_encode", level="INFO") as logged, nonai_upscale.frozen_for_ai_videos():
-                pass
-
-            said = "\n".join(logged.output)
-            assert "AI videos" in said
-            assert "the user is back" not in said
-            assert "the machine is idle" not in said
 
 
 class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest.TestCase):
@@ -1353,7 +1233,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             )
 
             stack, mocks = probes(is_running=True, duration=1.0,
-                                  image=str(config.FFMPEG))
+                                  image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
@@ -1374,7 +1254,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
 
             overrides["NONAI_COOLDOWN_FILE"].unlink()
             write_job(root, overrides)
-            stack, _ = probes(is_running=True, image=str(config.FFMPEG))
+            stack, _ = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, stop=True))
             assert not overrides["NONAI_COOLDOWN_FILE"].exists()
@@ -1384,7 +1264,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             overrides = library_overrides(root)
             _source, tmp, _out = write_job(root, overrides)
 
-            stack, mocks = probes(is_running=True, image=str(config.FFMPEG), free_bytes=1)
+            stack, mocks = probes(is_running=True, image=topaz.ffmpeg(), free_bytes=1)
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 

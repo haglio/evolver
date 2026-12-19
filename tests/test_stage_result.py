@@ -6,7 +6,6 @@ from check_correspondence import CorrespondenceResult
 from check_duplicate_sizes import DuplicateSizesResult
 from tasks.bookmarks_sync import BookmarksSyncResult
 from tasks.clip_scripts import ClipScriptsResult
-from tasks.genau_deliver import GenauDeliverResult
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.origenerator_commands import DowntimeResult
 from tasks.prompt_scrape import PromptScrapeResult
@@ -15,8 +14,6 @@ from tasks.scene_scripts import SceneScriptsResult
 from tasks.scripts_sync import ScriptsSyncResult
 from tasks.sort import SortResult
 from tasks.stray_files import StrayFilesResult
-from tasks.unsent_videos import UnsentVideosResult
-from tasks.upscale import UpscaleResult
 from tasks.video_kinds import VideoKindsResult
 from tasks.watch_weights import WatchWeightsResult
 
@@ -31,9 +28,6 @@ WENT_WRONG_AND_WANTS_AN_EYE = (False, True)
                  id="stray files put right"),
     pytest.param(StrayFilesResult(reported=["example/notes one.txt"]), WENT_WRONG,
                  id="a stray file only reported"),
-    pytest.param(UnsentVideosResult(deleted=3), WENT_WELL, id="videos unsent"),
-    pytest.param(UnsentVideosResult(deleted=1, failed=1), WENT_WRONG,
-                 id="a copy of an unsent video that could not be deleted"),
     pytest.param(PromptScrapeResult(newly_scraped=4), WENT_WELL, id="prompts scraped"),
     pytest.param(PromptScrapeResult(newly_scraped=1, errors=1), WENT_WRONG,
                  id="a prompt scrape that errored"),
@@ -43,13 +37,6 @@ WENT_WRONG_AND_WANTS_AN_EYE = (False, True)
                  id="origenerator's downtime work started"),
     pytest.param(DowntimeResult(failed=True), WENT_WRONG,
                  id="origenerator's downtime command unanswered"),
-    pytest.param(UpscaleResult(processed=2), WENT_WELL, id="videos upscaled"),
-    pytest.param(UpscaleResult(processed=1, deferred_low_disk=True, pending_after_run=2),
-                 WANTS_AN_EYE, id="an upscale held back by low disk"),
-    pytest.param(UpscaleResult(failed=1, deferred_low_disk=True), WENT_WRONG_AND_WANTS_AN_EYE,
-                 id="an upscale that failed a video and was held back"),
-    pytest.param(GenauDeliverResult(delivered=2), WENT_WELL, id="flicks delivered"),
-    pytest.param(GenauDeliverResult(failed=1), WENT_WRONG, id="a flick that could not be delivered"),
     pytest.param(NonAiUpscaleResult(in_flight="example/scene one.mp4"), WENT_WELL,
                  id="a non-AI encode under way"),
     pytest.param(NonAiUpscaleResult(deferred_low_disk=True), WANTS_AN_EYE,
@@ -60,9 +47,9 @@ WENT_WRONG_AND_WANTS_AN_EYE = (False, True)
                  WENT_WRONG_AND_WANTS_AN_EYE, id="a non-AI encode that died while held back"),
     pytest.param(CorrespondenceResult(sorted_count=2, upscale_count=2), WENT_WELL,
                  id="the sorted and upscaled videos correspond"),
-    pytest.param(CorrespondenceResult(sorted_count=2, upscale_count=1,
-                                      orphan_sorted=["example/video one.mp4"]), WENT_WRONG,
-                 id="a sorted video with no upscale"),
+    pytest.param(CorrespondenceResult(sorted_count=1, upscale_count=2,
+                                      orphan_upscales=["example/video one_topaz.mp4"]), WENT_WRONG,
+                 id="an enhanced video with no original"),
     pytest.param(WatchWeightsResult(stamped=3), WENT_WELL, id="watching summed"),
     pytest.param(WatchWeightsResult(write_errors=1), WENT_WRONG, id="a sidecar that could not be written"),
     pytest.param(WatchWeightsResult(gallery_untold=True), WENT_WRONG,
