@@ -36,7 +36,6 @@ class PromptScrapeResult(StageResult):
     newly_scraped: int = 0
     already_scraped: int = 0
     skipped_failed: int = 0
-    waiting: int = 0
     no_scrape_strat: int = 0
     errors: int = 0
     handed_over: int = 0
@@ -75,6 +74,7 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
 
     waiting = (_from_sites_today(sorted_dir) if reorganized_items is None
                else _from_sites_in_a_reorganized_library(reorganized_items))
+    waits_for_a_signed_in_read = 0
     for source, video, upscale in waiting:
         strategy = strategies.get(source)
         if strategy is None:
@@ -92,7 +92,7 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
         try:
             payload = strategy(video)
         except WaitsForTheNextRun as waits:
-            result.waiting += 1
+            waits_for_a_signed_in_read += 1
             log.info("The record of %s waits for a later run: %s", video, waits.reason)
             continue
         except Exception as exc:
@@ -113,7 +113,7 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
         result.newly_scraped,
         result.already_scraped,
         result.skipped_failed,
-        result.waiting,
+        waits_for_a_signed_in_read,
         result.no_scrape_strat,
         result.errors,
         result.handed_over,

@@ -15,7 +15,7 @@ from tasks.origenerator_commands import Handed
 from tests.gallery_fakes import FakeGallery, a_gallery_of, kept_at
 from tests.temp_helpers import override_config, touch_video, workspace_temp_dir
 from util.scraped_records import ScrapedRecords
-from util.signed_in_pages import IN_USE, SIGNED_OUT, WaitsForTheNextRun
+from util.signed_in_pages import IN_USE, NO_PROFILE, SIGNED_OUT, WaitsForTheNextRun
 
 _A_REAL_PAGE_WITH_NO_PROMPT = "<html></html>"
 
@@ -775,16 +775,18 @@ class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
         TestPromptScrape._override, TestPromptScrape._upscale, TestPromptScrape._run)
     _fetch_dom_text_only = staticmethod(TestPromptScrape._fetch_dom_text_only)
 
-    def test_it_is_counted_as_waiting_and_is_not_marked_failed(self):
+    def test_it_waits_for_a_later_run_saying_why_and_is_not_marked_failed(self):
         with workspace_temp_dir() as root:
             sorted_dir, _metadata_dir = self._dirs(root)
             self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
 
-            result = self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
-                               signed_in=FakeSignedInPages(waits=IN_USE))
+            with self.assertLogs(level="INFO") as logged:
+                result = self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
+                                   signed_in=FakeSignedInPages(waits=IN_USE))
 
             upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
-            assert (result.ok, result.waiting, result.errors) == (True, 1, 0)
+            assert (result.ok, result.newly_scraped, result.errors) == (True, 0, 0)
+            assert IN_USE in "\n".join(logged.output)
             assert not self.staged.failed(upscale)
 
     def test_it_is_read_on_a_later_run(self):
@@ -821,6 +823,7 @@ class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
             sorted_dir, _metadata_dir = self._dirs(root)
             self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
 
-            result = self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT)
+            with self.assertLogs(level="INFO") as logged:
+                self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT)
 
-            assert result.waiting == 1, "the tests' own haglio folder holds no signed-in Chrome"
+            assert NO_PROFILE in "\n".join(logged.output), "the tests' own haglio folder holds no signed-in Chrome"
