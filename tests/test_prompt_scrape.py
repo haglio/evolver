@@ -808,11 +808,13 @@ class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
             sorted_dir, _metadata_dir = self._dirs(root)
             self._make_video(sorted_dir, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
 
-            self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
-                      signed_in=FakeSignedInPages())
+            with self.assertLogs(level="ERROR") as logged:
+                self._run(root, lambda *a, **k: _A_REAL_PAGE_WITH_NO_PROMPT,
+                          signed_in=FakeSignedInPages())
 
             upscale = self._upscale(root, "portrait", config.PROVIDER_SOURCE, "abc")
-            assert "signed in" in self.staged.why_it_failed(upscale)
+            assert self.staged.failed(upscale)
+            assert "read signed out and signed in" in "\n".join(logged.output)
 
     def test_by_default_the_chrome_signed_in_to_the_site_is_the_one_read(self):
         with workspace_temp_dir() as root:
