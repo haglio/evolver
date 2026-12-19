@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app_support.recorded_geometry import RECORDED_GEOMETRY, geometry_recorded_in
+from app_support.recorded_geometry import geometry_entries, geometry_recorded_in
 from app_support.video_kind import TYPES
 from shared_ui.geometry import GEOMETRIES
 
@@ -29,18 +29,17 @@ def _block(payload: dict) -> dict:
 
 
 def stamped(payload: dict, video_kind: str) -> dict:
-    return _recorded(payload, FIELD, _one_of(TYPES, video_kind, "a video type"))
+    return _recorded(payload, {FIELD: _one_of(TYPES, video_kind, "a video type")})
 
 
 def timed(payload: dict, duration_seconds: float) -> dict:
     if duration_seconds < 0:
         raise ValueError(f"not a running time: {duration_seconds!r}")
-    return _recorded(payload, DURATION_FIELD, float(duration_seconds))
+    return _recorded(payload, {DURATION_FIELD: float(duration_seconds)})
 
 
 def with_geometry(payload: dict, geometry: str) -> dict:
-    return _recorded(payload, RECORDED_GEOMETRY,
-                     _one_of(GEOMETRIES, geometry, "a geometry"))
+    return _recorded(payload, geometry_entries(_one_of(GEOMETRIES, geometry, "a geometry")))
 
 
 def _one_of(words: tuple[str, ...], word: str, what: str) -> str:
@@ -49,5 +48,5 @@ def _one_of(words: tuple[str, ...], word: str, what: str) -> str:
     return word
 
 
-def _recorded(payload: dict, field: str, value) -> dict:
-    return {**payload, BLOCK: {**_block(payload), field: value}}
+def _recorded(payload: dict, fields: dict) -> dict:
+    return {**payload, BLOCK: {**_block(payload), **fields}}

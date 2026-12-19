@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from app_support import video_ids, watch_weights
+from app_support.recorded_geometry import GEOMETRY_KEYS
 from app_support.video_kind import EXCERPT, TYPES
 from shared_ui.geometry import GEOMETRIES, PORTRAIT
 
@@ -76,7 +77,7 @@ class TheLibraryRecord(unittest.TestCase):
     def test_the_kind_the_running_time_and_the_geometry_sit_where_it_says(self):
         stamped = video_kind.with_geometry(
             video_kind.timed(video_kind.stamped({}, EXCERPT), 12.5), PORTRAIT)
-        own = {video_kind.FIELD, video_kind.DURATION_FIELD, video_kind.RECORDED_GEOMETRY}
+        own = {video_kind.FIELD, video_kind.DURATION_FIELD, *GEOMETRY_KEYS}
 
         assert set(stamped[video_kind.BLOCK]) == own
         declared = self.record["blocks"][video_kind.BLOCK]["fields"]

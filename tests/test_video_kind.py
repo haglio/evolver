@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 import pytest
+from app_support.recorded_geometry import RECORDED_GEOMETRY
 from app_support.video_kind import EXCERPT, FULL_LENGTH
 
 from util import geometries, video_kind
@@ -59,14 +60,15 @@ class TestTheGeometry(unittest.TestCase):
         assert video_kind.geometry_of({}) == ""
 
     def test_a_word_that_is_neither_geometry_reads_as_nothing(self):
-        assert video_kind.geometry_of({"video": {video_kind.RECORDED_GEOMETRY: geometries.UNKNOWN}}) == ""
+        assert video_kind.geometry_of({"video": {RECORDED_GEOMETRY: geometries.UNKNOWN}}) == ""
 
     def test_giving_a_geometry_keeps_the_rest_of_the_block_and_the_payload(self):
         payload = {"video": {"type": EXCERPT}, "version": {"group": "g"}}
 
         with_geometry = video_kind.with_geometry(payload, geometries.LANDSCAPE)
 
-        assert with_geometry == {"video": {"type": EXCERPT, video_kind.RECORDED_GEOMETRY: geometries.LANDSCAPE}, "version": {"group": "g"}}
+        assert with_geometry == {"video": {"type": EXCERPT, "geometry": geometries.LANDSCAPE,
+                                           "orientation": geometries.LANDSCAPE}, "version": {"group": "g"}}
         assert payload == {"video": {"type": EXCERPT}, "version": {"group": "g"}}
 
     def test_the_third_answer_is_never_written_down(self):
