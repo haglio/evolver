@@ -1283,6 +1283,26 @@ class TestRunSupervisesAJob(unittest.TestCase):
             assert not overrides["NONAI_SKIP_LIST"].exists()
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
 
+    def test_an_encode_that_died_partway_logs_the_last_words_its_ffmpeg_wrote(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            write_job(root, overrides, expected=100.0)
+            overrides["NONAI_FFMPEG_LOG"].write_text(
+                "[tvai_fi @ 01] an early warning\n"
+                + "".join(f"frame={n} time=00:00:{n:02d}\r" for n in range(30))
+                + "\n[tvai_fi @ 01] the graphics card ran out of memory\n",
+                encoding="utf-8")
+
+            stack, _mocks = probes(is_running=False, duration=42.0)
+            with override_config(**overrides), stack, \
+                    self.assertLogs("tasks.nonai_encode", level="ERROR") as logged:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            said = "\n".join(logged.output)
+            assert "frame=29 time=00:00:29" in said
+            assert "the graphics card ran out of memory" in said
+            assert "frame=3 " not in said
+
     def test_an_encode_the_computer_or_pcloud_restarted_under_starts_over_without_counting_as_failed(self):
         for restarted in ("computer_started_at", "pcloud_started_at"):
             with self.subTest(restarted), workspace_temp_dir() as root:
@@ -1294,7 +1314,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
 
                 stack, _mocks = probes(is_running=False, duration=80.0, **{restarted: 10.0**9})
                 with override_config(**overrides), stack, \
-                        self.assertNoLogs("tasks.nonai_upscale", level="ERROR"):
+                        self.assertNoLogs("tasks", level="ERROR"):
                     result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
                 assert result.failed == ""

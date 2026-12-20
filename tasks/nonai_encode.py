@@ -140,6 +140,26 @@ def terminate_ffmpeg(pid: int, reason: str) -> None:
         log.warning("Job pid %d is no longer ffmpeg; treating the encode as ended.", pid)
 
 
+def report_died_partway(source: Path, actual: float | None, expected: float | None) -> None:
+    log.error("Non-AI enhancement did not complete (%s): output covers %s of expected %.1fs. "
+              "Its ffmpeg last wrote: %s",
+              source, f"{actual:.1f}s" if actual else "none", expected or 0.0,
+              _last_words())
+
+
+def _ffmpeg_log() -> Path:
+    return config.NONAI_FFMPEG_LOG
+
+
+def _last_words(lines: int = 3) -> str:
+    try:
+        written = _ffmpeg_log().read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "none"
+    said = [line.strip() for line in written.replace("\r", "\n").splitlines() if line.strip()]
+    return " | ".join(said[-lines:]) or "none"
+
+
 def delete_tmp(tmp: Path) -> None:
     try:
         tmp.unlink(missing_ok=True)
@@ -150,7 +170,7 @@ def delete_tmp(tmp: Path) -> None:
 
 def launch(source: Path, tmp: Path, geometry: str) -> int:
     ffmpeg, *arguments = topaz.command(source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometry))
-    with open(config.NONAI_FFMPEG_LOG, "w", encoding="utf-8") as ffmpeg_log:
+    with open(_ffmpeg_log(), "w", encoding="utf-8") as ffmpeg_log:
         proc = subprocess.Popen(
             [ffmpeg, *_LOG_WARNINGS_AND_PROGRESS_ONLY, *arguments],
             env=topaz.environment(),
