@@ -282,8 +282,7 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         nonai_encode.delete_tmp(tmp)
         nonai_job.take_back_attempt(files.attempts, queue_key(source))
         return Conclusion()
-    log.error("Non-AI enhancement did not complete (%s): output covers %s of expected %.1fs.",
-              source, f"{actual:.1f}s" if actual else "none", expected or 0.0)
+    nonai_encode.report_died_partway(source, actual, expected)
     nonai_encode.delete_tmp(tmp)
     if nonai_job.attempts_of(files.attempts, queue_key(source)) >= settings.max_attempts:
         add_to_skip_list(files.skip_list, source,
