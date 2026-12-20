@@ -70,12 +70,6 @@ class TestTheGeometry(unittest.TestCase):
                                  "version": {"group": "g"}}
         assert payload == {"video": {"type": EXCERPT}, "version": {"group": "g"}}
 
-    def test_giving_a_geometry_to_a_record_saved_under_the_old_word_takes_the_old_word_out(self):
-        payload = {"video": {"type": EXCERPT, "orientation": geometries.PORTRAIT}}
-
-        assert video_kind.with_geometry(payload, geometries.LANDSCAPE) == {
-            "video": {"type": EXCERPT, "geometry": geometries.LANDSCAPE}}
-
     def test_the_third_answer_is_never_written_down(self):
         with pytest.raises(ValueError, match="not a geometry: 'unknown'"):
             video_kind.with_geometry({}, geometries.UNKNOWN)

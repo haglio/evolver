@@ -7,8 +7,6 @@ from pathlib import Path
 
 from app_support import library_layout
 from app_support.kino_folder import is_ai_video
-from app_support.mirrored_tree import records_under
-from app_support.recorded_geometry import said_with_the_word_geometry
 from app_support.video_kind import classify, free_kind
 
 import config
@@ -57,13 +55,11 @@ class VideoKindsResult(StageResult):
     skipped: int = 0
     deferred: int = 0
     pruned: int = 0
-    said_with_the_word_geometry: int = 0
 
 
 def run(probe=duration_seconds, geometry_probe=geometry_of) -> VideoKindsResult:
     log.info("=== Stage: record video kinds ===")
     result = VideoKindsResult()
-    result.said_with_the_word_geometry = _say_geometry_in_every_record()
     measurements = _Measurements(config.VIDEO_KIND_PROBES_PER_RUN, config.CLOUD_DRIVE_PROBES_PER_RUN)
     for listed in _library_videos():
         free = free_kind(genau=listed.genau, excerpt=listed.clip)
@@ -108,24 +104,10 @@ def run(probe=duration_seconds, geometry_probe=geometry_of) -> VideoKindsResult:
             result.already += 1
     result.pruned = orphaned_records.prune()
     log.info(
-        "Video kinds: recorded %d, already known %d, skipped %d, deferred %d, pruned %d, "
-        "said with the word geometry %d.",
+        "Video kinds: recorded %d, already known %d, skipped %d, deferred %d, pruned %d.",
         result.recorded, result.already, result.skipped, result.deferred, result.pruned,
-        result.said_with_the_word_geometry,
     )
     return result
-
-
-def _say_geometry_in_every_record() -> int:
-    root = Path(config.METADATA_DIR)
-    if not root.is_dir():
-        return 0
-    return sum(sidecar.update(record, _with_the_word_geometry) is not None for record in records_under(root))
-
-
-def _with_the_word_geometry(current: dict) -> dict | None:
-    renamed = said_with_the_word_geometry(current)
-    return renamed if renamed is not current else None
 
 
 def _geometry_measured(video: Path, geometry_probe) -> str:
