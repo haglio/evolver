@@ -71,7 +71,7 @@ def _shown(path: Path) -> str:
 def _in_a_reorganized_library(items: Path) -> CorrespondenceResult:
     originals = [video for video in sorted(library_videos(items / library_layout.ORIGINALS))
                  if _is_enhanced_when_kept(library_layout.place_filed_at(video))]
-    enhanced_when_kept = {lanes.enhanced_of(video) for video in originals}
+    enhanced_when_kept = {library_layout.enhanced_copy_of(video) for video in originals}
     found = {False: _Found(), True: _Found()}
     orphan_upscales: list[str] = []
     made: dict[bool, dict[str, list[str]]] = {False: {}, True: {}}

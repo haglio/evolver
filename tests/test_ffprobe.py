@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
-from fractions import Fraction
 from pathlib import Path
 
 import pytest
 from app_support import testing
 
-from util.ffprobe import frame_rate, geometry_of, has_sound, video_dimensions, videoai_tag
+from util.ffprobe import geometry_of, video_dimensions, videoai_tag
 
 GEOMETRY = "stream=width,height:stream_tags=rotate"
 
@@ -16,24 +15,6 @@ GEOMETRY = "stream=width,height:stream_tags=rotate"
 def answering():
     with ExitStack() as stack:
         yield lambda answers: stack.enter_context(testing.ffprobe_answering(answers))
-
-
-def _first_command(ffprobe) -> list[str]:
-    return ffprobe.call_args_list[0].args[0]
-
-
-def test_the_first_video_streams_rate_is_read_exactly(answering):
-    ffprobe = answering({"stream=r_frame_rate": "30000/1001"})
-
-    assert frame_rate(Path("x.mp4")) == Fraction(30000, 1001)
-    assert "-select_streams" in _first_command(ffprobe)
-
-
-@pytest.mark.parametrize("said", ["", "N/A", "0/0"])
-def test_a_rate_ffprobe_cannot_read_is_unknown(answering, said):
-    answering({"stream=r_frame_rate": said})
-
-    assert frame_rate(Path("x.mp4")) is None
 
 
 def test_the_topaz_tag_names_the_models_used(answering):
@@ -83,22 +64,8 @@ def test_no_dimensions_when_one_is_missing_or_not_a_number(answering, said):
     assert video_dimensions(Path("x.mp4")) is None
 
 
-def test_a_file_with_an_audio_stream_has_sound(answering):
-    ffprobe = answering({"stream=codec_type": "audio"})
-
-    assert has_sound(Path("x.mp4"))
-    assert _first_command(ffprobe)[_first_command(ffprobe).index("-select_streams") + 1] == "a"
-
-
-def test_a_file_with_no_audio_stream_has_none(answering):
-    answering({})
-
-    assert not has_sound(Path("x.mp4"))
-
-
 def test_a_missing_ffprobe_is_no_answer_not_a_crash():
     with testing.ffprobe_missing():
         assert video_dimensions(Path("x.mp4")) is None, "Evolver runs windowless, with no console to show a crash in"
         assert geometry_of(Path("x.mp4")) == "unknown"
         assert videoai_tag(Path("x.mp4")) == ""
-        assert not has_sound(Path("x.mp4"))

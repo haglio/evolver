@@ -115,17 +115,12 @@ def source_enhanced_when_kept(filed: library_layout.Place, genau_source: str) ->
     return source_of(filed, genau_source)
 
 
-def enhanced_of(original: Path) -> Path | None:
-    filed = library_layout.filed_again(original, stage=library_layout.ENHANCED)
-    return None if filed is None else filed.with_name(f"{upscaled_stem(Path(original).stem)}.mp4")
-
-
 def _ai_videos_of_a_reorganized_library(items: Path) -> Iterator[AiVideo]:
     for video, filed in sorted(kept_to_play(items)):
         source = source_of(filed, genau_source())
         if filed.stage != library_layout.ORIGINALS or not filed.made_by_a_model or source is None:
             continue
-        yield AiVideo(video, source, filed.geometry, enhanced_of(video))
+        yield AiVideo(video, source, filed.geometry, library_layout.enhanced_copy_of(video))
 
 
 def upscale_folders() -> tuple[Path, ...]:
@@ -144,10 +139,6 @@ def filed_in_kino(library_relative: Path) -> tuple[str, str] | None:
         case (geometry, source, _, *_):
             return geometry, source
     return None
-
-
-def genau_sound_of(flick: Path) -> Path:
-    return library_layout.sound_of(flick) or config.GENAU_AUDIO_DIR / f"{flick.stem}.mp3"
 
 
 def is_a_flick_of_the_reorganized_library(item: Path) -> bool:
