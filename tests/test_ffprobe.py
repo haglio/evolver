@@ -42,6 +42,14 @@ def test_the_topaz_tag_names_the_models_used(answering):
     assert videoai_tag(Path("x.mp4")) == "Enhanced using iris-2"
 
 
+def test_the_topaz_tag_is_read_as_written_though_it_holds_a_comma(answering):
+    ffprobe = answering({"format_tags=videoai": "Processed using a, keeping b"})
+
+    assert videoai_tag(Path("x.mp4")) == "Processed using a, keeping b"
+    command = ffprobe.call_args_list[0].args[0]
+    assert command[command.index("-of") + 1] == "default=noprint_wrappers=1:nokey=1"
+
+
 def test_an_untagged_video_reads_as_empty(answering):
     answering({})
 
