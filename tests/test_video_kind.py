@@ -51,9 +51,8 @@ class TestTheRunningTime(unittest.TestCase):
 
 
 class TestTheGeometry(unittest.TestCase):
-    def test_reads_the_geometry_off_the_video_block_under_either_word_it_is_recorded_by(self):
-        for key in ("geometry", "orientation"):
-            assert video_kind.geometry_of({"video": {key: geometries.PORTRAIT}}) == geometries.PORTRAIT
+    def test_reads_the_geometry_off_the_video_block(self):
+        assert video_kind.geometry_of({"video": {RECORDED_GEOMETRY: geometries.PORTRAIT}}) == geometries.PORTRAIT
 
     def test_a_sidecar_that_records_none_reads_as_nothing(self):
         assert video_kind.geometry_of({"video": {"type": EXCERPT}}) == ""
@@ -67,9 +66,15 @@ class TestTheGeometry(unittest.TestCase):
 
         with_geometry = video_kind.with_geometry(payload, geometries.LANDSCAPE)
 
-        assert with_geometry == {"video": {"type": EXCERPT, "geometry": geometries.LANDSCAPE,
-                                           "orientation": geometries.LANDSCAPE}, "version": {"group": "g"}}
+        assert with_geometry == {"video": {"type": EXCERPT, "geometry": geometries.LANDSCAPE},
+                                 "version": {"group": "g"}}
         assert payload == {"video": {"type": EXCERPT}, "version": {"group": "g"}}
+
+    def test_giving_a_geometry_to_a_record_saved_under_the_old_word_takes_the_old_word_out(self):
+        payload = {"video": {"type": EXCERPT, "orientation": geometries.PORTRAIT}}
+
+        assert video_kind.with_geometry(payload, geometries.LANDSCAPE) == {
+            "video": {"type": EXCERPT, "geometry": geometries.LANDSCAPE}}
 
     def test_the_third_answer_is_never_written_down(self):
         with pytest.raises(ValueError, match="not a geometry: 'unknown'"):
