@@ -246,6 +246,8 @@ SENTENCES: dict[str, Sentence] = {
         Count("deferred", "left for the next run"),
         Count("pruned", "sidecars removed because their video is gone",
               "sidecar removed because its video is gone", kind=DONE),
+        Count("said_with_the_word_geometry", "sidecars now saying geometry where they said orientation",
+              "sidecar now saying geometry where it said orientation", kind=DONE),
     )),
     "fit_videos": Sentence((
         Count("measured", "measured", kind=DONE),

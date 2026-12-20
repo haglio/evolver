@@ -6,6 +6,7 @@ from pathlib import Path
 from app_support import library_layout
 from app_support.video_kind import EXCERPT, FULL_LENGTH, GENAU_FLICK
 
+import config
 from tasks import video_kinds
 from tests.temp_helpers import (
     LaneLibrary,
@@ -623,3 +624,25 @@ def test_in_a_reorganized_library_the_folder_a_non_ai_video_is_filed_in_says_its
     assert [recorded_kind(recorded[clip]), recorded_kind(recorded[whole])] == [EXCERPT, FULL_LENGTH]
     assert [video_kind.geometry_of(recorded[clip]), video_kind.geometry_of(recorded[whole])] == [
         "portrait", "landscape"]
+
+
+class TestSayingGeometryInEveryRecord(unittest.TestCase):
+    def test_every_record_saved_under_the_old_word_is_said_with_the_word_geometry(self):
+        with workspace_temp_dir() as root:
+            lib = LaneLibrary(root)
+            with lib.config(GENAU_SOURCE):
+                video = touch_video(lib.non_ai / "bucket" / "scene one.mp4")
+                listed = sidecar.sidecar_path(video)
+                write_sidecar(listed, {"video": {"orientation": geometries.PORTRAIT, "type": FULL_LENGTH,
+                                                 "duration_seconds": 1800.0}})
+                unlisted = Path(config.METADATA_DIR) / "trash" / "videos" / "scene two.json"
+                write_sidecar(unlisted, {"video": {"orientation": geometries.LANDSCAPE},
+                                         "watch": {"skips": 2}})
+
+                result = video_kinds.run(probe=_refuses_to_be_called, geometry_probe=_refuses_to_be_called)
+
+                assert sidecar.read(listed) == {"video": {"geometry": geometries.PORTRAIT, "type": FULL_LENGTH,
+                                                          "duration_seconds": 1800.0}}
+                assert sidecar.read(unlisted) == {"video": {"geometry": geometries.LANDSCAPE},
+                                                  "watch": {"skips": 2}}
+            assert result.said_with_the_word_geometry == 2
