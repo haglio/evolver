@@ -124,26 +124,29 @@ def test_a_vr_arrival_is_filed_under_the_projection_its_name_says_without_being_
     assert result.moved == 2
 
 
-def test_a_flick_that_arrives_with_sound_has_its_sound_saved_once(tmp_path):
+def test_a_flick_that_arrives_is_handed_on_to_have_the_sound_it_lacks_saved(tmp_path):
     cut = "flicks/2D/{}/non_AI/genaumacher/other"
     _waiting(tmp_path, "flick one.mp4", cut)
-    _waiting(tmp_path, "flick two.mp4", cut)
-    its_sound = tmp_path / "audio/non_trash" / cut.format("landscape")
-    (its_sound / "flick two.mp3").parent.mkdir(parents=True)
-    (its_sound / "flick two.mp3").write_bytes(b"its sound")
     saved = []
 
-    with patch("util.genau_flicks.has_sound", return_value=True),             patch("util.genau_flicks.save_as_mp3", side_effect=lambda flick, mp3: saved.append((flick, mp3))):
+    with patch("util.genau_flicks.flick_sound.save_the_sound_it_lacks", side_effect=saved.append):
         arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape")
 
-    assert saved == [(tmp_path / "items/originals" / cut.format("landscape") / "flick one.mp4",
-                      its_sound / "flick one.mp3")]
+    assert saved == [tmp_path / "items/originals" / cut.format("landscape") / "flick one.mp4"]
+
+
+def test_a_flick_whose_sound_could_not_be_saved_is_still_filed(tmp_path):
+    _waiting(tmp_path, "flick one.mp4", "flicks/2D/{}/non_AI/genaumacher/other")
+
+    with patch("util.genau_flicks.flick_sound.save_the_sound_it_lacks", side_effect=OSError("no ffmpeg")):
+        assert arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape").moved == 1
 
 
 def test_a_video_that_arrives_is_never_asked_for_its_sound(tmp_path):
     _waiting(tmp_path)
 
-    with patch("util.genau_flicks.has_sound", side_effect=AssertionError("a video keeps no sound of its own")):
+    with patch("util.genau_flicks.flick_sound.save_the_sound_it_lacks",
+               side_effect=AssertionError("a video keeps no sound of its own")):
         assert arrivals.run(tmp_path / "items", geometry_of=lambda video: "landscape").moved == 1
 
 

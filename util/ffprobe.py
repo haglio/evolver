@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from fractions import Fraction
 from pathlib import Path
 
 from app_support import video_probe
@@ -8,7 +7,7 @@ from shared_ui.geometry import geometry_of_size
 
 from util import geometries
 
-__all__ = ["ANSWERING", "duration_seconds", "frame_rate", "geometry_of", "has_sound", "video_dimensions", "videoai_tag"]
+__all__ = ["ANSWERING", "duration_seconds", "geometry_of", "video_dimensions", "videoai_tag"]
 
 
 ANSWERING = video_probe.BEHIND_HIM.saying_no_answer()
@@ -33,16 +32,5 @@ def geometry_of(file: Path, prober: video_probe.Prober = video_probe.BEHIND_HIM)
     return geometry_of_size(width, height)
 
 
-def frame_rate(file: Path) -> Fraction | None:
-    try:
-        return Fraction(video_probe.stream_entries(file, "stream=r_frame_rate"))
-    except (ValueError, ZeroDivisionError):
-        return None
-
-
 def videoai_tag(file: Path, prober: video_probe.Prober = video_probe.BEHIND_HIM) -> str:
     return prober.format_tag(file, "videoai")
-
-
-def has_sound(file: Path) -> bool:
-    return "audio" in video_probe.ffprobe(["-select_streams", "a", "-show_entries", "stream=codec_type", str(file)])
