@@ -198,11 +198,8 @@ def _lines(x0: np.ndarray, y0: np.ndarray, x1: np.ndarray, y1: np.ndarray) -> li
         x0.tolist(), y0.tolist(), x1.tolist(), y1.tolist(), strict=True)]
 
 
-def _paint_band(painter: QPainter, plot: _Plot, columns: _PixelColumns, row: int,
-                color: QColor):
-    xs = columns.x
-    top = columns.mean[row]
-    floor = columns.mean[row - 1] if row else np.zeros_like(xs)
+def _paint_band(painter: QPainter, plot: _Plot, xs: np.ndarray, floor: np.ndarray,
+                top: np.ndarray, color: QColor):
     fill = QColor(color)
     fill.setAlpha(BAND_ALPHA)
     painter.setBrush(fill)
@@ -211,15 +208,26 @@ def _paint_band(painter: QPainter, plot: _Plot, columns: _PixelColumns, row: int
 
 
 def _paint_band_top(painter: QPainter, plot: _Plot, columns: _PixelColumns, row: int,
-                    color: QColor):
+                    floor: np.ndarray, color: QColor):
     painter.setPen(QPen(color, 1))
-    upper = plot.y_of(columns.highest[row])
-    lower = plot.y_of(columns.lowest[row])
+
+    def y_of(own_seconds: np.ndarray) -> np.ndarray:
+        return plot.y_of(np.minimum(floor + own_seconds, plot.y_max))
+
+    upper = y_of(columns.highest[row])
+    lower = y_of(columns.lowest[row])
     moved = lower - upper >= 1.0
     _draw_vertical_lines(
         painter, _lines(columns.x[moved], upper[moved], columns.x[moved], lower[moved]))
-    painter.drawLines(_lines(columns.x[:-1], plot.y_of(columns.last[row][:-1]),
-                             columns.x[1:], plot.y_of(columns.first[row][1:])))
+    painter.drawLines(_lines(columns.x[:-1], y_of(columns.last[row])[:-1],
+                             columns.x[1:], y_of(columns.first[row])[1:]))
+
+
+def _paint_average_top(painter: QPainter, plot: _Plot, xs: np.ndarray, top: np.ndarray,
+                       color: QColor):
+    painter.setPen(QPen(color, 1))
+    ys = plot.y_of(top)
+    painter.drawLines(_lines(xs[:-1], ys[:-1], xs[1:], ys[1:]))
 
 
 def _draw_vertical_lines(painter: QPainter, lines: list[QLineF]):
@@ -305,12 +313,18 @@ class StackedAreaChart(QWidget):
         return max(tallest * 1.15, 1.0)
 
     def _paint_bands(self, painter: QPainter, plot: _Plot):
-        heights = np.minimum(np.cumsum(plot.series, axis=0), plot.y_max)
-        columns = _PixelColumns.of(plot.x_of(plot.started), heights, self.devicePixelRatioF())
+        columns = _PixelColumns.of(plot.x_of(plot.started), plot.series, self.devicePixelRatioF())
+        stacked = np.cumsum(columns.mean, axis=0)
+        floors = stacked - columns.mean
+        tops = np.minimum(stacked, plot.y_max)
         for row, stage_key in enumerate(ALL_STAGES):
             color = STAGE_COLORS[stage_key]
-            _paint_band(painter, plot, columns, row, color)
-            _paint_band_top(painter, plot, columns, row, color)
+            floor = np.minimum(floors[row], plot.y_max)
+            _paint_band(painter, plot, columns.x, floor, tops[row], color)
+            if self._mode == "averages":
+                _paint_average_top(painter, plot, columns.x, tops[row], color)
+            else:
+                _paint_band_top(painter, plot, columns, row, floor, color)
 
     def _paint_limit_line(self, painter: QPainter, plot: _Plot):
         font = QFont()

@@ -347,6 +347,32 @@ class TestAYearOfRuns:
 
         assert slowest < _SECONDS_WINDOWS_WAITS_BEFORE_CALLING_A_WINDOW_NOT_RESPONDING
 
+    def test_a_slow_run_of_one_step_draws_its_line_in_that_steps_color_not_the_top_steps(
+            self):
+        lowest_step, top_step = ALL_STAGES[0], ALL_STAGES[-1]
+        image = _render(StackedAreaChart(_every_ten_minutes(**{
+            lowest_step: np.tile([0.0, 300.0], _A_YEAR_OF_RUNS // 2),
+            top_step: np.full(_A_YEAR_OF_RUNS // 2 * 2, 0.002),
+        })), 1000, 560)
+
+        def pen_pixels(step: str) -> int:
+            pen = STAGE_COLORS[step].getRgb()[:3]
+            return sum(1 for y in range(image.height()) for x in range(PLOT_LEFT, 1000 - 200)
+                       if _rgb(image, x, y) == pen)
+
+        assert pen_pixels(top_step) < 200
+        assert pen_pixels(lowest_step) > 1000
+
+    def test_averages_draws_only_each_steps_average_with_no_vertical_lines(self):
+        chart = StackedAreaChart(_every_ten_minutes(**{
+            ALL_STAGES[0]: np.tile([0.0, 300.0], _A_YEAR_OF_RUNS // 2)}))
+        chart.set_mode("averages")
+
+        with patch("gui.stats_window._draw_vertical_lines") as draw:
+            _render(chart, 1000, 560)
+
+        assert all(not call.args[1] for call in draw.call_args_list)
+
     def test_a_year_of_runs_is_gathered_into_no_more_points_than_the_chart_has_pixels_across(
             self):
         width = 760
