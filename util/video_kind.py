@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-from app_support.recorded_geometry import (
-    geometry_entries,
-    geometry_recorded_in,
-    said_with_the_word_geometry,
-)
+from app_support.recorded_geometry import geometry_entries, geometry_recorded_in
 from app_support.video_kind import TYPES
 from shared_ui.geometry import GEOMETRIES
 
@@ -43,8 +39,7 @@ def timed(payload: dict, duration_seconds: float) -> dict:
 
 
 def with_geometry(payload: dict, geometry: str) -> dict:
-    return _recorded(said_with_the_word_geometry(payload),
-                     geometry_entries(_one_of(GEOMETRIES, geometry, "a geometry")))
+    return _recorded(payload, geometry_entries(_one_of(GEOMETRIES, geometry, "a geometry")))
 
 
 def _one_of(words: tuple[str, ...], word: str, what: str) -> str:
