@@ -41,7 +41,7 @@ def frame_rate(file: Path) -> Fraction | None:
 
 
 def videoai_tag(file: Path, prober: video_probe.Prober = video_probe.BEHIND_HIM) -> str:
-    return prober.format_entries(file, "format_tags=videoai")
+    return prober.format_tag(file, "videoai")
 
 
 def has_sound(file: Path) -> bool:
