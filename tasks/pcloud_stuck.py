@@ -16,7 +16,6 @@ from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 from app_support.threading_utils import wait_until
 
 from tasks.pcloud_place import THE_TOP_OF_THE_DRIVE, Place, read_only
-from util import media_files
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -167,8 +166,7 @@ class Pcloud(running.Pcloud):
 
     def start_if_stopped(self, items: Path) -> bool:
         started: list[bool] = []
-        folders = [*media_files.folders_linked_inside(items), *where_pcloud_drive_shows_pcloud()]
-        self._bring_up(folders, app=self, log=log.info,
+        self._bring_up([items, *where_pcloud_drive_shows_pcloud()], app=self, log=log.info,
                        on_starting=lambda: started.append(True), canceled=lambda: True)
         return bool(started)
 

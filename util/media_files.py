@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import os
 import time
-from collections.abc import Iterator
 from pathlib import Path
 
 from app_support.video_names import could_be_finished, is_partial
@@ -102,21 +101,6 @@ def listed_videos(root: Path):
 
 def path_key(path: str | Path) -> str:
     return str(path).strip().lower()
-
-
-def folders_linked_inside(root: Path) -> list[Path]:
-    return [Path(parent, name) for parent, _folders, links in _walk_stopping_at_links(root) for name in links]
-
-
-def _walk_stopping_at_links(root: Path) -> Iterator[tuple[str, list[str], list[str]]]:
-    for parent, folders, _names in os.walk(root):
-        links = sorted(name for name in folders if _leads_elsewhere(Path(parent, name)))
-        folders[:] = sorted(name for name in folders if name not in links)
-        yield parent, folders, links
-
-
-def _leads_elsewhere(folder: Path) -> bool:
-    return folder.is_junction() or folder.is_symlink()
 
 
 def remove_partial_files(root: Path, logger: logging.Logger, *, keep: Path | None = None) -> int:
