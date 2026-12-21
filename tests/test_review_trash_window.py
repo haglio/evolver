@@ -79,7 +79,7 @@ class TestWhatTheWindowLists(_ReviewingALibrary):
 
         assert hints == [
             "Restore puts a video back in the folder it was sent to Trash from. Delete Permanently deletes it, "
-            "along with the copy it was enhanced from, its metadata and its funscript. Ctrl or Shift picks several."]
+            "its metadata and its funscript. Ctrl or Shift picks several."]
 
     def test_with_nothing_marked_the_heading_says_so(self):
         assert self._window().heading.text() == "Nothing is in Trash"
