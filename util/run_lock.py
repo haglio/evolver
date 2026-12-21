@@ -3,16 +3,18 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
 from app_support import processes
+from app_support.file_channel import retried_while_held
 
 import local_state
 
 LONGEST_RUN_SECONDS = 60 * 60
 GIVING_BACK_SECONDS = 5.0
+_WAIT_WHILE_IN_USE_SECONDS = 0.05
 THE_PIPELINES_LOCK = local_state.pipeline_lock_in(local_state.LOCAL_STATE_DIR)
 
 
@@ -77,13 +79,10 @@ def _named_holder(lock: Path) -> Holder:
 # Windows refuses to delete a file while anyone has it open, and the tray reads the turn whenever its folder changes.
 # A turn still there after that names this process, which takes it back on its next run.
 def _removed(path: Path) -> None:
-    deadline = time.monotonic() + GIVING_BACK_SECONDS
-    while time.monotonic() < deadline:
-        try:
-            path.unlink(missing_ok=True)
-            return
-        except PermissionError:
-            time.sleep(0.05)
+    with suppress(PermissionError):
+        retried_while_held(lambda: path.unlink(missing_ok=True),
+                           attempts=max(1, round(GIVING_BACK_SECONDS / _WAIT_WHILE_IN_USE_SECONDS)),
+                           delay_s=_WAIT_WHILE_IN_USE_SECONDS)
 
 
 def _left_behind_here(lock: Path) -> bool:
