@@ -10,11 +10,6 @@ FIELD = "type"
 DURATION_FIELD = "duration_seconds"
 
 
-def kind_of(payload: dict) -> str:
-    recorded = str(_block(payload).get(FIELD) or "")
-    return recorded if recorded in TYPES else ""
-
-
 geometry_of = geometry_recorded_in
 
 

@@ -8,7 +8,6 @@ from pathlib import Path
 
 class RunReads:
     def __init__(self) -> None:
-        self._for_the_run: dict[str, object] = {}
         self._payloads: dict[Path, dict] = {}
         self._walks: dict[Path, list[Path]] = {}
         self._answers: dict[str, object] = {}
@@ -50,10 +49,6 @@ class RunReads:
             self._answers[key] = work()
         return self._answers[key]
 
-    def for_the_run[T](self, key: str, work: Callable[[], T]) -> T:
-        if key not in self._for_the_run:
-            self._for_the_run[key] = work()
-        return self._for_the_run[key]
 
     def forget_what_moving_files_changes(self) -> None:
         self._payloads.clear()
@@ -97,7 +92,3 @@ def until_files_move[T](key: str, work: Callable[[], T]) -> T:
     reads = current()
     return work() if reads is None else reads.answer(key, work)
 
-
-def once_per_run[T](key: str, work: Callable[[], T]) -> T:
-    reads = current()
-    return work() if reads is None else reads.for_the_run(key, work)

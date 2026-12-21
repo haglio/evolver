@@ -6,22 +6,16 @@ from app_support.video_names import UPSCALE_SUFFIX, strip_processing_suffixes
 from tests.product_sources import PROJECT_ROOT, literals_in, product_sources
 from util.versions import (
     is_upscaled_stem,
-    sorted_stem_of,
     source_stem,
 )
 
 
 class TestTheUpscaleNamingRule:
-    def test_an_upscale_s_stem_comes_back_without_its_mark(self):
-        assert sorted_stem_of("clip one_topaz") == "clip one"
-
-    def test_a_stem_that_is_not_an_upscale_comes_back_whole(self):
-        assert sorted_stem_of("clip one") == "clip one"
+    def test_a_stem_is_an_upscale_s_only_when_it_ends_in_the_mark(self):
         assert not is_upscaled_stem("clip one")
         assert is_upscaled_stem("clip one_topaz")
 
-    def test_it_takes_one_suffix_off_and_no_more(self):
-        assert sorted_stem_of("clip_apo8_topaz") == "clip_apo8"
+    def test_every_processing_suffix_comes_off(self):
         assert strip_processing_suffixes("clip_apo8_topaz") == "clip"
 
 
@@ -56,5 +50,5 @@ class TestOnlyOneModuleSpellsIt:
 
         assert offenders == [], (
             "the upscale naming rule belongs to util.versions -- use "
-            "sorted_stem_of or is_upscaled_stem"
+            "is_upscaled_stem or source_stem"
         )

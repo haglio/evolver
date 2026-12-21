@@ -107,10 +107,7 @@ class LaneLibrary:
     def config(self, genau_source="example-loop-clips", **extra):
         settings = {
             "VIDEO_LIBRARY_DIR": self.library, "VIDEO_SEARCH_ROOT": self.search_root,
-            "METADATA_DIR": self.metadata, "SORTED_DIR": self.sorted_dir,
-            "KINO_DIR": self.kino, "NON_AI_DIR": self.non_ai,
-            "GENAU_DIR": self.genau, "GENAU_SOURCE": genau_source,
-            "GENAU_AUDIO_DIR": self.genau_audio, "VR_VIDEO_DIR": None,
+            "METADATA_DIR": self.metadata, "GENAU_SOURCE": genau_source,
             "ORIGENERATOR_DB_PATH": self.gallery_db,
         }
         settings.update(extra)

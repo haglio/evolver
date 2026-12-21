@@ -65,17 +65,6 @@ class TestRetiredRoot(unittest.TestCase):
         assert config.retired_root({"retired_root": "A:/cold storage"}) == Path("A:/cold storage")
 
 
-class TestVrVideoDir(unittest.TestCase):
-    def test_unset_means_the_vr_videos_sit_in_the_library(self):
-        assert config.vr_video_dir({}) is None
-
-    def test_an_empty_value_counts_as_unset(self):
-        assert config.vr_video_dir({"vr_videos": ""}) is None
-
-    def test_reads_where_the_vr_videos_are_kept_from_the_overlay(self):
-        assert config.vr_video_dir({"vr_videos": "Q:/cloud/VR"}) == Path("Q:/cloud/VR")
-
-
 class TestGoblinscriptDir(unittest.TestCase):
     def test_unset_means_goblinscript_is_not_installed_here(self):
         assert config.goblinscript_dir({}) is None
@@ -90,14 +79,10 @@ class TestGoblinscriptDir(unittest.TestCase):
 class TestFoldersTheSharedSettingsPlace(unittest.TestCase):
     def test_each_one_is_where_the_shared_settings_say_and_nowhere_else(self):
         places = {
-            "genau_dir": "Q:/example-places/genau-folder",
-            "genau_audio_dir": "Q:/example-places/genau-sounds",
             "warm_gun_journal_dir": "Q:/example-places/journal",
         }
         reading = (
             "import json, config; print(json.dumps({"
-            "'genau_dir': str(config.GENAU_DIR), "
-            "'genau_audio_dir': str(config.GENAU_AUDIO_DIR), "
             "'warm_gun_journal_dir': str(config.WARM_GUN_JOURNAL_DIRS[0])}))"
         )
         with workspace_temp_dir() as root:
