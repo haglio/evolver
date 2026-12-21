@@ -3,10 +3,13 @@ from __future__ import annotations
 import json
 import shutil
 import string
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
 import uuid
+from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -30,6 +33,17 @@ from tests.gallery_fakes import a_gallery_of, kept_at
 from util import nonai_job, provenance
 
 CASES_OUTSIDE_THE_CHECKOUT = Path(tempfile.gettempdir()) / "evolver-tests" / "unittest"
+
+
+@contextmanager
+def another_process_running() -> Iterator[int]:
+    running = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        yield running.pid
+    finally:
+        running.kill()
+        running.wait()
 
 
 @contextmanager
