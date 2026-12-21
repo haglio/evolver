@@ -51,7 +51,6 @@ CONFIG_REFERENCE_CEILINGS = {
     "util/script_library.py": 6,
     "util/media_files.py": 3,
     "util/nonai_library.py": 4,
-    "util/contract.py": 3,
     "util/sidecar.py": 3,
     "util/topaz.py": 3,
     "util/warm_gun.py": 3,
