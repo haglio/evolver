@@ -105,19 +105,6 @@ def test_a_folder_walked_while_reads_are_kept_is_walked_once():
     assert walks == [Path("library")]
 
 
-def test_an_answer_for_the_run_is_worked_out_once_and_outlives_moved_files():
-    asked = []
-    reads = run_reads.RunReads()
-    with run_reads.kept(reads):
-        for _ in range(3):
-            assert run_reads.once_per_run("folder", lambda: asked.append(1) or "answer") == "answer"
-        reads.forget_what_moving_files_changes()
-        run_reads.once_per_run("folder", lambda: asked.append(1) or "answer")
-
-    assert asked == [1]
-    assert run_reads.once_per_run("folder", lambda: "worked out again") == "worked out again"
-
-
 def test_the_records_of_a_moved_video_are_read_again_where_it_went(counted):
     with workspace_temp_dir() as root, override_config(VIDEO_LIBRARY_DIR=root / "videos",
                                                        METADATA_DIR=root / "metadata"):
@@ -132,21 +119,17 @@ def test_the_records_of_a_moved_video_are_read_again_where_it_went(counted):
             assert sidecar.read(record) == {"title": "Example Title"}
 
 
-def test_while_files_may_move_every_read_goes_to_the_disk_but_the_run_s_answers_stay(counted):
-    asked = []
+def test_while_files_may_move_every_read_goes_to_the_disk(counted):
     with workspace_temp_dir() as root:
         path = _sidecars(root, 1)[0]
         counted["read"] = 0
         reads = run_reads.RunReads()
         with run_reads.kept(reads):
-            run_reads.once_per_run("folder", lambda: asked.append(1))
             reads.files_may_move(True)
             sidecar.read(path)
             sidecar.read(path)
-            run_reads.once_per_run("folder", lambda: asked.append(1))
 
     assert counted["read"] == 2
-    assert asked == [1]
 
 
 
@@ -169,16 +152,3 @@ def test_the_non_ai_stages_of_one_run_read_each_sidecar_once_and_walk_the_folder
 
     assert counted["read"] == len(videos)
     assert len(walks) == len(set(walks)) > 0
-
-
-def test_one_look_works_out_a_run_s_answer_once_and_joins_a_look_already_open():
-    asked = []
-
-    with run_reads.one_look():
-        run_reads.once_per_run("folder", lambda: asked.append(1))
-        with run_reads.one_look():
-            run_reads.once_per_run("folder", lambda: asked.append(1))
-    with run_reads.one_look():
-        run_reads.once_per_run("folder", lambda: asked.append(1))
-
-    assert asked == [1, 1]

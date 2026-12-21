@@ -63,14 +63,13 @@ OVERLAY_KEYS = {
     "scrape_provider.base_url",
     "scrape_provider.source",
     "video_actions_given_no_funscript",
-    "vr_videos",
     "warm_gun_outbox",
 }
 
 OPTIONAL_OVERLAY_KEYS = {
     "site_page_bases",
     "display_timezone", "goblinscript_dir", "retired_root",
-    "video_actions_given_no_funscript", "vr_videos",
+    "video_actions_given_no_funscript",
     "warm_gun_outbox",
 }
 

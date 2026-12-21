@@ -9,10 +9,6 @@ def is_upscaled_stem(stem: str) -> bool:
     return stem.endswith(UPSCALE_SUFFIX)
 
 
-def sorted_stem_of(stem: str) -> str:
-    return stem[: -len(UPSCALE_SUFFIX)] if is_upscaled_stem(stem) else stem
-
-
 def source_stem(stem: str) -> str:
     stripped_topaz = re.sub(rf"{re.escape(UPSCALE_SUFFIX)}(?:_.*)?$", "", stem)
     if stripped_topaz != stem:

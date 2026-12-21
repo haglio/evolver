@@ -647,7 +647,7 @@ def test_a_sites_original_is_scraped_and_its_record_handed_over_with_no_enhanced
 
 
 def test_the_log_names_the_originals_folder_it_reads(tmp_path, caplog):
-    with override_config(ORIGENERATOR_DB_PATH=tmp_path / "gallery.db", SORTED_DIR=tmp_path / "old_sorted"), \
+    with override_config(ORIGENERATOR_DB_PATH=tmp_path / "gallery.db"), \
             patch("tasks.prompt_scrape.find_browser_executable", return_value=None), \
             caplog.at_level(logging.INFO, logger="tasks.prompt_scrape"):
         prompt_scrape.run(items=tmp_path / "items",

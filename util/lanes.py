@@ -4,32 +4,15 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_support import kino_folder, library_layout
-from app_support.flick_folder import flicks_folder_in
+from app_support import library_layout
 
 import config
 from util import run_reads
-from util.media_files import library_videos, listed_videos
+from util.media_files import library_videos
 
 ORIGENERATOR_SOURCE = "origenerator"
 
 GENAUMACHER_SOURCE = "genaumacher"
-
-VR_FOLDER = "VR"
-
-
-@dataclass(frozen=True)
-class UpscaleLane:
-    trash: Path
-
-
-def kino_lane() -> UpscaleLane:
-    return UpscaleLane(kino_folder.trash_folder_in(config.KINO_DIR))
-
-
-def kino_upscales_dir() -> Path:
-    return library_items() / library_layout.ENHANCED / library_layout.VIDEOS
-
 
 def genau_source() -> str:
     return config.GENAU_SOURCE
@@ -100,11 +83,6 @@ def ai_videos() -> Iterator[AiVideo]:
         yield AiVideo(video, source, filed.geometry, library_layout.enhanced_copy_of(video))
 
 
-def genau_flicks_dir() -> Path | None:
-    genau = config.GENAU_DIR
-    return run_reads.once_per_run(f"genau_flicks_dir {genau}", lambda: flicks_folder_in(genau))
-
-
 def genau_flicks() -> Iterator[Path]:
     yield from (video for video, _filed in kept_to_play(library_items()) if is_a_flick(video))
 
@@ -135,13 +113,3 @@ class VrVideo:
 def vr_videos() -> Iterator[VrVideo]:
     return (VrVideo(video, video) for video, _filed in kept_to_play(library_items(), flat=False))
 
-
-def where_vr_videos_are_kept() -> Path | None:
-    return config.VR_VIDEO_DIR
-
-
-def vr_videos_kept_in(kept_in: Path | None, library: Path) -> Iterator[VrVideo]:
-    if kept_in is None:
-        return
-    for video in listed_videos(kept_in):
-        yield VrVideo(video, library / VR_FOLDER / video.relative_to(kept_in))

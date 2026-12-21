@@ -62,7 +62,6 @@ def test_the_non_ai_videos_the_flicks_and_the_vr_videos_are_listed_from_the_orig
     assert sorted(lanes.genau_flicks()) == sorted(flicks)
     assert list(lanes.vr_videos()) == [lanes.VrVideo(in_vr, in_vr)]
     assert lanes.upscale_folders() == (library / "items/enhanced",)
-    assert lanes.kino_upscales_dir() == library / "items/enhanced/videos"
 
 
 def test_a_video_still_being_written_is_not_listed(library):

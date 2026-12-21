@@ -9,10 +9,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app_support import (
-    cut_sessions,
     funscript,
     haglio_settings,
-    kino_folder,
     library_layout,
     siblings,
 )
@@ -78,11 +76,6 @@ def warm_gun_journal_dirs(content: dict[str, Any], library_dir: Path) -> tuple[P
 
 WARM_GUN_OUTBOX = warm_gun_outbox(_CONTENT)
 WARM_GUN_JOURNAL_DIRS = warm_gun_journal_dirs(_CONTENT, Path(haglio_settings.value("warm_gun_journal_dir")))
-def vr_video_dir(content: dict[str, Any]) -> Path | None:
-    return _folder(content.get("vr_videos"))
-
-
-VR_VIDEO_DIR = vr_video_dir(_CONTENT)
 
 
 def goblinscript_dir(content: dict[str, Any]) -> Path | None:
@@ -98,14 +91,7 @@ CHROME_BOOKMARKS_FOLDER_NAME = "Fun Time Faves"
 GENAU_SOURCE    = haglio_settings.value("genau_source")
 GENAU_FLICK_WORDS = (haglio_settings.value("genau_flick_words", "one"),
                      haglio_settings.value("genau_flick_words", "many"))
-GENAUMACHER_SESSIONS_DIR = cut_sessions.folder_in(project_dir("genaumacher"))
 
-_THE_LIBRARY_AS_IT_WAS = LIBRARY_ROOT / "videos" / "videos"
-NON_AI_DIR = _THE_LIBRARY_AS_IT_WAS / "2D" / "non_AI"
-SORTED_DIR = _THE_LIBRARY_AS_IT_WAS / "2D" / "AI" / "1_sorted"
-KINO_DIR = kino_folder.kino_dir()
-GENAU_DIR = Path(haglio_settings.value("genau_dir"))
-GENAU_AUDIO_DIR = Path(haglio_settings.value("genau_audio_dir"))
 
 
 _SCRAPE_PROVIDER = overlay_value(_CONTENT, "scrape_provider", path=LOCAL_CONTENT)
