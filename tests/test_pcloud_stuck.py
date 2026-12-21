@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 import pytest
 from app_support import processes
+from app_support.pcloud.running import bring_up_pcloud
 from app_support.testing import link_the_vr_videos_to_pcloud, processes_listed
 
 from tasks import pcloud_place, pcloud_stuck
@@ -272,9 +274,13 @@ def test_a_run_that_finds_pcloud_stopped_says_it_started_it():
 def test_a_run_checks_the_library_folders_linked_into_pcloud_as_well_as_the_drive(tmp_path):
     link_the_vr_videos_to_pcloud(tmp_path)
     (tmp_path / "items/originals/videos/2D").mkdir(parents=True)
+    installed = tmp_path / "pCloud.exe"
+    installed.touch()
     checked: list[Path] = []
+    drives = [tmp_path / "pcloud", *pcloud_stuck.where_pcloud_drive_shows_pcloud()]
+    bring_up = partial(bring_up_pcloud, drives=drives, look=lambda folders, _budget: checked.extend(folders) or True)
 
-    pcloud_stuck.Pcloud(bring_up=lambda folders, **_: checked.extend(folders) or True).start_if_stopped(tmp_path / "items")
+    pcloud_stuck.Pcloud(installed, bring_up=bring_up).start_if_stopped(tmp_path / "items")
 
     assert checked == [tmp_path / "items/originals/videos/VR", *pcloud_stuck.where_pcloud_drive_shows_pcloud()]
 
