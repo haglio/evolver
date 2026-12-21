@@ -23,11 +23,7 @@ _APPS_THAT_USE_THE_LIBRARY = ("fun_time", "origenerator", "genaumacher", "script
 
 def apps_that_use_the_library_running() -> list[str]:
     return sorted({process.exe for process in production_update.running_from(
-        [_where_the_apps_are_kept() / app / ".venv" for app in _APPS_THAT_USE_THE_LIBRARY])})
-
-
-def _where_the_apps_are_kept() -> Path:
-    return Path(sys.prefix).parent.parent
+        [config.project_dir(app) / ".venv" for app in _APPS_THAT_USE_THE_LIBRARY])})
 
 
 def main(argv: list[str] | None = None, *, out=None, pcloud=None, now=time.monotonic,
