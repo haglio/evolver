@@ -16,7 +16,6 @@ from app_support import (
     library_layout,
     siblings,
 )
-from app_support.flick_folder import trash_folder_in
 from app_support.overlay import overlay_value
 
 import local_state
@@ -61,14 +60,10 @@ FUN_TIME_WATCH_STATS_FILE = FUN_TIME_PROJECT_DIR / "state" / "watch_stats.json"
 ORIGENERATOR_PROJECT_DIR = project_dir("origenerator")
 ORIGENERATOR_DB_PATH = ORIGENERATOR_PROJECT_DIR / "state" / "origenerator.db"
 BROKER_TRAY_LAUNCHER = project_dir("broker") / "launch_broker_tray.vbs"
-FILING = library_layout.Filing(LIBRARY_ROOT, reorganized=haglio_settings.library_is_reorganized())
+FILING = library_layout.Filing(LIBRARY_ROOT, reorganized=True)
 VIDEO_LIBRARY_DIR = FILING.items
 VIDEO_SEARCH_ROOT = VIDEO_LIBRARY_DIR.parent
 METADATA_DIR = FILING.records
-
-
-ORIGENERATOR_VIDEOS_DIR = Path(haglio_settings.value("origenerator_videos_dir"))
-ORIGENERATOR_SCRIPTS_DIR = Path(haglio_settings.value("origenerator_scripts_dir"))
 
 
 def warm_gun_outbox(content: dict[str, Any]) -> Path | None:
@@ -83,17 +78,6 @@ def warm_gun_journal_dirs(content: dict[str, Any], library_dir: Path) -> tuple[P
 
 WARM_GUN_OUTBOX = warm_gun_outbox(_CONTENT)
 WARM_GUN_JOURNAL_DIRS = warm_gun_journal_dirs(_CONTENT, Path(haglio_settings.value("warm_gun_journal_dir")))
-SCRIPT_LIBRARY_DIR = funscript.scripts_tree_in(LIBRARY_ROOT / "videos")
-UNMATCHED_SCRIPTS_DIR = LIBRARY_ROOT / "videos" / "scripts" / "unmatched_scripts"
-GENERATED_SCRIPTS_DIR = funscript.generated_marks_tree_in(LIBRARY_ROOT / "videos")
-
-
-def script_of(video: Path) -> Path | None:
-    if FILING.reorganized:
-        return FILING.script_of(video)
-    return funscript.script_of(video, library=VIDEO_LIBRARY_DIR, scripts_tree=SCRIPT_LIBRARY_DIR)
-
-
 def vr_video_dir(content: dict[str, Any]) -> Path | None:
     return _folder(content.get("vr_videos"))
 
@@ -107,28 +91,21 @@ def goblinscript_dir(content: dict[str, Any]) -> Path | None:
 
 GOBLINSCRIPT_DIR = goblinscript_dir(_CONTENT)
 VIDEO_ACTIONS_GIVEN_NO_FUNSCRIPT = frozenset(_CONTENT.get("video_actions_given_no_funscript") or ())
-AI_DIR       = LIBRARY_ROOT / "videos" / "videos" / "2D" / "AI"
-NON_AI_DIR   = LIBRARY_ROOT / "videos" / "videos" / "2D" / "non_AI"
 CHROME_USER_DATA_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Google" / "Chrome" / "User Data"
 CHROME_PROFILE_NAME = overlay_value(_CONTENT, "chrome_profile", path=LOCAL_CONTENT)
 CHROME_BOOKMARKS_FOLDER_NAME = "Fun Time Faves"
 
-INBOX_DIR    = AI_DIR / "0_inbox"
-SORTED_DIR   = AI_DIR / "1_sorted"
-
-KINO_DIR = kino_folder.kino_dir()
-
 GENAU_SOURCE    = haglio_settings.value("genau_source")
 GENAU_FLICK_WORDS = (haglio_settings.value("genau_flick_words", "one"),
                      haglio_settings.value("genau_flick_words", "many"))
-GENAU_DIR = Path(haglio_settings.value("genau_dir"))
-GENAU_AUDIO_DIR = Path(haglio_settings.value("genau_audio_dir"))
-GENAU_TRASH_DIR = trash_folder_in(GENAU_DIR)
 GENAUMACHER_SESSIONS_DIR = cut_sessions.folder_in(project_dir("genaumacher"))
 
-
-def kept_by_other_apps() -> tuple[Path, ...]:
-    return () if FILING.reorganized else (GENAU_DIR, ORIGENERATOR_VIDEOS_DIR)
+_THE_LIBRARY_AS_IT_WAS = LIBRARY_ROOT / "videos" / "videos"
+NON_AI_DIR = _THE_LIBRARY_AS_IT_WAS / "2D" / "non_AI"
+SORTED_DIR = _THE_LIBRARY_AS_IT_WAS / "2D" / "AI" / "1_sorted"
+KINO_DIR = kino_folder.kino_dir()
+GENAU_DIR = Path(haglio_settings.value("genau_dir"))
+GENAU_AUDIO_DIR = Path(haglio_settings.value("genau_audio_dir"))
 
 
 _SCRAPE_PROVIDER = overlay_value(_CONTENT, "scrape_provider", path=LOCAL_CONTENT)
@@ -140,7 +117,6 @@ CAMERA_PREFIXES = tuple(
     camera["prefix"] for camera in overlay_value(_CONTENT, "cameras", path=LOCAL_CONTENT))
 PROMPT_BROWSER_PROFILE_DIR = Path(tempfile.gettempdir()) / "evolver-prompt-browser-profile"
 
-CLIP_FOLDERS = tuple(_CONTENT.get("excerpt_folders") or ())
 
 
 def display_timezone(content: dict[str, Any]) -> tzinfo | None:
@@ -160,8 +136,6 @@ CPU_BUSY_SKIP_THRESHOLD_PCT = 65.0
 CPU_BUSY_SKIP_SAMPLE_SECONDS = 0.75
 
 NONAI_OUTPUT_SUFFIX = "_apo8_iris2"
-NONAI_PROCESSED_DIR_NAME = "processed"
-NONAI_FALLBACK_DONE_DIR_NAME = "3_good_to_go"
 NONAI_RETIRED_ROOT = retired_root(_CONTENT)
 LOCAL_STATE_DIR = local_state.LOCAL_STATE_DIR
 NONAI_JOB_STATE_FILE = LOCAL_STATE_DIR / "nonai_upscale_job.json"

@@ -8,15 +8,12 @@ from util.versions import (
     is_upscaled_stem,
     sorted_stem_of,
     source_stem,
-    upscaled_stem,
 )
 
 
 class TestTheUpscaleNamingRule:
-    def test_the_two_directions_are_inverses(self):
-        assert upscaled_stem("clip one") == "clip one_topaz"
+    def test_an_upscale_s_stem_comes_back_without_its_mark(self):
         assert sorted_stem_of("clip one_topaz") == "clip one"
-        assert sorted_stem_of(upscaled_stem("clip one")) == "clip one"
 
     def test_a_stem_that_is_not_an_upscale_comes_back_whole(self):
         assert sorted_stem_of("clip one") == "clip one"
@@ -59,5 +56,5 @@ class TestOnlyOneModuleSpellsIt:
 
         assert offenders == [], (
             "the upscale naming rule belongs to util.versions -- use "
-            "upscaled_stem, sorted_stem_of or is_upscaled_stem"
+            "sorted_stem_of or is_upscaled_stem"
         )

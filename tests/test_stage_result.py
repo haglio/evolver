@@ -4,6 +4,7 @@ import pytest
 
 from check_correspondence import CorrespondenceResult
 from check_duplicate_sizes import DuplicateSizesResult
+from tasks.arrivals import SortResult
 from tasks.bookmarks_sync import BookmarksSyncResult
 from tasks.clip_scripts import ClipScriptsResult
 from tasks.nonai_upscale import NonAiUpscaleResult
@@ -11,8 +12,6 @@ from tasks.origenerator_commands import DowntimeResult
 from tasks.prompt_scrape import PromptScrapeResult
 from tasks.provenance_sweep import ProvenanceResult
 from tasks.scene_scripts import SceneScriptsResult
-from tasks.scripts_sync import ScriptsSyncResult
-from tasks.sort import SortResult
 from tasks.stray_files import StrayFilesResult
 from tasks.video_kinds import VideoKindsResult
 from tasks.watch_weights import WatchWeightsResult
@@ -60,11 +59,6 @@ WENT_WRONG_AND_WANTS_AN_EYE = (False, True)
                  id="the bookmarks could not be written"),
     pytest.param(ClipScriptsResult(written=1), WENT_WELL, id="clip scripts cut"),
     pytest.param(SceneScriptsResult(written=1), WENT_WELL, id="scene scripts written"),
-    pytest.param(ScriptsSyncResult(moved=2), WENT_WELL, id="scripts moved into place"),
-    pytest.param(ScriptsSyncResult(not_checked=3, unreachable=["Q:/example archive"]), WANTS_AN_EYE,
-                 id="scripts left unchecked while a folder cannot be reached"),
-    pytest.param(ScriptsSyncResult(unmatched=1, not_checked=3), WENT_WRONG_AND_WANTS_AN_EYE,
-                 id="a script that matches no video"),
     pytest.param(VideoKindsResult(recorded=2), WENT_WELL, id="video kinds recorded"),
     pytest.param(ProvenanceResult(from_notes=2), WENT_WELL, id="provenance recorded"),
     pytest.param(DuplicateSizesResult(scanned_count=4), WENT_WELL, id="no duplicate sizes"),

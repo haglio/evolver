@@ -16,8 +16,6 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class QueuedVideo:
     path: Path
-    bucket: Path
-    triage_digit: int
     has_funscript: bool
     watch_score: float
 
@@ -32,9 +30,9 @@ def collect_queued_videos(*, skip_list: Path, pin_list: Path, watch_stats_file: 
     scripts = ListedSizes()
     library = nonai_library.filed()
     trashed = library.enhanced_then_trashed()
-    for bucket, videos in (library.videos_by_bucket() if by_bucket is None else by_bucket).items():
+    for videos in (library.videos_by_bucket() if by_bucket is None else by_bucket).values():
         processed_stems = enhanced_copies_of(videos).keys() | trashed
-        for triage_digit, video in library.waiting(bucket, videos):
+        for video in library.waiting(videos):
             rel = queue_key(video)
             if is_processed_stem(video.stem):
                 continue
@@ -43,12 +41,12 @@ def collect_queued_videos(*, skip_list: Path, pin_list: Path, watch_stats_file: 
             if rel in skipped:
                 continue
             queued_videos.append(QueuedVideo(
-                video, bucket, triage_digit, _has_funscript(video, scripts),
+                video, _has_funscript(video, scripts),
                 watch_scores.get(keys.key_of(video), 0.0),
             ))
     queued_videos.sort(key=lambda c: (
         _pin_rank(pinned, c.path),
-        c.triage_digit != 1, -c.watch_score, not c.has_funscript, str(c.path).lower(),
+        -c.watch_score, not c.has_funscript, str(c.path).lower(),
     ))
     return queued_videos
 

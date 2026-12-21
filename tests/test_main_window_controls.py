@@ -29,7 +29,6 @@ from gui.run_record import RunRecord, format_run_start
 from gui.schedule_state import ScheduleStatus
 from gui.stage_details import details_of as _summarize_result
 from gui.tray import EvolverTray
-from tasks.scripts_sync import ScriptsSyncResult
 from tests.gui_support import QAPP, build_evolver_app
 from tests.temp_helpers import make_run_record, override_config
 from util import run_lock
@@ -401,10 +400,6 @@ class TestScriptsSyncSummary:
         summary = self._result(ambiguous_variant_groups=2)
 
         assert summary == "2 version groups whose scripts differ — none copied"
-
-    def test_differing_version_groups_leave_the_stage_ok(self):
-        assert ScriptsSyncResult(ambiguous_variant_groups=2).ok, (
-            "whether they fail the stage is the stage's call, not the window's")
 
     def test_names_the_scripts_that_matched_no_video(self):
         summary = self._result(

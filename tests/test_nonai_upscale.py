@@ -15,11 +15,14 @@ import config
 from tasks import nonai_encode, nonai_files, nonai_upscale
 from tasks.pcloud_place import Upload
 from tests.temp_helpers import (
+    ORIGINAL,
     STARTED_UNDER,
     a_drive_that_is_not_there,
     ask_for,
     each_folder_on_a_drive_of_its_own,
     make_video,
+    non_ai_enhanced,
+    non_ai_originals,
     override_config,
     probes,
     request_of,
@@ -45,14 +48,14 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_launches_detached_ffmpeg_for_the_top_candidate_and_returns_without_waiting_out_its_hours(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
-            video = make_video(non_ai / "lagoon" / "0 unsorted" / "a.mp4")
+            non_ai = non_ai_originals(overrides)
+            video = make_video(non_ai / "lagoon" / "a.mp4")
 
             stack, mocks = probes()
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
-            assert result.started == "lagoon/0 unsorted/a.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/a.mp4"
             assert mocks["popen"].return_value.method_calls == []
             cmd = mocks["popen"].call_args.args[0]
             assert str(video) in cmd
@@ -70,7 +73,7 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_the_encodes_log_gets_its_warnings_and_progress_and_no_readout_of_the_video(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes()
             with override_config(**overrides), stack:
@@ -83,7 +86,7 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_an_unfinished_encode_is_written_outside_the_library_so_pcloud_never_syncs_it_half_made(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes()
             with override_config(**overrides), stack:
@@ -96,7 +99,7 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_the_file_an_encode_writes_until_promotion_carries_no_video_extension(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes()
             with override_config(**overrides), stack:
@@ -109,24 +112,24 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_an_already_tagged_candidate_is_skipped_and_the_next_one_starts(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(non_ai / "lagoon" / "0 unsorted" / "a tagged.mp4")
-            fresh = make_video(non_ai / "lagoon" / "0 unsorted" / "b fresh.mp4")
+            non_ai = non_ai_originals(overrides)
+            make_video(non_ai / "lagoon" / "a tagged.mp4")
+            fresh = make_video(non_ai / "lagoon" / "b fresh.mp4")
 
             stack, mocks = probes()
             mocks["videoai"].side_effect = ["Enhanced using iris-2", ""]
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
-            assert result.started == "lagoon/0 unsorted/b fresh.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/b fresh.mp4"
             assert str(fresh) in mocks["popen"].call_args.args[0]
             skip_list = overrides["NONAI_SKIP_LIST"].read_text(encoding="utf-8")
-            assert "lagoon/0 unsorted/a tagged.mp4\t" in skip_list
+            assert f"{ORIGINAL}lagoon/a tagged.mp4\t" in skip_list
 
     def test_allow_start_false_starts_nothing(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes()
             with override_config(**overrides), stack:
@@ -139,7 +142,7 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_low_disk_defers_the_start(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes(free_bytes=1)
             with override_config(**overrides), stack:
@@ -152,7 +155,7 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_a_drive_with_30_gb_free_still_defers_the_start_leaving_room_for_sends(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes(free_bytes=30 * 1024 ** 3)
             with override_config(**overrides), stack:
@@ -164,7 +167,7 @@ class TestRunStartsAJob(unittest.TestCase):
 
 class TestStartGuards(unittest.TestCase):
     def _one_candidate(self, overrides):
-        return make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+        return make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
     def test_a_running_topaz_process_defers_the_start(self):
         with workspace_temp_dir() as root:
@@ -241,7 +244,7 @@ class TestStartGuards(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
-            assert result.started == "lagoon/0 unsorted/a.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/a.mp4"
             assert result.start_deferred == ""
 
     def test_a_recent_encode_imposes_a_cooldown(self):
@@ -273,7 +276,7 @@ class TestStartGuards(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
-            assert result.started == "lagoon/0 unsorted/a.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/a.mp4"
             assert result.start_deferred == ""
 
 
@@ -294,8 +297,8 @@ class TestAStartPCloudNeverAnswersAbout(unittest.TestCase):
         for unanswered in ("duration", "geometry", "videoai"):
             with self.subTest(unanswered=unanswered), workspace_temp_dir() as root:
                 overrides = library_overrides(root)
-                make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
-                make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
+                make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
+                make_video(non_ai_originals(overrides) / "lagoon" / "b.mp4")
 
                 stack, mocks = probes()
                 mocks[unanswered].side_effect = no_answer_to_whoever_listens_for_one(
@@ -312,8 +315,8 @@ class TestAStartPCloudNeverAnswersAbout(unittest.TestCase):
     def test_the_video_you_asked_for_stays_asked_for(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/b.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "b.mp4")
+            ask_for(overrides, f"{ORIGINAL}lagoon/b.mp4")
 
             stack, mocks = probes(idle_seconds=5.0)
             mocks["duration"].side_effect = no_answer_to_whoever_listens_for_one(100.0).side_effect
@@ -321,7 +324,7 @@ class TestAStartPCloudNeverAnswersAbout(unittest.TestCase):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, take_requests=True))
 
             assert (result.started, result.start_deferred) == ("", "no_answer")
-            assert request_of(overrides) == nonai_job.Request("lagoon/0 unsorted/b.mp4", held_back="no_answer")
+            assert request_of(overrides) == nonai_job.Request(f"{ORIGINAL}lagoon/b.mp4", held_back="no_answer")
             assert not overrides["NONAI_SKIP_LIST"].exists()
 
 
@@ -329,15 +332,15 @@ class TestRunStartsWhatYouAskedFor(unittest.TestCase):
     def test_the_video_you_asked_for_starts_while_you_are_at_the_computer(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/b.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "b.mp4")
+            ask_for(overrides, f"{ORIGINAL}lagoon/b.mp4")
 
             stack, mocks = probes(idle_seconds=5.0)
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, take_requests=True))
 
-            assert result.started == "lagoon/0 unsorted/b.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/b.mp4"
             assert result.on_request
             mocks["popen"].assert_called_once()
             assert request_of(overrides) is None
@@ -346,8 +349,8 @@ class TestRunStartsWhatYouAskedFor(unittest.TestCase):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             _busy, tmp, _out = write_job(root, overrides)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/b.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "b.mp4")
+            ask_for(overrides, f"{ORIGINAL}lagoon/b.mp4")
 
             stack, mocks = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
@@ -355,15 +358,15 @@ class TestRunStartsWhatYouAskedFor(unittest.TestCase):
 
             mocks["terminate"].assert_called_once_with(4242)
             assert not tmp.exists()
-            assert result.stopped == "lagoon/0 unsorted/busy.mp4"
-            assert result.started == "lagoon/0 unsorted/b.mp4"
+            assert result.stopped == f"{ORIGINAL}lagoon/busy.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/b.mp4"
             assert result.on_request
 
     def test_a_computer_short_of_memory_holds_it_back_and_says_so(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/b.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "b.mp4")
+            ask_for(overrides, f"{ORIGINAL}lagoon/b.mp4")
 
             stack, mocks = probes(available_ram=2.5)
             with override_config(**overrides), stack:
@@ -371,26 +374,26 @@ class TestRunStartsWhatYouAskedFor(unittest.TestCase):
 
             assert (result.started, result.start_deferred) == ("", "low_ram")
             mocks["popen"].assert_not_called()
-            assert request_of(overrides) == nonai_job.Request("lagoon/0 unsorted/b.mp4", held_back="low_ram")
+            assert request_of(overrides) == nonai_job.Request(f"{ORIGINAL}lagoon/b.mp4", held_back="low_ram")
 
     def test_the_breather_after_the_last_encode_does_not_hold_it_back(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/b.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "b.mp4")
+            ask_for(overrides, f"{ORIGINAL}lagoon/b.mp4")
             nonai_job.stamp_encode_ended(overrides["NONAI_COOLDOWN_FILE"])
 
             stack, _mocks = probes()
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, take_requests=True))
 
-            assert result.started == "lagoon/0 unsorted/b.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/b.mp4"
 
     def test_a_nearly_full_drive_holds_it_back_and_says_so(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/b.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "b.mp4")
+            ask_for(overrides, f"{ORIGINAL}lagoon/b.mp4")
 
             stack, mocks = probes(free_bytes=10)
             with override_config(**overrides), stack:
@@ -404,8 +407,8 @@ class TestRunStartsWhatYouAskedFor(unittest.TestCase):
     def test_a_video_that_has_left_the_queue_stops_being_waited_for(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/gone.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
+            ask_for(overrides, f"{ORIGINAL}lagoon/gone.mp4")
 
             stack, mocks = probes()
             with override_config(**overrides), stack:
@@ -426,7 +429,7 @@ class TestAnEncodeYouAskedForRunsOn(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, presence_managed=True))
 
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
             assert not result.suspended
             assert result.on_request
             mocks["suspend"].assert_not_called()
@@ -452,7 +455,7 @@ class TestAnEncodeYouAskedForRunsOn(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, stop=True))
 
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.stopped == ""
             mocks["terminate"].assert_not_called()
             assert tmp.exists()
@@ -464,9 +467,9 @@ class TestRunStopsAJob(unittest.TestCase):
             overrides = library_overrides(root)
             _source, tmp, out = write_job(root, overrides)
             overrides["NONAI_ATTEMPTS_FILE"].write_text(
-                json.dumps({"lagoon/0 unsorted/busy.mp4": 1}), encoding="utf-8"
+                json.dumps({f"{ORIGINAL}lagoon/busy.mp4": 1}), encoding="utf-8"
             )
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "next.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "next.mp4")
 
             stack, mocks = probes(is_running=True, image=topaz.ffmpeg())
             with override_config(**overrides), stack:
@@ -474,14 +477,14 @@ class TestRunStopsAJob(unittest.TestCase):
 
             mocks["terminate"].assert_called_once_with(4242)
             mocks["popen"].assert_not_called()
-            assert result.stopped == "lagoon/0 unsorted/busy.mp4"
+            assert result.stopped == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.failed == ""
             assert result.started == ""
             assert not tmp.exists()
             assert not out.exists()
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
             attempts = json.loads(overrides["NONAI_ATTEMPTS_FILE"].read_text(encoding="utf-8"))
-            assert "lagoon/0 unsorted/busy.mp4" not in attempts
+            assert f"{ORIGINAL}lagoon/busy.mp4" not in attempts
             assert not overrides["NONAI_SKIP_LIST"].exists()
 
     def test_stop_still_promotes_an_encode_that_already_finished(self):
@@ -494,7 +497,7 @@ class TestRunStopsAJob(unittest.TestCase):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, stop=True))
 
             mocks["terminate"].assert_not_called()
-            assert result.promoted == "lagoon/0 unsorted/busy.mp4"
+            assert result.promoted == f"{ORIGINAL}lagoon/busy.mp4"
             assert out.exists()
 
 
@@ -508,7 +511,7 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
     def test_a_started_encode_writes_exactly_these_keys(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, _ = probes()
             with override_config(**overrides), stack:
@@ -521,8 +524,8 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
     def test_an_encode_started_on_request_adds_only_the_mark_that_says_so(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
-            ask_for(overrides, "lagoon/0 unsorted/a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
+            ask_for(overrides, f"{ORIGINAL}lagoon/a.mp4")
 
             stack, _ = probes()
             with override_config(**overrides), stack:
@@ -536,8 +539,8 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
     def test_an_adopted_encode_writes_exactly_these(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
-            source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
+            non_ai = non_ai_originals(overrides)
+            source = make_video(non_ai / "lagoon" / "busy.mp4")
             tmp = (overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe")
             make_video(tmp)
             arguments = topaz.command(
@@ -584,7 +587,7 @@ class TestWhatMadeTheUpscale(unittest.TestCase):
     def test_a_started_encode_keeps_the_stamp_of_the_settings_and_code_that_started_it(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, _ = probes()
             with override_config(**overrides), stack:
@@ -623,15 +626,15 @@ class TestWhatMadeTheUpscale(unittest.TestCase):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             write_job(root, overrides, expected=100.0)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "next.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "next.mp4")
             overrides["NONAI_PIN_LIST"].write_text(
-                "lagoon/0 unsorted/busy.mp4\nlagoon/0 unsorted/next.mp4\n", encoding="utf-8")
+                f"{ORIGINAL}lagoon/busy.mp4\n{ORIGINAL}lagoon/next.mp4\n", encoding="utf-8")
 
             stack, _ = probes(is_running=False, duration=100.0)
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert overrides["NONAI_PIN_LIST"].read_text(encoding="utf-8").splitlines() == ["lagoon/0 unsorted/next.mp4"]
+            assert overrides["NONAI_PIN_LIST"].read_text(encoding="utf-8").splitlines() == [f"{ORIGINAL}lagoon/next.mp4"]
 
     def test_an_encode_started_before_stamps_were_kept_files_one_that_says_so(self):
         with workspace_temp_dir() as root:
@@ -651,9 +654,9 @@ class TestOrphanAdoption(unittest.TestCase):
     def test_a_lone_topaz_process_is_adopted_back_into_a_job(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
-            source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
-            processed = non_ai / "lagoon" / "3_good_to_go" / "processed"
+            non_ai = non_ai_originals(overrides)
+            source = make_video(non_ai / "lagoon" / "busy.mp4")
+            processed = non_ai_enhanced(overrides) / "lagoon"
             tmp = overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe"
             make_video(tmp)
             arguments = topaz.command(
@@ -663,7 +666,7 @@ class TestOrphanAdoption(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
             mocks["popen"].assert_not_called()
             job = json.loads(overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
             assert job["pid"] == 31337
@@ -693,8 +696,8 @@ class TestOrphanAdoption(unittest.TestCase):
 
     @staticmethod
     def _adopting(overrides):
-        non_ai = overrides["NON_AI_DIR"]
-        source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
+        non_ai = non_ai_originals(overrides)
+        source = make_video(non_ai / "lagoon" / "busy.mp4")
         tmp = make_video(overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe")
         arguments = topaz.command(
             source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometries.LANDSCAPE))
@@ -703,7 +706,7 @@ class TestOrphanAdoption(unittest.TestCase):
     def test_multiple_topaz_processes_are_not_adopted(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes(topaz_pids=(111, 222))
             with override_config(**overrides), stack:
@@ -716,7 +719,7 @@ class TestOrphanAdoption(unittest.TestCase):
     def test_a_foreign_topaz_process_blocks_starts_but_is_not_adopted(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes(
                 topaz_pids=(31337,),
@@ -743,7 +746,7 @@ class TestPresenceThrottle(unittest.TestCase):
 
             mocks["suspend"].assert_called_once_with(4242)
             mocks["terminate"].assert_not_called()
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.suspended
             assert tmp.exists()
             job = json.loads(overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
@@ -792,7 +795,7 @@ class TestPresenceThrottle(unittest.TestCase):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, presence_managed=True))
 
             mocks["terminate"].assert_not_called()
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
 
     def test_headless_mode_leaves_a_present_users_encode_running(self):
         with workspace_temp_dir() as root:
@@ -804,7 +807,7 @@ class TestPresenceThrottle(unittest.TestCase):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, presence_managed=False))
 
             mocks["suspend"].assert_not_called()
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
             assert not result.suspended
 
 
@@ -864,7 +867,7 @@ class TestThrottleToPresence(unittest.TestCase):
     def test_a_poll_never_starts_an_encode_though_a_video_waits_and_the_user_is_away(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes(idle_seconds=10_000.0)
             with override_config(**overrides), stack:
@@ -915,7 +918,7 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             elsewhere = root / "elsewhere"
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, _ = probes()
             with override_config(**overrides), stack:
@@ -926,9 +929,9 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
                         attempts=elsewhere / "attempts.json",
                         cooldown=elsewhere / "cooldown.json"))
 
-            assert result.started == "lagoon/0 unsorted/a.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/a.mp4"
             assert (elsewhere / "job.json").is_file()
-            assert json.loads((elsewhere / "attempts.json").read_text(encoding="utf-8")) == {"lagoon/0 unsorted/a.mp4": 1}
+            assert json.loads((elsewhere / "attempts.json").read_text(encoding="utf-8")) == {f"{ORIGINAL}lagoon/a.mp4": 1}
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
             assert not overrides["NONAI_ATTEMPTS_FILE"].exists()
 
@@ -936,7 +939,6 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             elsewhere = root / "elsewhere"
-            (overrides["NON_AI_DIR"] / "lagoon" / "2 do not need work").mkdir(parents=True)
             write_job(root, overrides, expected=100.0, job_file=elsewhere / "job.json")
 
             stack, _ = probes(is_running=False, duration=99.5)
@@ -948,7 +950,7 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
                         attempts=elsewhere / "attempts.json",
                         cooldown=elsewhere / "cooldown.json"))
 
-            assert result.promoted == "lagoon/0 unsorted/busy.mp4"
+            assert result.promoted == f"{ORIGINAL}lagoon/busy.mp4"
             assert "ended_at" in json.loads((elsewhere / "cooldown.json").read_text(encoding="utf-8"))
             assert not overrides["NONAI_COOLDOWN_FILE"].exists()
 
@@ -957,7 +959,7 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
             overrides = library_overrides(root)
             elsewhere = root / "elsewhere"
             elsewhere.mkdir()
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, _ = probes(videoai="apo8")
             with override_config(**overrides), stack:
@@ -972,7 +974,7 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
                         watch_stats=elsewhere / "watch.json"))
 
             assert result.started == ""
-            assert (elsewhere / "skip.txt").read_text(encoding="utf-8").splitlines() == ["lagoon/0 unsorted/a.mp4\talready carries a Topaz videoai tag"]
+            assert (elsewhere / "skip.txt").read_text(encoding="utf-8").splitlines() == [f"{ORIGINAL}lagoon/a.mp4\talready carries a Topaz videoai tag"]
             assert not overrides["NONAI_SKIP_LIST"].exists()
 
     def test_the_pin_list_it_is_given_decides_which_clip_starts(self):
@@ -980,11 +982,11 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
             overrides = library_overrides(root)
             elsewhere = root / "elsewhere"
             elsewhere.mkdir()
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(non_ai / "lagoon" / "0 unsorted" / "first alphabetically.mp4")
-            make_video(non_ai / "lagoon" / "0 unsorted" / "last alphabetically.mp4")
+            non_ai = non_ai_originals(overrides)
+            make_video(non_ai / "lagoon" / "first alphabetically.mp4")
+            make_video(non_ai / "lagoon" / "last alphabetically.mp4")
             (elsewhere / "next.txt").write_text(
-                "lagoon/0 unsorted/last alphabetically.mp4\n", encoding="utf-8")
+                f"{ORIGINAL}lagoon/last alphabetically.mp4\n", encoding="utf-8")
 
             stack, _ = probes()
             with override_config(**overrides), stack:
@@ -998,16 +1000,16 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
                         pin_list=elsewhere / "next.txt",
                         watch_stats=elsewhere / "watch.json"))
 
-            assert result.started == "lagoon/0 unsorted/last alphabetically.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/last alphabetically.mp4"
 
     def test_the_watch_stats_file_it_is_given_decides_which_clip_starts(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             elsewhere = root / "elsewhere"
             elsewhere.mkdir()
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(non_ai / "lagoon" / "0 unsorted" / "a.mp4")
-            watched = make_video(non_ai / "lagoon" / "0 unsorted" / "z.mp4")
+            non_ai = non_ai_originals(overrides)
+            make_video(non_ai / "lagoon" / "a.mp4")
+            watched = make_video(non_ai / "lagoon" / "z.mp4")
             (elsewhere / "watch.json").write_text(json.dumps({
                 str(watched).lower(): {"completions": 5, "skips": 0, "locks": 0},
             }), encoding="utf-8")
@@ -1024,7 +1026,7 @@ class TestEachFileIsTheParameterGivenAndTheConfiguredOneIsLeftUntouched(unittest
                         pin_list=elsewhere / "next.txt",
                         watch_stats=elsewhere / "watch.json"))
 
-            assert result.started == "lagoon/0 unsorted/z.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/z.mp4"
 
     def test_the_presence_throttle_parks_the_job_file_it_is_given(self):
         with workspace_temp_dir() as root:
@@ -1048,7 +1050,7 @@ class TestPortraitTargets(unittest.TestCase):
     def test_portrait_video_gets_swapped_target_edges(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "tall.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "tall.mp4")
 
             stack, mocks = probes(geometry="portrait")
             with override_config(**overrides), stack:
@@ -1064,13 +1066,13 @@ class TestRunSupervisesAJob(unittest.TestCase):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             _source, tmp, _ = write_job(root, overrides)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "next.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "next.mp4")
 
             stack, mocks = probes(is_running=True)
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.started == ""
             mocks["popen"].assert_not_called()
             assert tmp.exists()
@@ -1096,30 +1098,27 @@ class TestRunSupervisesAJob(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.in_flight_percent is None
 
-    def test_a_finished_job_is_filed_as_he_files_his_own_topaz_gui_upscales(self):
+    def test_a_finished_job_files_its_original_in_the_archive(self):
         with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
-            retire_dir = non_ai / "lagoon" / "2 do not need work"
-            retire_dir.mkdir(parents=True)
+            overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
             source, tmp, out = write_job(root, overrides, expected=100.0)
 
             stack, _mocks = probes(is_running=False, duration=99.5)
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.promoted == "lagoon/0 unsorted/busy.mp4"
+            assert result.promoted == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.failed == ""
             assert out.exists()
             assert not tmp.exists()
             assert not source.exists()
-            assert (retire_dir / "busy.mp4").exists()
+            assert (root / "archive" / ORIGINAL / "lagoon" / "busy.mp4").exists()
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
 
-    def test_promote_without_a_retire_dir_leaves_the_original_in_place(self):
+    def test_promote_without_an_archive_leaves_the_original_in_place(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             source, _tmp, out = write_job(root, overrides, expected=100.0)
@@ -1128,7 +1127,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.promoted == "lagoon/0 unsorted/busy.mp4"
+            assert result.promoted == f"{ORIGINAL}lagoon/busy.mp4"
             assert out.exists()
             assert source.exists()
 
@@ -1155,7 +1154,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.failed == "lagoon/0 unsorted/busy.mp4"
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.promoted == ""
             assert not out.exists()
             assert not tmp.exists()
@@ -1190,7 +1189,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
                 source, tmp, out = write_job(root, overrides, expected=100.0,
                                              started_seconds_ago=10.0**9)
                 overrides["NONAI_ATTEMPTS_FILE"].write_text(
-                    json.dumps({"lagoon/0 unsorted/busy.mp4": 1}), encoding="utf-8")
+                    json.dumps({f"{ORIGINAL}lagoon/busy.mp4": 1}), encoding="utf-8")
 
                 stack, _mocks = probes(is_running=False, duration=80.0, **{restarted: 10.0**9})
                 with override_config(**overrides), stack, \
@@ -1210,7 +1209,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             overrides = library_overrides(root)
             _source, _tmp, _out = write_job(root, overrides, expected=100.0)
             overrides["NONAI_ATTEMPTS_FILE"].write_text(
-                json.dumps({"lagoon/0 unsorted/busy.mp4": nonai_encode.EncodeSettings().max_attempts}),
+                json.dumps({f"{ORIGINAL}lagoon/busy.mp4": nonai_encode.EncodeSettings().max_attempts}),
                 encoding="utf-8",
             )
 
@@ -1218,11 +1217,11 @@ class TestRunSupervisesAJob(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.failed == "lagoon/0 unsorted/busy.mp4"
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
             skip_list = overrides["NONAI_SKIP_LIST"].read_text(encoding="utf-8")
-            assert "lagoon/0 unsorted/busy.mp4\t" in skip_list
+            assert f"{ORIGINAL}lagoon/busy.mp4\t" in skip_list
             attempts = json.loads(overrides["NONAI_ATTEMPTS_FILE"].read_text(encoding="utf-8"))
-            assert "lagoon/0 unsorted/busy.mp4" not in attempts
+            assert f"{ORIGINAL}lagoon/busy.mp4" not in attempts
 
     def test_overrunning_ffmpeg_is_terminated_and_concluded(self):
         with workspace_temp_dir() as root:
@@ -1238,7 +1237,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
             mocks["terminate"].assert_called_once_with(4242)
-            assert result.failed == "lagoon/0 unsorted/busy.mp4"
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.in_flight == ""
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
 
@@ -1270,7 +1269,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
 
             mocks["terminate"].assert_called_once_with(4242)
             assert result.deferred_low_disk
-            assert result.stopped == "lagoon/0 unsorted/busy.mp4"
+            assert result.stopped == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.failed == ""
             assert not tmp.exists()
             assert not overrides["NONAI_SKIP_LIST"].exists()
@@ -1324,7 +1323,7 @@ class TestAnArchiveThatCannotBeReached(unittest.TestCase):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root, NONAI_RETIRED_ROOT=a_drive_that_is_not_there() / "archive")
             source, _tmp, _out = write_job(root, overrides, expected=100.0)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "next.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "next.mp4")
 
             stack, mocks = probes(is_running=False, duration=100.0)
             with override_config(**overrides), stack:
@@ -1345,9 +1344,9 @@ class TestAnArchiveThatCannotBeReached(unittest.TestCase):
                 with override_config(NONAI_RETIRED_ROOT=root / "archive"):
                     result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.promoted == "lagoon/0 unsorted/busy.mp4"
+            assert result.promoted == f"{ORIGINAL}lagoon/busy.mp4"
             assert out.exists()
-            assert (root / "archive" / "lagoon" / "0 unsorted" / "busy.mp4").exists()
+            assert (root / "archive" / ORIGINAL / "lagoon" / "busy.mp4").exists()
             assert not source.exists()
 
     def test_says_which_archive_it_waits_for(self):
@@ -1360,7 +1359,7 @@ class TestAnArchiveThatCannotBeReached(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert (result.in_flight, result.unreachable_archive) == ("lagoon/0 unsorted/busy.mp4", str(archive))
+            assert (result.in_flight, result.unreachable_archive) == (f"{ORIGINAL}lagoon/busy.mp4", str(archive))
 
     def test_the_log_says_which_archive_it_waits_for(self):
         with workspace_temp_dir() as root:
@@ -1389,7 +1388,7 @@ class TestAnEnhancementEncodedOnAnotherDriveThanTheLibrary(unittest.TestCase):
             with override_config(**overrides), stack, each_folder_on_a_drive_of_its_own():
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert (result.promoted, tmp.exists(), out.exists()) == ("lagoon/0 unsorted/busy.mp4", False, True)
+            assert (result.promoted, tmp.exists(), out.exists()) == (f"{ORIGINAL}lagoon/busy.mp4", False, True)
 
 
 def _listed_long_ago(job_file: Path) -> None:
@@ -1398,24 +1397,19 @@ def _listed_long_ago(job_file: Path) -> None:
 
 
 class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
-    def test_leaves_the_original_and_its_funscript_where_they_are(self):
+    def test_leaves_the_original_where_it_is(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
             source, tmp, out = write_job(root, overrides, expected=100.0)
-            script = {"actions": [{"at": 0, "pos": 20}, {"at": 400, "pos": 80}]}
 
             stack, _ = probes(is_running=False, duration=100.0, upload=Upload.UNFINISHED)
             with override_config(**overrides), stack:
-                funscript.write(script_library.script_path_for_video(source), script)
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-                assert not script_library.script_path_for_video(out).exists()
-                assert funscript.read(script_library.script_path_for_video(source)) == script
-
             assert (result.promoted, result.failed) == ("", "")
-            assert (result.in_flight, result.waiting_for_upload) == ("lagoon/0 unsorted/busy.mp4", True)
+            assert (result.in_flight, result.waiting_for_upload) == (f"{ORIGINAL}lagoon/busy.mp4", True)
             assert (source.exists(), tmp.exists(), out.exists()) == (True, False, True)
-            assert not (root / "archive" / "lagoon" / "0 unsorted" / "busy.mp4").exists()
+            assert not (root / "archive" / ORIGINAL / "lagoon" / "busy.mp4").exists()
             assert overrides["NONAI_JOB_STATE_FILE"].exists()
 
 
@@ -1481,9 +1475,9 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
 
                 assert funscript.read(script_library.script_path_for_video(out)) == script
 
-            assert result.promoted == "lagoon/0 unsorted/busy.mp4"
+            assert result.promoted == f"{ORIGINAL}lagoon/busy.mp4"
             assert (source.exists(), out.exists()) == (False, True)
-            assert (root / "archive" / "lagoon" / "0 unsorted" / "busy.mp4").exists()
+            assert (root / "archive" / ORIGINAL / "lagoon" / "busy.mp4").exists()
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
 
     def test_one_pcloud_lost_leaves_the_original_to_be_enhanced_again_at_no_cost_of_a_try(self):
@@ -1491,7 +1485,7 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
             overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
             source, _tmp, out = write_job(root, overrides, expected=100.0)
             overrides["NONAI_ATTEMPTS_FILE"].write_text(
-                json.dumps({"lagoon/0 unsorted/busy.mp4": 1}), encoding="utf-8")
+                json.dumps({f"{ORIGINAL}lagoon/busy.mp4": 1}), encoding="utf-8")
 
             stack, _ = probes(is_running=False, duration=100.0, upload=Upload.UNFINISHED)
             with override_config(**overrides), stack:
@@ -1502,7 +1496,7 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
             assert (result.promoted, result.failed, result.in_flight) == ("", "", "")
             assert source.exists()
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
-            assert nonai_job.attempts_of(overrides["NONAI_ATTEMPTS_FILE"], "lagoon/0 unsorted/busy.mp4") == 0
+            assert nonai_job.attempts_of(overrides["NONAI_ATTEMPTS_FILE"], f"{ORIGINAL}lagoon/busy.mp4") == 0
 
     def test_a_folder_pcloud_cannot_show_while_it_is_down_keeps_it_waiting(self):
         with workspace_temp_dir() as root:
@@ -1516,22 +1510,21 @@ class TestAnEnhancedVideoPCloudHasNotUploadedYet(unittest.TestCase):
                 out.parent.rmdir()
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert (result.in_flight, result.waiting_for_upload) == ("lagoon/0 unsorted/busy.mp4", True)
+            assert (result.in_flight, result.waiting_for_upload) == (f"{ORIGINAL}lagoon/busy.mp4", True)
             assert source.exists()
             assert overrides["NONAI_JOB_STATE_FILE"].exists()
 
 
 def an_original_left_beside_its_enhanced_video(overrides):
-    non_ai = overrides["NON_AI_DIR"]
-    retire_dir = non_ai / "lagoon" / "2 do not need work"
-    retire_dir.mkdir(parents=True)
-    source = make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
-    out = make_video(non_ai / "lagoon" / "3_good_to_go" / "processed" / "busy_apo8_iris2.mp4")
-    return source, out, retire_dir / source.name
+    if overrides["NONAI_RETIRED_ROOT"] is None:
+        overrides["NONAI_RETIRED_ROOT"] = overrides["LIBRARY_ROOT"].parent / "archive"
+    source = make_video(non_ai_originals(overrides) / "lagoon" / "busy.mp4")
+    out = make_video(non_ai_enhanced(overrides) / "lagoon" / "busy_apo8_iris2.mp4")
+    return source, out, overrides["NONAI_RETIRED_ROOT"] / ORIGINAL / "lagoon" / source.name
 
 
 class TestAnOriginalLeftBesideItsEnhancedVideoWithNoEncodeToFileItAway(unittest.TestCase):
-    def test_is_filed_away_as_a_finished_encodes_original_is(self):
+    def test_goes_to_the_archive_as_a_finished_encodes_original_does(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             source, out, retired = an_original_left_beside_its_enhanced_video(overrides)
@@ -1586,18 +1579,6 @@ class TestAnOriginalLeftBesideItsEnhancedVideoWithNoEncodeToFileItAway(unittest.
                 assert {key: sidecar.read(sidecar.sidecar_path(out)).get(key) for key in ("title", "web_url")} == {
                     "title": "Newer Title", "web_url": "https://example.test/a"}
 
-    def test_two_originals_of_one_name_stay_since_either_could_be_the_one_enhanced(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root)
-            source, _out, retired = an_original_left_beside_its_enhanced_video(overrides)
-            namesake = make_video(overrides["NON_AI_DIR"] / "lagoon" / "1 clips to upscale" / source.name)
-
-            stack, _ = probes(is_running=False)
-            with override_config(**overrides), stack:
-                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
-
-            assert (source.exists(), namesake.exists(), retired.exists()) == (True, True, False)
-
     def test_waits_while_pcloud_has_not_uploaded_the_enhanced_video(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
@@ -1613,7 +1594,7 @@ class TestAnOriginalLeftBesideItsEnhancedVideoWithNoEncodeToFileItAway(unittest.
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             source, _out, retired = an_original_left_beside_its_enhanced_video(overrides)
-            overrides["NONAI_PIN_LIST"].write_text("lagoon/0 unsorted/busy.mp4\n", encoding="utf-8")
+            overrides["NONAI_PIN_LIST"].write_text(f"{ORIGINAL}lagoon/busy.mp4\n", encoding="utf-8")
 
             stack, _ = probes(is_running=False)
             with override_config(**overrides), stack:
@@ -1631,20 +1612,8 @@ class TestAnOriginalLeftBesideItsEnhancedVideoWithNoEncodeToFileItAway(unittest.
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.in_flight == "lagoon/0 unsorted/busy.mp4"
+            assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
             assert (source.exists(), retired.exists(), out.exists()) == (True, False, True)
-
-    def test_goes_to_the_archive_when_one_is_set(self):
-        with workspace_temp_dir() as root:
-            overrides = library_overrides(root, NONAI_RETIRED_ROOT=root / "archive")
-            source, _out, retired = an_original_left_beside_its_enhanced_video(overrides)
-
-            stack, _ = probes(is_running=False)
-            with override_config(**overrides), stack:
-                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
-
-            assert (source.exists(), retired.exists()) == (False, False)
-            assert (root / "archive" / "lagoon" / "0 unsorted" / "busy.mp4").exists()
 
     def test_waits_while_the_archive_cannot_be_reached(self):
         with workspace_temp_dir() as root:
@@ -1664,7 +1633,7 @@ class TestALengthCheckPCloudNeverAnswered(unittest.TestCase):
             overrides = library_overrides(root)
             source, tmp, out = write_job(root, overrides, expected=100.0)
             overrides["NONAI_ATTEMPTS_FILE"].write_text(
-                json.dumps({"lagoon/0 unsorted/busy.mp4": nonai_encode.EncodeSettings().max_attempts}),
+                json.dumps({f"{ORIGINAL}lagoon/busy.mp4": nonai_encode.EncodeSettings().max_attempts}),
                 encoding="utf-8")
 
             stack, mocks = probes(is_running=False)
@@ -1673,7 +1642,7 @@ class TestALengthCheckPCloudNeverAnswered(unittest.TestCase):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
             assert (result.failed, result.promoted) == ("", "")
-            assert (result.in_flight, result.no_answer) == ("lagoon/0 unsorted/busy.mp4", True)
+            assert (result.in_flight, result.no_answer) == (f"{ORIGINAL}lagoon/busy.mp4", True)
             assert (source.exists(), tmp.exists(), out.exists()) == (True, True, False)
             assert overrides["NONAI_JOB_STATE_FILE"].exists()
             assert not overrides["NONAI_SKIP_LIST"].exists()
@@ -1687,7 +1656,7 @@ class TestALengthCheckPCloudNeverAnswered(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert (result.promoted, result.failed) == ("lagoon/0 unsorted/busy.mp4", "")
+            assert (result.promoted, result.failed) == (f"{ORIGINAL}lagoon/busy.mp4", "")
 
     def test_the_next_run_that_hears_its_length_promotes_it(self):
         with workspace_temp_dir() as root:
@@ -1701,7 +1670,7 @@ class TestALengthCheckPCloudNeverAnswered(unittest.TestCase):
                 mocks["duration"].side_effect = None
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.promoted == "lagoon/0 unsorted/busy.mp4"
+            assert result.promoted == f"{ORIGINAL}lagoon/busy.mp4"
 
 
 class TestPromotionCarriesTheRecord(unittest.TestCase):
@@ -1712,7 +1681,7 @@ class TestPromotionCarriesTheRecord(unittest.TestCase):
             source, _tmp, out = write_job(
                 root, overrides, expected=100.0,
                 source=make_video(
-                    overrides["NON_AI_DIR"] / "lagoon" / "1 clips to upscale" / "Lee-Poe.mp4"
+                    non_ai_originals(overrides) / "lagoon" / "Lee-Poe.mp4"
                 ),
             )
 
@@ -1784,14 +1753,14 @@ class TestReportingHowFarAlongItIs(unittest.TestCase):
     def test_reports_the_percentage_and_the_hours_left_beside_the_count(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
+            non_ai = non_ai_originals(overrides)
 
             stack, _ = probes()
             with override_config(**overrides), stack:
                 self._lasting(
-                    make_video(non_ai / "lagoon" / "0 unsorted" / "queued.mp4"), 900.0)
+                    make_video(non_ai / "lagoon" / "queued.mp4"), 900.0)
                 self._lasting(
-                    make_video(non_ai / "lagoon" / "3_good_to_go" / "processed"
+                    make_video(non_ai_enhanced(overrides) / "lagoon"
                                / "older_apo8_iris2.mp4"), 300.0)
 
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
@@ -1804,27 +1773,27 @@ class TestReportingHowFarAlongItIs(unittest.TestCase):
     def test_a_clip_retired_to_the_skip_list_leaves_both_the_count_and_the_hours(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
+            non_ai = non_ai_originals(overrides)
 
             stack, mocks = probes()
             mocks["videoai"].side_effect = ["Enhanced using iris-2", ""]
             with override_config(**overrides), stack:
                 self._lasting(
-                    make_video(non_ai / "lagoon" / "0 unsorted" / "a tagged.mp4"), 3600.0)
+                    make_video(non_ai / "lagoon" / "a tagged.mp4"), 3600.0)
                 self._lasting(
-                    make_video(non_ai / "lagoon" / "0 unsorted" / "b fresh.mp4"), 900.0)
+                    make_video(non_ai / "lagoon" / "b fresh.mp4"), 900.0)
 
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
-            assert result.started == "lagoon/0 unsorted/b fresh.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/b fresh.mp4"
             assert result.pending == 1
             assert result.remaining_seconds == 900.0
 
     def test_a_library_nothing_has_measured_yet_has_no_percentage(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(non_ai / "lagoon" / "0 unsorted" / "unmeasured.mp4")
+            non_ai = non_ai_originals(overrides)
+            make_video(non_ai / "lagoon" / "unmeasured.mp4")
 
             stack, _ = probes()
             with override_config(**overrides), stack:
@@ -1840,13 +1809,13 @@ if __name__ == "__main__":
 
 
 class TestOneWalkPerRun(unittest.TestCase):
-    def test_a_run_that_starts_one_of_many_walks_the_non_ai_folder_once(self):
+    def test_a_run_that_starts_one_of_many_walks_each_stage_of_the_library_once(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
+            non_ai = non_ai_originals(overrides)
             for number in range(4):
-                make_video(non_ai / "lagoon" / "0 unsorted" / f"scene {number}.mp4")
-            make_video(non_ai / "lagoon" / "3_good_to_go" / "done_apo8_iris2.mp4")
+                make_video(non_ai / "lagoon" / f"scene {number}.mp4")
+            make_video(non_ai_enhanced(overrides) / "lagoon" / "done_apo8_iris2.mp4")
             walks = []
             real_walked = media_files._walked
 
@@ -1855,6 +1824,7 @@ class TestOneWalkPerRun(unittest.TestCase):
                     media_files, "_walked", lambda folder: walks.append(folder) or real_walked(folder)):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
-            assert result.started == "lagoon/0 unsorted/scene 0.mp4"
+            assert result.started == f"{ORIGINAL}lagoon/scene 0.mp4"
             assert result.pending == 4
-            assert walks == [non_ai]
+            items = overrides["VIDEO_LIBRARY_DIR"]
+            assert sorted(walks) == sorted(items / stage / "videos" / "2D" for stage in ("enhanced", "originals", "trash"))

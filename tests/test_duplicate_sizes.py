@@ -8,6 +8,8 @@ from app_support import library_layout
 import check_duplicate_sizes
 from tests.temp_helpers import override_config, workspace_temp_dir
 
+FULL = "videos/2D/landscape/non_AI/full/examplebucket"
+
 
 class TestDuplicateSizes:
     def test_run_is_ok_when_all_files_have_unique_sizes(self):
@@ -20,8 +22,7 @@ class TestDuplicateSizes:
             (sorted_dir / "sourceA" / "landscape" / "clip-a.mp4").write_bytes(b"a")
             (sorted_dir / "sourceB" / "portrait" / "clip-b.mp4").write_bytes(b"bb")
 
-            with override_config(NON_AI_DIR=sorted_dir):
-                result = check_duplicate_sizes.run(show_popup=False)
+            result = check_duplicate_sizes.run(show_popup=False, non_ai_dir=sorted_dir)
 
             assert result.ok
             assert result.scanned_count == 2
@@ -38,9 +39,8 @@ class TestDuplicateSizes:
             (sorted_dir / "sourceB" / "portrait" / "clip-b.mp4").write_bytes(b"same-size")
             (sorted_dir / "sourceB" / "portrait" / "clip-c.mp4").write_bytes(b"different-size")
 
-            with override_config(NON_AI_DIR=sorted_dir), \
-                 patch("util.alert.show_error") as show_error:
-                result = check_duplicate_sizes.run(show_popup=True)
+            with patch("util.alert.show_error") as show_error:
+                result = check_duplicate_sizes.run(show_popup=True, non_ai_dir=sorted_dir)
 
             assert not result.ok
             assert result.scanned_count == 3
@@ -59,8 +59,7 @@ class TestDuplicateSizes:
             (sorted_dir / "sourceA" / "landscape" / "clip-a.mp4").write_bytes(b"")
             (sorted_dir / "sourceA" / "landscape" / "clip-b.mp4").write_bytes(b"")
 
-            with override_config(NON_AI_DIR=sorted_dir):
-                result = check_duplicate_sizes.run(show_popup=False)
+            result = check_duplicate_sizes.run(show_popup=False, non_ai_dir=sorted_dir)
 
             assert result.ok
             assert result.scanned_count == 2
@@ -72,11 +71,12 @@ class TestDuplicateSizes:
             (given / "examplebucket" / "clip one.mp4").write_bytes(b"unique")
 
             ambient = root / "ambient"
-            (ambient / "examplebucket").mkdir(parents=True)
-            (ambient / "examplebucket" / "clip two.mp4").write_bytes(b"same-size")
-            (ambient / "examplebucket" / "clip three.mp4").write_bytes(b"same-size")
+            filed = ambient / "items" / "originals" / FULL
+            filed.mkdir(parents=True)
+            (filed / "clip two.mp4").write_bytes(b"same-size")
+            (filed / "clip three.mp4").write_bytes(b"same-size")
 
-            with override_config(NON_AI_DIR=ambient):
+            with override_config(FILING=library_layout.Filing(ambient, reorganized=True)):
                 result = check_duplicate_sizes.run(show_popup=False, non_ai_dir=given)
 
             assert result.ok
@@ -89,8 +89,7 @@ class TestDuplicateSizes:
             (given / "examplebucket" / "clip two.mp4").write_bytes(b"same-size")
             (given / "examplebucket" / "clip three.mp4").write_bytes(b"same-size")
 
-            with override_config(NON_AI_DIR=root):
-                result = check_duplicate_sizes.run(show_popup=False, non_ai_dir=given)
+            result = check_duplicate_sizes.run(show_popup=False, non_ai_dir=given)
 
             assert result.duplicate_groups == {
                 9: [str(Path("examplebucket") / "clip three.mp4"), str(Path("examplebucket") / "clip two.mp4")]}
@@ -99,11 +98,11 @@ class TestDuplicateSizes:
 class TestMain:
     def test_a_clean_tree_reports_ok_and_exits_zero(self, capsys):
         with workspace_temp_dir() as root:
-            sorted_dir = root / "sorted"
-            (sorted_dir / "sourceA" / "landscape").mkdir(parents=True)
-            (sorted_dir / "sourceA" / "landscape" / "clip-a.mp4").write_bytes(b"a")
+            filed = root / "items" / "originals" / FULL
+            filed.mkdir(parents=True)
+            (filed / "clip-a.mp4").write_bytes(b"a")
 
-            with override_config(NON_AI_DIR=sorted_dir):
+            with override_config(FILING=library_layout.Filing(root, reorganized=True)):
                 exit_code = check_duplicate_sizes.main()
 
         out = capsys.readouterr().out
@@ -112,12 +111,12 @@ class TestMain:
 
     def test_a_duplicate_pair_is_named_and_exits_one(self, capsys):
         with workspace_temp_dir() as root:
-            sorted_dir = root / "sorted"
-            (sorted_dir / "sourceA" / "landscape").mkdir(parents=True)
-            (sorted_dir / "sourceA" / "landscape" / "clip-a.mp4").write_bytes(b"same-size")
-            (sorted_dir / "sourceA" / "landscape" / "clip-b.mp4").write_bytes(b"same-size")
+            filed = root / "items" / "originals" / FULL
+            filed.mkdir(parents=True)
+            (filed / "clip-a.mp4").write_bytes(b"same-size")
+            (filed / "clip-b.mp4").write_bytes(b"same-size")
 
-            with override_config(NON_AI_DIR=sorted_dir):
+            with override_config(FILING=library_layout.Filing(root, reorganized=True)):
                 exit_code = check_duplicate_sizes.main()
 
         out = capsys.readouterr().out

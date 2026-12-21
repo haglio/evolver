@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from tasks import scene_scripts
-from tests.temp_helpers import LAGOON, CarvedClipLibraryCase
+from tests.temp_helpers import CarvedClipLibraryCase
 from util import provenance
 
 
@@ -89,10 +89,10 @@ class TestAClipsScriptIsTheOnlyMotionAnUnscriptedSceneHas(SceneScriptsCase):
         assert not self.scene_script().exists()
 
     def test_skips_a_clip_the_matcher_has_not_placed_yet(self):
-        video = self.videos / LAGOON / "clips" / "unmatched.mp4"
+        video = self.videos / "clips" / "lagoon" / "unmatched.mp4"
         video.parent.mkdir(parents=True, exist_ok=True)
         video.write_bytes(b"clip")
-        sidecar = self.metadata / LAGOON / "clips" / "unmatched.json"
+        sidecar = self.metadata / "clips" / "lagoon" / "unmatched.json"
         sidecar.parent.mkdir(parents=True, exist_ok=True)
         sidecar.write_text(json.dumps({"clip": {"compilation": "Vol1", "index": 3}}), encoding="utf-8")
 
@@ -102,7 +102,7 @@ class TestAClipsScriptIsTheOnlyMotionAnUnscriptedSceneHas(SceneScriptsCase):
         assert result.unmatched_clip == 1
 
     def test_skips_a_scene_that_has_left_the_library(self):
-        gone = self.videos / LAGOON / "scenes" / "moved-away.mp4"
+        gone = self.videos / "full" / "lagoon" / "moved-away.mp4"
         self.make_clip(gone, actions=[{"at": 0, "pos": 90}])
 
         result = self.run_stage()
@@ -111,7 +111,7 @@ class TestAClipsScriptIsTheOnlyMotionAnUnscriptedSceneHas(SceneScriptsCase):
         assert result.scene_gone == 1
 
     def test_a_whole_video_that_is_not_a_clip_is_not_a_source(self):
-        plain = self.videos / LAGOON / "scenes" / "ordinary.mp4"
+        plain = self.videos / "full" / "lagoon" / "ordinary.mp4"
         plain.parent.mkdir(parents=True, exist_ok=True)
         plain.write_bytes(b"scene")
 

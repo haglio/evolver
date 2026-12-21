@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from tasks import provenance_sweep, video_kinds
-from tests.temp_helpers import LaneLibrary, override_config, touch_video, workspace_temp_dir
+from tests.temp_helpers import ReorganizedLibrary, override_config, workspace_temp_dir
 from util import geometries, media_files, run_reads, sidecar
 
 
@@ -153,9 +153,9 @@ def test_while_files_may_move_every_read_goes_to_the_disk_but_the_run_s_answers_
 def test_the_non_ai_stages_of_one_run_read_each_sidecar_once_and_walk_the_folder_once(counted, monkeypatch):
 
     with workspace_temp_dir() as root:
-        lib = LaneLibrary(root)
+        lib = ReorganizedLibrary(root)
         with lib.config():
-            videos = [touch_video(lib.non_ai / "lagoon" / "3_good_to_go" / f"video {number}.mp4")
+            videos = [lib.filed("originals", "videos/2D/landscape/non_AI/full/lagoon", f"video {number}.mp4")
                       for number in range(4)]
             walks = []
             real_walked = media_files._walked
@@ -168,7 +168,7 @@ def test_the_non_ai_stages_of_one_run_read_each_sidecar_once_and_walk_the_folder
                 provenance_sweep.run(read_note=lambda video: "")
 
     assert counted["read"] == len(videos)
-    assert walks.count(lib.non_ai) == 1
+    assert len(walks) == len(set(walks)) > 0
 
 
 def test_one_look_works_out_a_run_s_answer_once_and_joins_a_look_already_open():

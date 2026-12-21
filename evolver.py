@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
 
-from app_support import library_layout, topaz
+from app_support import topaz
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 import check_correspondence
@@ -32,15 +32,11 @@ from tasks import (
     prompt_scrape,
     provenance_sweep,
     scene_scripts,
-    scripts_sync,
-    sort,
     stray_files,
     video_kinds,
     watch_weights,
 )
 from tasks.origenerator_commands import DowntimeResult
-from tasks.scripts_sync import ScriptsSyncResult
-from tasks.sort import SortResult
 from util import (
     alert,
     origenerator_gallery,
@@ -113,8 +109,7 @@ def _make_funscripts(this_run: ThisRun) -> StageResult | Skipped:
     if _origenerator_holds_the_graphics_card(this_run):
         return Skipped(_ORIGENERATOR_TRAINING)
     library = funscript_drafts.Library(
-        videos=config.VIDEO_LIBRARY_DIR, sorted_videos=config.SORTED_DIR, gallery=config.ORIGENERATOR_DB_PATH,
-        origenerator_videos=config.ORIGENERATOR_VIDEOS_DIR, origenerator_scripts=config.ORIGENERATOR_SCRIPTS_DIR,
+        gallery=config.ORIGENERATOR_DB_PATH,
         actions_given_no_funscript=config.VIDEO_ACTIONS_GIVEN_NO_FUNSCRIPT,
         flick_workflows=origenerator_gallery.flick_workflows(origenerator_gallery.origenerators_checkout()))
     return funscript_drafts.run(library=library, goblin=goblin, drafting=drafting)
@@ -126,24 +121,11 @@ def _origenerator_holds_the_graphics_card(this_run: ThisRun) -> bool:
 
 
 def _verify(_this_run: ThisRun) -> StageResult:
-    return check_correspondence.run(show_popup=True, reorganized_items=_reorganized_items())
+    return check_correspondence.run(_items(), show_popup=True)
 
 
-def _filing() -> library_layout.Filing:
-    return config.FILING
-
-
-def _reorganized_items() -> Path | None:
-    return _filing().reorganized_items
-
-
-def _sort_inbox() -> SortResult:
-    return sort.run() if _reorganized_items() is None else arrivals.run(_reorganized_items())
-
-
-def _only_until_the_library_is_reorganized(work: Callable[[], StageResult],
-                                           nothing_done: Callable[[], StageResult]) -> StageResult:
-    return nothing_done() if _filing().reorganized else work()
+def _items() -> Path:
+    return config.FILING.items
 
 
 SECTIONS: tuple[Section, ...] = (
@@ -153,7 +135,7 @@ SECTIONS: tuple[Section, ...] = (
               "in the cloud, an upload it never finished -- so no new file saved under that name becomes a "
               "conflicted copy; pCloud stops for a few seconds while its list is cleared, and only when it "
               "has nothing else to sync",
-              (0xFF, 0x77, 0x00), run=lambda _: pcloud_stuck.run(items=_filing().items),
+              (0xFF, 0x77, 0x00), run=lambda _: pcloud_stuck.run(items=_items()),
               moves_no_videos=True),
         Stage("strays", "Handle stray files",
               "Fix a video whose file name has no dot before its extension, move a funscript found among the videos to its place in the scripts folder -- marking one Origenerator handed over as a script no person wrote -- and report any other file there that is not a video",
@@ -168,10 +150,10 @@ SECTIONS: tuple[Section, ...] = (
     Section("AI videos", (
         Stage("metadata", "Transfer prompts",
               "Read the prompt each AI video in `1_sorted` was made from and hand it to Origenerator's gallery",
-              (0x14, 0x7D, 0x3C), run=lambda _: prompt_scrape.run(reorganized_items=_reorganized_items())),
+              (0x14, 0x7D, 0x3C), run=lambda _: prompt_scrape.run(items=_items())),
         Stage("sort", "Sort inbox",
               "Move AI videos from `0_inbox` into `1_sorted`, filed by where they came from and by portrait or landscape",
-              (0x38, 0x6A, 0x9C), run=lambda _: _sort_inbox()),
+              (0x38, 0x6A, 0x9C), run=lambda _: arrivals.run(_items())),
         Stage("origenerator_downtime", "Origenerator downtime tasks",
               "While Origenerator is closed, put its library right (files that moved, new files, "
               "records missing something) and start the work it leaves for then: the experiments "
@@ -227,11 +209,6 @@ SECTIONS: tuple[Section, ...] = (
               "Give a scene with no funscript one that is mostly blank, holding the funscript of the clip cut from it, placed where the clip sits in the scene",
               (0xDE, 0xB8, 0xC6), run=lambda _: scene_scripts.run(),
               moves_no_videos=True),
-        Stage("scripts", "Scripts sync",
-              "Move funscripts so their folders match the video folders",
-              (0xAD, 0x40, 0x35), run=lambda _: _only_until_the_library_is_reorganized(
-                  lambda: scripts_sync.run(show_popup=True), ScriptsSyncResult),
-              moves_no_videos=True),
     )),
 )
 
@@ -247,6 +224,7 @@ TAKEN_OUT_STAGE_LABELS = MappingProxyType({
     "withdrawn": "Delete unsent videos",
     "upscale": "Enhance AI videos",
     "genau_deliver": "Genau delivery",
+    "scripts": "Scripts sync",
 })
 STAGE_LABELS = MappingProxyType({stage.key: stage.label for stage in STAGES})
 STAGE_TOOLTIPS = MappingProxyType({stage.key: stage.tooltip for stage in STAGES})

@@ -12,7 +12,7 @@ log = logging.getLogger(__name__)
 
 
 def save_the_sound_it_lacks(flick: Path) -> None:
-    if not lanes.is_a_flick_of_the_reorganized_library(flick):
+    if not lanes.is_a_flick(flick):
         return
     try:
         flick_sound.save_the_sound_it_lacks(flick)

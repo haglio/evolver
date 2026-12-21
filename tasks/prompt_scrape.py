@@ -16,9 +16,9 @@ from app_support.gallery_rows import VideoRows
 import config
 from tasks.origenerator_commands import GalleryRecords
 from tasks.provider_page_as_shown import as_shown, shows_a_sign_in
-from util import geometries, lanes, origenerator_gallery
+from util import origenerator_gallery
 from util.headless_browser import fetch_dom, find_browser_executable
-from util.media_files import child_dirs, library_videos
+from util.media_files import library_videos
 from util.origenerator_gallery import EVOLVER_UPSCALE
 from util.scraped_records import ScrapedRecords
 from util.signed_in_pages import SIGNED_OUT, SignedInPages, WaitsForTheNextRun
@@ -44,12 +44,11 @@ class PromptScrapeResult(StageResult):
         return self.errors == 0
 
 
-def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None,
+def run(*, items: Path,
         browser_profile_dir: Path | None = None,
         scraped: ScrapedRecords | None = None,
         gallery: GalleryRecords | None = None,
         signed_in: SignedInPages | None = None) -> PromptScrapeResult:
-    sorted_dir = config.SORTED_DIR if sorted_dir is None else sorted_dir
     browser_profile_dir = (
         config.PROMPT_BROWSER_PROFILE_DIR if browser_profile_dir is None
         else browser_profile_dir
@@ -58,8 +57,7 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
     gallery = GalleryRecords() if gallery is None else gallery
     result = PromptScrapeResult()
     log.info("=== Stage: scrape AI metadata ===")
-    log.info("Originals read from: %s",
-             sorted_dir if reorganized_items is None else reorganized_items / library_layout.ORIGINALS)
+    log.info("Originals read from: %s", items / library_layout.ORIGINALS)
 
     in_the_gallery = _recorded_in_the_gallery()
     if in_the_gallery is None:
@@ -71,8 +69,7 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
         browser, browser_profile_dir,
         SignedInPages(browser) if signed_in is None and browser is not None else signed_in)
 
-    waiting = (_from_sites_today(sorted_dir) if reorganized_items is None
-               else _from_sites_in_a_reorganized_library(reorganized_items))
+    waiting = _from_sites(items)
     waits_for_a_signed_in_read = 0
     for source, video in waiting:
         strategy = strategies.get(source)
@@ -118,20 +115,10 @@ def run(*, sorted_dir: Path | None = None, reorganized_items: Path | None = None
     return result
 
 
-def _from_sites_today(sorted_dir: Path) -> Iterator[tuple[str, Path]]:
-    for source_dir in child_dirs(sorted_dir):
-        source = source_dir.name
-        if source in (lanes.ORIGENERATOR_SOURCE, lanes.genau_source()):
-            continue
-        for video in sorted(library_videos(source_dir)):
-            if video.relative_to(source_dir).parts[0] in geometries.SORTED:
-                yield source, video
-
-
-def _from_sites_in_a_reorganized_library(items: Path) -> Iterator[tuple[str, Path]]:
+def _from_sites(items: Path) -> Iterator[tuple[str, Path]]:
     for original in sorted(library_videos(items / library_layout.ORIGINALS)):
         filed = library_layout.place_filed_at(original)
-        if (filed.category == library_layout.EXTERNAL_SITE and filed.made_by_a_model
+        if (filed is not None and filed.category == library_layout.EXTERNAL_SITE and filed.made_by_a_model
                 and filed.item_type == library_layout.VIDEOS):
             yield filed.subcategory, original
 

@@ -13,14 +13,13 @@ from PySide6.QtGui import QColor
 from evolver import ALL_STAGES, SECTIONS, STAGE_LABELS, STAGES, TAKEN_OUT_STAGE_LABELS, Skipped
 from gui import stage_details
 from gui.stats_window import STAGE_COLORS
+from tasks.arrivals import SortResult
 from tasks.clip_scripts import ClipScriptsResult
 from tasks.fit_videos import FitVideosResult
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.pcloud_stuck import PcloudStuckResult
 from tasks.provenance_sweep import ProvenanceResult
 from tasks.scene_scripts import SceneScriptsResult
-from tasks.scripts_sync import ScriptsSyncResult
-from tasks.sort import SortResult
 from tasks.video_kinds import VideoKindsResult
 from tests.color_support import CIE76_DELTA_E_OF_COLORS_OBVIOUSLY_DIFFERENT, band_fill, delta_e
 from tests.product_sources import PROJECT_ROOT, product_sources
@@ -72,13 +71,7 @@ class TestStageRegistry(unittest.TestCase):
                 assert sorted(set(table) - set(ALL_STAGES) - set(TAKEN_OUT_STAGE_LABELS)) == []
 
     def test_every_counter_a_summarized_stage_declares_reaches_the_detail_view(self):
-        scripts_keys = (
-            {key for key, _label, _names in stage_details._SCRIPTS_PROBLEMS}
-            | {names for _key, _label, names in stage_details._SCRIPTS_PROBLEMS if names}
-            | {key for key, _label in (*stage_details._SCRIPTS_ROUTINE, stage_details._SCRIPTS_ALREADY_ALIGNED)}
-        )
         for result_type, functions, table_keys in (
-            (ScriptsSyncResult, ("_summarize_scripts_sync",), scripts_keys),
             (NonAiUpscaleResult,
              ("_summarize_nonai_upscale", "_the_video_in_hand", "_whats_left", "_encode_state"),
              set()),
@@ -112,7 +105,6 @@ class TestStageRegistry(unittest.TestCase):
         assert "clip_scripts" in ALL_STAGES
         assert "scene_scripts" in ALL_STAGES
         assert ALL_STAGES.index("scene_scripts") == ALL_STAGES.index("clip_scripts") + 1
-        assert ALL_STAGES.index("scene_scripts") == ALL_STAGES.index("scripts") - 1
 
     def test_the_phones_favorites_are_marked_before_bookmarks_reads_the_marks(self):
         assert ALL_STAGES.index("watch_weights") < ALL_STAGES.index("bookmarks")
@@ -128,10 +120,6 @@ class TestStageRegistry(unittest.TestCase):
         assert _place("origenerator_downtime") < _place("funscript_drafts"), (
             "the funscript drafts read whether Origenerator is training a LoRA "
             "from what the downtime stage found this run")
-
-    def test_the_funscript_drafts_come_before_the_sync_that_shares_them(self):
-        assert _place("funscript_drafts") < _place("scripts"), (
-            "a Kino video's draft reaches its 1_sorted video through Scripts sync")
 
     def test_the_readme_enumerates_the_stages_the_registry_declares(self):
         readme = Path(PROJECT_ROOT, "README.md").read_text(encoding="utf-8")

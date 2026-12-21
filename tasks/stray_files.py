@@ -7,7 +7,6 @@ from pathlib import Path
 from app_support import library_layout
 
 import config
-from util import lanes, script_library
 from util.media_files import is_a_download_still_being_written, is_partial_path, library_files
 from util.stage_result import StageResult
 
@@ -117,7 +116,7 @@ def _known_extensions() -> set[str]:
 
 
 def _rehome_script(path: Path) -> str:
-    dest = config.script_of(path)
+    dest = config.FILING.script_of(path)
     if dest.exists():
         log.warning("STRAY SCRIPT (mirror path is taken, leaving it): %s -> %s", path, dest)
         return _reportable(path)
@@ -125,13 +124,7 @@ def _rehome_script(path: Path) -> str:
     dest.parent.mkdir(parents=True, exist_ok=True)
     log.info("REHOME SCRIPT  %s  ->  %s", path, dest)
     path.rename(dest)
-    if _handed_over_by_origenerator(path):
-        script_library.mark_generated(dest)
     return ""
-
-
-def _handed_over_by_origenerator(path: Path) -> bool:
-    return path.is_relative_to(config.INBOX_DIR / lanes.ORIGENERATOR_SOURCE)
 
 
 def _reportable(path: Path) -> str:

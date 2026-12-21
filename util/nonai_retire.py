@@ -7,7 +7,6 @@ from pathlib import Path
 from app_support import video_ids
 
 from util import nonai_library, script_library, sidecar, video_kind
-from util.library_moves import move_its_records
 
 log = logging.getLogger(__name__)
 
@@ -63,34 +62,16 @@ def hand_over(source: Path, out: Path) -> None:
     carry_funscript(source, out)
 
 
-def has_somewhere_to_go(source: Path, *, archive_root: Path | None) -> bool:
-    return archive_root is not None or nonai_library.filed().retired_beside_the_enhanced(source) is not None
-
-
 def retire_original(source: Path, *, archive_root: Path | None) -> None:
     if archive_root is not None:
         _archive_off_the_synced_drive_the_encodes_fill(source, archive_root)
-        return
-    dest = nonai_library.filed().retired_beside_the_enhanced(source)
-    if dest is None:
-        return
-    if dest.exists():
-        log.warning("Original collides with %s; leaving it at %s.", dest, source)
-        return
-    source.replace(dest)
-    move_its_records(source, dest)
-    log.info("Retired original: %s -> %s", source, dest)
 
 
 def _archive_off_the_synced_drive_the_encodes_fill(source: Path, archive_root: Path) -> None:
-    library = nonai_library.filed()
-    dest = archive_root / source.relative_to(library.root)
+    dest = archive_root / source.relative_to(nonai_library.filed().root)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    script = library.funscript_archived_with(source)
-    for kept in (sidecar.sidecar_path(source), script):
-        if kept is not None and kept.exists():
-            shutil.move(str(kept), str(dest.with_suffix(kept.suffix)))
-    if script is not None:
-        script_library.drop_mark(script)
+    record = sidecar.sidecar_path(source)
+    if record.exists():
+        shutil.move(str(record), str(dest.with_suffix(record.suffix)))
     shutil.move(str(source), str(dest))
     log.info("Archived original: %s -> %s", source, dest)

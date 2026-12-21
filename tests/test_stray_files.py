@@ -1,224 +1,204 @@
 from __future__ import annotations
 
-import unittest
+import os
 from pathlib import Path
 
+import pytest
+from app_support import library_layout
 from app_support.video_names import partial_path
 
 from tasks import stray_files
-from tests.temp_helpers import override_config, workspace_temp_dir
-from util import lanes
+from tests.temp_helpers import override_config
+
+WAITING = "inbox/videos/2D/unspecified_geometry/non_AI/full/other"
 
 
-class TestMalformedExtensions(unittest.TestCase):
-    def test_a_space_before_the_extension_token_becomes_a_dot(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            videos.mkdir()
-            (videos / "clip mp4").write_bytes(b"video")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos):
-                result = stray_files.run()
-
-            assert result.renamed == 1
-            assert (videos / "clip.mp4").is_file()
-            assert not (videos / "clip mp4").exists()
-
-    def test_an_ordinary_video_is_left_alone(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            videos.mkdir()
-            (videos / "clip.mp4").write_bytes(b"video")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos):
-                result = stray_files.run()
-
-            assert result.renamed == 0
-            assert (videos / "clip.mp4").is_file()
-
-    def test_a_title_ending_in_an_extension_word_and_a_real_extension_is_left_alone(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            videos.mkdir()
-            (videos / "a mp4.txt").write_bytes(b"text")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos):
-                result = stray_files.run()
-
-            assert result.renamed == 0
-            assert (videos / "a mp4.txt").is_file()
-
-    def test_an_underscore_or_a_hyphen_separator_is_repaired_too(self):
-        for name, repaired in (("clip_mkv", "clip.mkv"), ("clip-webm", "clip.webm")):
-            with self.subTest(name=name), workspace_temp_dir() as root:
-                videos = root / "videos"
-                videos.mkdir()
-                (videos / name).write_bytes(b"video")
-
-                with override_config(VIDEO_LIBRARY_DIR=videos):
-                    result = stray_files.run()
-
-                assert result.renamed == 1
-                assert (videos / repaired).is_file()
-
-    def test_a_taken_repaired_name_is_reported_rather_than_overwritten(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            videos.mkdir()
-            (videos / "clip mp4").write_bytes(b"malformed")
-            (videos / "clip.mp4").write_bytes(b"already here")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos):
-                result = stray_files.run()
-
-            assert result.renamed == 0
-            assert result.reported == ["clip mp4"]
-            assert (videos / "clip mp4").read_bytes() == b"malformed"
-            assert (videos / "clip.mp4").read_bytes() == b"already here"
+@pytest.fixture
+def library(tmp_path):
+    root = tmp_path / "library"
+    filing = library_layout.Filing(root, reorganized=True)
+    with override_config(FILING=filing, VIDEO_LIBRARY_DIR=filing.items):
+        yield root
 
 
-class TestStrayFunscripts(unittest.TestCase):
-    def test_a_funscript_naming_no_video_still_moves_to_its_mirror_path_for_the_scripts_sync_to_report(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            scripts = root / "scripts"
-            bucket = videos / "2D" / "non_AI" / "example"
-            bucket.mkdir(parents=True)
-            (bucket / "scene one.funscript").write_text("{}", encoding="utf-8")
+def test_a_funscript_that_arrived_with_a_video_goes_to_the_same_place_among_the_funscripts(library):
+    arrived = library / "items" / WAITING / "video one.funscript"
+    arrived.parent.mkdir(parents=True)
+    arrived.write_text("{}", encoding="utf-8")
 
-            with override_config(VIDEO_LIBRARY_DIR=videos, SCRIPT_LIBRARY_DIR=scripts):
-                result = stray_files.run()
+    result = stray_files.run()
 
-            assert result.rehomed_scripts == 1
-            assert result.reported == []
-            assert not (bucket / "scene one.funscript").exists()
-            assert (scripts / "2D" / "non_AI" / "example" / "scene one.funscript").is_file()
-
-    def test_a_malformed_script_name_is_repaired_and_then_rehomed(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            scripts = root / "scripts"
-            videos.mkdir()
-            (videos / "scene one_funscript").write_text("{}", encoding="utf-8")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos, SCRIPT_LIBRARY_DIR=scripts):
-                result = stray_files.run()
-
-            assert result.renamed == 1
-            assert result.rehomed_scripts == 1
-            assert result.reported == []
-            assert (scripts / "scene one.funscript").is_file()
-
-    def test_a_taken_mirror_path_is_reported_rather_than_overwritten(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            scripts = root / "scripts"
-            videos.mkdir()
-            scripts.mkdir()
-            (videos / "scene one.funscript").write_text("stray", encoding="utf-8")
-            (scripts / "scene one.funscript").write_text("already here", encoding="utf-8")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos, SCRIPT_LIBRARY_DIR=scripts):
-                result = stray_files.run()
-
-            assert result.rehomed_scripts == 0
-            assert result.reported == ["scene one.funscript"]
-            assert (videos / "scene one.funscript").read_text(encoding="utf-8") == "stray"
-            assert (scripts / "scene one.funscript").read_text(encoding="utf-8") == "already here"
+    kept = library / "funscripts/non_trash/videos/2D/unspecified_geometry/non_AI/full/other/video one.funscript"
+    assert kept.read_text(encoding="utf-8") == "{}"
+    assert not arrived.exists()
+    assert (result.rehomed_scripts, result.reported) == (1, [])
 
 
-class TestScriptsOrigeneratorHandsOver(unittest.TestCase):
-    def _library(self, root):
-        videos = root / "videos"
-        return videos, {"VIDEO_LIBRARY_DIR": videos, "INBOX_DIR": videos / "2D" / "AI" / "0_inbox",
-                            "SCRIPT_LIBRARY_DIR": root / "scripts",
-                            "GENERATED_SCRIPTS_DIR": root / "generated"}
+def test_an_image_filed_among_the_images_is_no_stray(library):
+    image = library / "items/originals/images/2D/portrait/AI/origenerator/a_workflow/image one.png"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"an image")
 
-    def test_a_script_handed_over_with_its_clip_is_marked_as_no_persons(self):
-        with workspace_temp_dir() as root:
-            videos, folders = self._library(root)
-            lane = Path("2D") / "AI" / "0_inbox" / lanes.ORIGENERATOR_SOURCE
-            (videos / lane).mkdir(parents=True)
-            (videos / lane / "made_00001.funscript").write_text("{}", encoding="utf-8")
-
-            with override_config(**folders):
-                stray_files.run()
-
-            assert (root / "scripts" / lane / "made_00001.funscript").is_file()
-            assert (root / "generated" / lane / "made_00001.generated").is_file()
-
-    def test_a_script_found_anywhere_else_carries_no_mark(self):
-        with workspace_temp_dir() as root:
-            videos, folders = self._library(root)
-            bucket = Path("2D") / "non_AI" / "example"
-            (videos / bucket).mkdir(parents=True)
-            (videos / bucket / "scene one.funscript").write_text("{}", encoding="utf-8")
-
-            with override_config(**folders):
-                stray_files.run()
-
-            assert (root / "scripts" / bucket / "scene one.funscript").is_file()
-            assert not (root / "generated").exists()
+    assert stray_files.run().reported == []
 
 
-class TestEverythingElse(unittest.TestCase):
-    def test_a_foreign_file_is_reported_and_left_where_it_is(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            bucket = videos / "2D" / "non_AI" / "example"
-            bucket.mkdir(parents=True)
-            (bucket / "cover.jpg").write_bytes(b"image")
+def test_an_animated_image_origenerator_filed_among_its_videos_is_no_stray(library):
+    looping = library / "items/originals/videos/2D/landscape/AI/origenerator/a_workflow/loop one.webp"
+    looping.parent.mkdir(parents=True)
+    looping.write_bytes(b"an animated image")
 
-            with override_config(VIDEO_LIBRARY_DIR=videos):
-                result = stray_files.run()
-
-            assert result.reported == [str(Path("2D") / "non_AI" / "example" / "cover.jpg")]
-            assert (bucket / "cover.jpg").is_file()
-
-    def test_files_the_os_writes_itself_are_never_reported(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            videos.mkdir()
-            (videos / "desktop.ini").write_text("[.ShellClassInfo]", encoding="utf-8")
-            (videos / "Thumbs.db").write_bytes(b"thumbs")
-            (videos / ".DS_Store").write_bytes(b"finder")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos):
-                result = stray_files.run()
-
-            assert result.reported == [], "a file the OS writes into every folder would keep the report from ever emptying"
-            assert (videos / "desktop.ini").is_file()
-
-    def test_a_funscript_beside_an_archived_original_is_not_a_stray(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            videos.mkdir()
-            archived = root / "archive" / "2D" / "non_AI" / "example" / "scene one.mp4"
-            archived.parent.mkdir(parents=True)
-            archived.write_bytes(b"video")
-            beside_it = archived.with_suffix(".funscript")
-            beside_it.write_text("{}", encoding="utf-8")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos, SCRIPT_LIBRARY_DIR=root / "scripts",
-                                 NONAI_RETIRED_ROOT=root / "archive"):
-                result = stray_files.run()
-
-            assert (result.rehomed_scripts, result.reported) == (0, [])
-            assert beside_it.is_file()
-
-    def test_a_partial_upscale_output_is_left_alone(self):
-        with workspace_temp_dir() as root:
-            videos = root / "videos"
-            videos.mkdir()
-            partial = partial_path(videos, "clip")
-            partial.write_bytes(b"in flight")
-
-            with override_config(VIDEO_LIBRARY_DIR=videos):
-                result = stray_files.run()
-
-            assert result.reported == []
-            assert partial.is_file()
+    assert stray_files.run().reported == []
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("download", ["video one.mp4.part", "video one.mp4.crdownload"])
+def test_a_download_the_browser_is_still_writing_is_no_stray(library, download):
+    downloading = library / "items/originals/videos/2D/landscape/non_AI/full/other" / download
+    downloading.parent.mkdir(parents=True)
+    downloading.write_bytes(b"the start of a video")
+
+    assert stray_files.run().reported == []
+
+
+def test_a_download_left_unfinished_long_ago_is_reported(library):
+    abandoned = library / "items/originals/videos/2D/landscape/non_AI/full/other/video one.mp4.part"
+    abandoned.parent.mkdir(parents=True)
+    abandoned.write_bytes(b"the start of a video")
+    os.utime(abandoned, (0, 0))
+
+    assert stray_files.run().reported == [str(abandoned.relative_to(library / "items"))]
+
+
+def test_a_file_that_is_no_video_among_the_videos_is_reported(library):
+    foreign = library / "items" / WAITING / "notes.txt"
+    foreign.parent.mkdir(parents=True)
+    foreign.write_text("notes", encoding="utf-8")
+
+    assert stray_files.run().reported == [str(foreign.relative_to(library / "items"))]
+
+
+FULL = "videos/2D/landscape/non_AI/full/example"
+
+
+def _in(library, *names_and_contents, place=FULL):
+    folder = library / "items" / "originals" / place
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, content in names_and_contents:
+        (folder / name).write_bytes(content)
+    return folder
+
+
+def _kept_funscript(library, name, place=FULL):
+    return library / "funscripts" / "non_trash" / place / name
+
+
+def test_a_space_before_the_extension_token_becomes_a_dot(library):
+    folder = _in(library, ("clip mp4", b"video"))
+
+    result = stray_files.run()
+
+    assert result.renamed == 1
+    assert (folder / "clip.mp4").is_file()
+    assert not (folder / "clip mp4").exists()
+
+
+def test_an_ordinary_video_is_left_alone(library):
+    folder = _in(library, ("clip.mp4", b"video"))
+
+    assert stray_files.run().renamed == 0
+    assert (folder / "clip.mp4").is_file()
+
+
+def test_a_title_ending_in_an_extension_word_and_a_real_extension_is_left_alone(library):
+    folder = _in(library, ("a mp4.txt", b"text"))
+
+    assert stray_files.run().renamed == 0
+    assert (folder / "a mp4.txt").is_file()
+
+
+@pytest.mark.parametrize(("name", "repaired"), [("clip_mkv", "clip.mkv"), ("clip-webm", "clip.webm")])
+def test_an_underscore_or_a_hyphen_separator_is_repaired_too(library, name, repaired):
+    folder = _in(library, (name, b"video"))
+
+    assert stray_files.run().renamed == 1
+    assert (folder / repaired).is_file()
+
+
+def test_a_taken_repaired_name_is_reported_rather_than_overwritten(library):
+    folder = _in(library, ("clip mp4", b"malformed"), ("clip.mp4", b"already here"))
+
+    result = stray_files.run()
+
+    assert result.renamed == 0
+    assert result.reported == [str(Path("originals", FULL, "clip mp4"))]
+    assert (folder / "clip mp4").read_bytes() == b"malformed"
+    assert (folder / "clip.mp4").read_bytes() == b"already here"
+
+
+def test_a_funscript_naming_no_video_still_moves_to_its_place_among_the_funscripts(library):
+    folder = _in(library, ("scene one.funscript", b"{}"))
+
+    result = stray_files.run()
+
+    assert (result.rehomed_scripts, result.reported) == (1, [])
+    assert not (folder / "scene one.funscript").exists()
+    assert _kept_funscript(library, "scene one.funscript").is_file()
+
+
+def test_a_malformed_script_name_is_repaired_and_then_rehomed(library):
+    _in(library, ("scene one_funscript", b"{}"))
+
+    result = stray_files.run()
+
+    assert (result.renamed, result.rehomed_scripts, result.reported) == (1, 1, [])
+    assert _kept_funscript(library, "scene one.funscript").is_file()
+
+
+def test_a_taken_place_among_the_funscripts_is_reported_rather_than_overwritten(library):
+    folder = _in(library, ("scene one.funscript", b"stray"))
+    kept = _kept_funscript(library, "scene one.funscript")
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"already here")
+
+    result = stray_files.run()
+
+    assert result.rehomed_scripts == 0
+    assert result.reported == [str(Path("originals", FULL, "scene one.funscript"))]
+    assert (folder / "scene one.funscript").read_bytes() == b"stray"
+    assert kept.read_bytes() == b"already here"
+
+
+def test_a_foreign_file_is_reported_and_left_where_it_is(library):
+    folder = _in(library, ("cover.jpg", b"image"))
+
+    assert stray_files.run().reported == [str(Path("originals", FULL, "cover.jpg"))]
+    assert (folder / "cover.jpg").is_file()
+
+
+def test_files_the_os_writes_itself_are_never_reported(library):
+    folder = _in(library, ("desktop.ini", b"[.ShellClassInfo]"), ("Thumbs.db", b"thumbs"), (".DS_Store", b"finder"))
+
+    assert stray_files.run().reported == [], "a file the OS writes into every folder would keep the report from ever emptying"
+    assert (folder / "desktop.ini").is_file()
+
+
+def test_a_funscript_beside_an_archived_original_is_not_a_stray(library):
+    archived = library.parent / "archive" / FULL / "scene one.mp4"
+    archived.parent.mkdir(parents=True)
+    archived.write_bytes(b"video")
+    beside_it = archived.with_suffix(".funscript")
+    beside_it.write_text("{}", encoding="utf-8")
+
+    with override_config(NONAI_RETIRED_ROOT=library.parent / "archive"):
+        result = stray_files.run()
+
+    assert (result.rehomed_scripts, result.reported) == (0, [])
+    assert beside_it.is_file()
+
+
+def test_a_partial_upscale_output_is_left_alone(library):
+    folder = _in(library)
+    partial = partial_path(folder, "clip")
+    partial.write_bytes(b"in flight")
+
+    assert stray_files.run().reported == []
+    assert partial.is_file()

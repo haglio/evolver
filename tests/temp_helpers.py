@@ -11,7 +11,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from app_support import processes, topaz
+from app_support import library_layout, processes, topaz
 from app_support.flick_folder import flat_flicks_in
 from app_support.testing import (
     process_alive,
@@ -63,6 +63,24 @@ def write_sidecar(path: Path, payload: dict) -> dict:
     return payload
 
 
+class ReorganizedLibrary:
+    def __init__(self, root: Path):
+        self.root = root
+        self.filing = library_layout.Filing(root, reorganized=True)
+        self.items = self.filing.items
+        self.records = self.filing.records
+        self.gallery_db = root / "gallery.db"
+
+    def filed(self, stage: str, place: str, name: str) -> Path:
+        return make_video(self.items / stage / place / name)
+
+    def config(self, genau_source="example-loop-clips", **extra):
+        return override_config(**{
+            "LIBRARY_ROOT": self.root, "FILING": self.filing, "VIDEO_LIBRARY_DIR": self.items,
+            "VIDEO_SEARCH_ROOT": self.root, "METADATA_DIR": self.records,
+            "GENAU_SOURCE": genau_source, "ORIGENERATOR_DB_PATH": self.gallery_db, **extra})
+
+
 class LaneLibrary:
     def __init__(self, root: Path):
         videos = root / "videos"
@@ -89,15 +107,10 @@ class LaneLibrary:
     def config(self, genau_source="example-loop-clips", **extra):
         settings = {
             "VIDEO_LIBRARY_DIR": self.library, "VIDEO_SEARCH_ROOT": self.search_root,
-            "METADATA_DIR": self.metadata, "INBOX_DIR": self.inbox,
-            "SCRIPT_LIBRARY_DIR": self.scripts, "UNMATCHED_SCRIPTS_DIR": self.unmatched,
-            "GENERATED_SCRIPTS_DIR": self.generated,
-            "SORTED_DIR": self.sorted_dir,
+            "METADATA_DIR": self.metadata, "SORTED_DIR": self.sorted_dir,
             "KINO_DIR": self.kino, "NON_AI_DIR": self.non_ai,
             "GENAU_DIR": self.genau, "GENAU_SOURCE": genau_source,
-            "ORIGENERATOR_VIDEOS_DIR": self.origenerator,
-            "GENAU_TRASH_DIR": self.genau_trash, "GENAU_AUDIO_DIR": self.genau_audio,
-            "CLIP_FOLDERS": (), "VR_VIDEO_DIR": None,
+            "GENAU_AUDIO_DIR": self.genau_audio, "VR_VIDEO_DIR": None,
             "ORIGENERATOR_DB_PATH": self.gallery_db,
         }
         settings.update(extra)
@@ -154,9 +167,8 @@ def _given_over(defaults, given):
 
 def write_job(root, overrides, **given):
     options = _given_over(_JOB_DEFAULTS, given)
-    non_ai = overrides["NON_AI_DIR"]
-    source = options["source"] or make_video(non_ai / "lagoon" / "0 unsorted" / "busy.mp4")
-    out = non_ai / "lagoon" / "3_good_to_go" / "processed" / f"{source.stem}_apo8_iris2.mp4"
+    source = options["source"] or make_video(non_ai_originals(overrides) / "lagoon" / "busy.mp4")
+    out = non_ai_enhanced(overrides) / "lagoon" / f"{source.stem}_apo8_iris2.mp4"
     tmp = partial_path(overrides["NONAI_UNFINISHED_ENCODES_DIR"], source.stem)
     if options["tmp_bytes"] is not None:
         tmp.parent.mkdir(parents=True, exist_ok=True)
@@ -183,15 +195,25 @@ def write_job(root, overrides, **given):
     return source, tmp, out
 
 
+NON_AI_FULL = "videos/2D/landscape/non_AI/full"
+
+
+def non_ai_originals(overrides: dict) -> Path:
+    return overrides["VIDEO_LIBRARY_DIR"] / library_layout.ORIGINALS / NON_AI_FULL
+
+
+def non_ai_enhanced(overrides: dict) -> Path:
+    return overrides["VIDEO_LIBRARY_DIR"] / library_layout.ENHANCED / NON_AI_FULL
+
+
 def nonai_library_overrides(root: Path, **extra):
-    video_lib = root / "videos"
+    filing = library_layout.Filing(root / "library", reorganized=True)
     overrides = {
-        "VIDEO_LIBRARY_DIR": video_lib,
-        "VIDEO_SEARCH_ROOT": video_lib,
-        "NON_AI_DIR": video_lib / "2D" / "non_AI",
-        "METADATA_DIR": root / "metadata",
-        "SCRIPT_LIBRARY_DIR": root / "scripts",
-        "GENERATED_SCRIPTS_DIR": root / "generated",
+        "LIBRARY_ROOT": filing.library,
+        "FILING": filing,
+        "VIDEO_LIBRARY_DIR": filing.items,
+        "VIDEO_SEARCH_ROOT": filing.library,
+        "METADATA_DIR": filing.records,
         "NONAI_RETIRED_ROOT": None,
         "NONAI_PIN_LIST": root / "next.txt",
         "NONAI_SKIP_LIST": root / "skip.txt",
@@ -208,7 +230,7 @@ def nonai_library_overrides(root: Path, **extra):
     return overrides
 
 
-LAGOON = Path("2D") / "non_AI" / "lagoon"
+NON_AI = Path("videos") / "2D" / "landscape" / "non_AI"
 
 
 class CarvedClipLibraryCase(unittest.TestCase):
@@ -216,14 +238,15 @@ class CarvedClipLibraryCase(unittest.TestCase):
         self._workspace = workspace_temp_dir()
         self.root = self._workspace.__enter__()
         self.addCleanup(self._workspace.__exit__, None, None, None)
-        self.videos = self.root / "videos"
-        self.scripts = self.root / "scripts"
-        self.metadata = self.root / "metadata"
+        self.filing = library_layout.Filing(self.root / "library", reorganized=True)
+        self.videos = self.filing.items / library_layout.ORIGINALS / NON_AI
+        self.scripts = self.filing.library / "funscripts" / "non_trash" / NON_AI
+        self.metadata = self.filing.records / library_layout.ORIGINALS / NON_AI
         self.gallery = self.root / "gallery.db"
         self._gallery_rows: dict[str, dict] = {}
 
     def make_scene(self, name="scene", actions=None):
-        scene = self.videos / LAGOON / "scenes" / f"{name}.mp4"
+        scene = self.videos / "full" / "lagoon" / f"{name}.mp4"
         scene.parent.mkdir(parents=True, exist_ok=True)
         scene.write_bytes(b"scene")
         if actions is not None:
@@ -237,10 +260,10 @@ class CarvedClipLibraryCase(unittest.TestCase):
         return script
 
     def make_clip(self, scene, name="clip", scene_offset=10.0, clip=None, actions=None):
-        video = self.videos / LAGOON / "clips" / f"{name}.mp4"
+        video = self.videos / "clips" / "lagoon" / f"{name}.mp4"
         video.parent.mkdir(parents=True, exist_ok=True)
         video.write_bytes(b"clip")
-        sidecar = self.metadata / LAGOON / "clips" / f"{name}.json"
+        sidecar = self.metadata / "clips" / "lagoon" / f"{name}.json"
         sidecar.parent.mkdir(parents=True, exist_ok=True)
         if clip is None:
             clip = {"compilation": "Vol1", "index": 1}
@@ -261,16 +284,17 @@ class CarvedClipLibraryCase(unittest.TestCase):
         a_gallery_of(self.gallery, list(self._gallery_rows.values()))
 
     def scene_script(self, name="scene"):
-        return self.scripts / LAGOON / "scenes" / f"{name}.funscript"
+        return self.scripts / "full" / "lagoon" / f"{name}.funscript"
 
     def clip_script(self, name="clip"):
-        return self.scripts / LAGOON / "clips" / f"{name}.funscript"
+        return self.scripts / "clips" / "lagoon" / f"{name}.funscript"
 
     def library_overrides(self):
         return override_config(
-            VIDEO_LIBRARY_DIR=self.videos,
-            SCRIPT_LIBRARY_DIR=self.scripts,
-            METADATA_DIR=self.metadata,
+            LIBRARY_ROOT=self.filing.library,
+            FILING=self.filing,
+            VIDEO_LIBRARY_DIR=self.filing.items,
+            METADATA_DIR=self.filing.records,
             ORIGENERATOR_DB_PATH=self.gallery,
         )
 
@@ -359,3 +383,6 @@ def ask_for(overrides, video):
 
 def request_of(overrides):
     return nonai_job.load_request(overrides["NONAI_REQUEST_FILE"])
+
+
+ORIGINAL = f"{library_layout.ORIGINALS}/{NON_AI_FULL}/"

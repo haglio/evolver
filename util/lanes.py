@@ -5,17 +5,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app_support import kino_folder, library_layout
-from app_support.flick_folder import (
-    ai_flicks_in,
-    flicks_folder_in,
-    non_ai_flicks_in,
-    trash_folder_beside,
-)
+from app_support.flick_folder import flicks_folder_in
 
 import config
 from util import run_reads
 from util.media_files import library_videos, listed_videos
-from util.versions import upscaled_stem
 
 ORIGENERATOR_SOURCE = "origenerator"
 
@@ -26,65 +20,23 @@ VR_FOLDER = "VR"
 
 @dataclass(frozen=True)
 class UpscaleLane:
-    genau: bool
-    upscales: Path | None
     trash: Path
-
-    def is_for(self, source: str) -> bool:
-        return is_genau_lane(source) == self.genau
-
-
-def _kino() -> Path:
-    return config.KINO_DIR
 
 
 def kino_lane() -> UpscaleLane:
-    return UpscaleLane(False, kino_folder.upscales_in(_kino()), kino_folder.trash_folder_in(_kino()))
-
-
-def genau_lane() -> UpscaleLane:
-    return UpscaleLane(True, genau_delivery_dir(), genau_trash_dir())
-
-
-def genau_trash_dir() -> Path:
-    return config.GENAU_TRASH_DIR
-
-
-def upscale_lanes() -> tuple[UpscaleLane, UpscaleLane]:
-    return kino_lane(), genau_lane()
+    return UpscaleLane(kino_folder.trash_folder_in(config.KINO_DIR))
 
 
 def kino_upscales_dir() -> Path:
-    items = reorganized_items()
-    if items is not None:
-        return items / library_layout.ENHANCED / library_layout.VIDEOS
-    return kino_lane().upscales
+    return library_items() / library_layout.ENHANCED / library_layout.VIDEOS
 
 
 def genau_source() -> str:
     return config.GENAU_SOURCE
 
 
-def is_genau_lane(source: str) -> bool:
-    return source == genau_source()
-
-
-def upscale_of(source: str, geometry: str, sorted_stem: str) -> Path | None:
-    if not is_genau_lane(source) and source != GENAUMACHER_SOURCE:
-        return kino_folder.upscale_in(_kino(), geometry, source, sorted_stem)
-    genau = genau_delivery_dir() if is_genau_lane(source) else genaumacher_flicks_dir()
-    return None if genau is None else genau / f"{upscaled_stem(sorted_stem)}.mp4"
-
-
-def in_trash(upscale: Path) -> Path:
-    flicks = genau_flicks_dir()
-    if flicks is not None and upscale.is_relative_to(flicks):
-        return trash_folder_beside(flicks) / upscale.relative_to(flicks)
-    return kino_lane().trash / upscale.name
-
-
-def reorganized_items() -> Path | None:
-    return config.FILING.reorganized_items
+def library_items() -> Path:
+    return config.FILING.items
 
 
 _KEPT_TO_PLAY = (library_layout.ORIGINALS, library_layout.ENHANCED)
@@ -115,33 +67,11 @@ def source_enhanced_when_kept(filed: library_layout.Place, genau_source: str) ->
     return source_of(filed, genau_source)
 
 
-def _ai_videos_of_a_reorganized_library(items: Path) -> Iterator[AiVideo]:
-    for video, filed in sorted(kept_to_play(items)):
-        source = source_of(filed, genau_source())
-        if filed.stage != library_layout.ORIGINALS or not filed.made_by_a_model or source is None:
-            continue
-        yield AiVideo(video, source, filed.geometry, library_layout.enhanced_copy_of(video))
-
-
 def upscale_folders() -> tuple[Path, ...]:
-    items = reorganized_items()
-    if items is not None:
-        return (items / library_layout.ENHANCED,)
-    return tuple(lane.upscales for lane in upscale_lanes() if lane.upscales is not None)
+    return (library_items() / library_layout.ENHANCED,)
 
 
-def filed_in_kino(library_relative: Path) -> tuple[str, str] | None:
-    try:
-        kino = kino_upscales_dir().relative_to(config.VIDEO_LIBRARY_DIR).parts
-    except ValueError:
-        return None
-    match library_relative.parts[:len(kino)] == kino and library_relative.parts[len(kino):]:
-        case (geometry, source, _, *_):
-            return geometry, source
-    return None
-
-
-def is_a_flick_of_the_reorganized_library(item: Path) -> bool:
+def is_a_flick(item: Path) -> bool:
     filed = library_layout.place_filed_at(item)
     return filed is not None and filed.item_type not in (library_layout.IMAGES, library_layout.VIDEOS)
 
@@ -163,27 +93,11 @@ def made_upscales() -> frozenset[Path]:
 
 
 def ai_videos() -> Iterator[AiVideo]:
-    items = reorganized_items()
-    if items is not None:
-        yield from _ai_videos_of_a_reorganized_library(items)
-        return
-    sorted_dir = config.SORTED_DIR
-    if not sorted_dir.is_dir():
-        return
-    for source_dir in sorted(p for p in sorted_dir.iterdir() if p.is_dir()):
-        for geometry_dir in sorted(p for p in source_dir.iterdir() if p.is_dir()):
-            for video in sorted(library_videos(geometry_dir)):
-                upscale = upscale_of(source_dir.name, geometry_dir.name, video.stem)
-                if upscale is not None:
-                    yield AiVideo(video, source_dir.name, geometry_dir.name, upscale)
-
-
-def upscale_filed_for(video: Path) -> Path | None:
-    try:
-        source, geometry, *inside = video.relative_to(config.SORTED_DIR).parts
-    except ValueError:
-        return None
-    return upscale_of(source, geometry, video.stem) if inside else None
+    for video, filed in sorted(kept_to_play(library_items())):
+        source = source_of(filed, genau_source())
+        if filed.stage != library_layout.ORIGINALS or not filed.made_by_a_model or source is None:
+            continue
+        yield AiVideo(video, source, filed.geometry, library_layout.enhanced_copy_of(video))
 
 
 def genau_flicks_dir() -> Path | None:
@@ -191,25 +105,8 @@ def genau_flicks_dir() -> Path | None:
     return run_reads.once_per_run(f"genau_flicks_dir {genau}", lambda: flicks_folder_in(genau))
 
 
-def genau_delivery_dir() -> Path | None:
-    flicks = genau_flicks_dir()
-    return None if flicks is None else ai_flicks_in(flicks)
-
-
-def genaumacher_flicks_dir() -> Path | None:
-    flicks = genau_flicks_dir()
-    return None if flicks is None else non_ai_flicks_in(flicks)
-
-
 def genau_flicks() -> Iterator[Path]:
-    items = reorganized_items()
-    if items is not None:
-        yield from (video for video, _filed in kept_to_play(items) if is_a_flick_of_the_reorganized_library(video))
-        return
-    flicks = genau_flicks_dir()
-    if flicks is None:
-        return
-    yield from run_reads.videos_in(flicks, library_videos)
+    yield from (video for video, _filed in kept_to_play(library_items()) if is_a_flick(video))
 
 
 def flat_videos_no_model_made(items: Path, stage: str) -> list[Path]:
@@ -219,21 +116,12 @@ def flat_videos_no_model_made(items: Path, stage: str) -> list[Path]:
 
 
 def non_ai_videos() -> list[Path]:
-    items = reorganized_items()
-    if items is not None:
-        return [video for stage in _KEPT_TO_PLAY for video in flat_videos_no_model_made(items, stage)]
-    non_ai = config.NON_AI_DIR
-    if not non_ai.is_dir():
-        return []
-    return run_reads.videos_in(non_ai, library_videos)
+    return [video for stage in _KEPT_TO_PLAY for video in flat_videos_no_model_made(library_items(), stage)]
 
 
-def one_version_of_each_flat_video_of_a_reorganized_library() -> list[Path] | None:
-    items = reorganized_items()
-    if items is None:
-        return None
+def one_version_of_each_flat_video() -> list[Path]:
     enhanced_where_there_is_one = {
-        library_layout.funscript_of(video): video for video, filed in kept_to_play(items)
+        library_layout.funscript_of(video): video for video, filed in kept_to_play(library_items())
         if filed.item_type == library_layout.VIDEOS}
     return list(enhanced_where_there_is_one.values())
 
@@ -245,10 +133,7 @@ class VrVideo:
 
 
 def vr_videos() -> Iterator[VrVideo]:
-    items = reorganized_items()
-    if items is not None:
-        return (VrVideo(video, video) for video, _filed in kept_to_play(items, flat=False))
-    return vr_videos_kept_in(where_vr_videos_are_kept(), config.VIDEO_LIBRARY_DIR)
+    return (VrVideo(video, video) for video, _filed in kept_to_play(library_items(), flat=False))
 
 
 def where_vr_videos_are_kept() -> Path | None:

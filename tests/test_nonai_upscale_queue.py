@@ -10,8 +10,10 @@ from app_support.testing import process_alive
 from tasks import nonai_upscale_queue
 from tests.gallery_fakes import a_gallery_of, kept_at
 from tests.temp_helpers import (
+    ORIGINAL,
     PROCESS_STARTED,
     make_video,
+    non_ai_originals,
     override_config,
     workspace_temp_dir,
     write_job,
@@ -48,22 +50,22 @@ class TestTheList(unittest.TestCase):
     def test_the_rows_come_in_the_order_the_stage_would_take_them(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(non_ai / "lagoon" / "0 unsorted" / "a.mp4")
-            make_video(non_ai / "lagoon" / "0 unsorted" / "b.mp4")
+            non_ai = non_ai_originals(overrides)
+            make_video(non_ai / "lagoon" / "a.mp4")
+            make_video(non_ai / "lagoon" / "b.mp4")
             overrides["NONAI_PIN_LIST"].write_text(
-                "lagoon/0 unsorted/b.mp4\n", encoding="utf-8")
+                f"{ORIGINAL}lagoon/b.mp4\n", encoding="utf-8")
 
             with override_config(**overrides):
                 queue = nonai_upscale_queue.current()
 
-            assert videos(queue) == ["lagoon/0 unsorted/b.mp4", "lagoon/0 unsorted/a.mp4"]
+            assert videos(queue) == [f"{ORIGINAL}lagoon/b.mp4", f"{ORIGINAL}lagoon/a.mp4"]
             assert [entry.pinned for entry in queue.rows] == [True, False]
 
     def test_with_nothing_in_flight_row_one_is_simply_next(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             with override_config(**overrides):
                 queue = nonai_upscale_queue.current()
@@ -74,9 +76,9 @@ class TestTheList(unittest.TestCase):
     def test_a_video_is_called_by_its_name_in_the_gallery_where_it_has_one(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = overrides["NON_AI_DIR"]
-            titled = make_video(non_ai / "lagoon" / "0 unsorted" / "a.mp4")
-            make_video(non_ai / "lagoon" / "0 unsorted" / "b.mp4")
+            non_ai = non_ai_originals(overrides)
+            titled = make_video(non_ai / "lagoon" / "a.mp4")
+            make_video(non_ai / "lagoon" / "b.mp4")
             a_gallery_of(overrides["ORIGENERATOR_DB_PATH"], [kept_at("gen one", titled, params_json=json.dumps(
                 {"title": "Jane Doe - Alpha Study 3"}))])
             with override_config(**overrides):
@@ -91,13 +93,13 @@ class TestRowOne(unittest.TestCase):
     def test_the_video_in_flight_is_row_one_whatever_the_order_says(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
             write_job(root, overrides)
 
             with override_config(**overrides), running_encode_with_a_canned_percent(percent=41):
                 queue = nonai_upscale_queue.current()
 
-            assert videos(queue) == ["lagoon/0 unsorted/busy.mp4", "lagoon/0 unsorted/a.mp4"]
+            assert videos(queue) == [f"{ORIGINAL}lagoon/busy.mp4", f"{ORIGINAL}lagoon/a.mp4"]
             assert queue.head == upscale_queue.Head(upscale_queue.UPSCALING, percent=41)
             assert not queue.head.runs_now
 
@@ -136,16 +138,16 @@ class TestRowOne(unittest.TestCase):
     def test_a_video_asked_for_that_has_not_started_is_row_one_and_runs_now(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "a.mp4")
-            make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / "b.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
+            make_video(non_ai_originals(overrides) / "lagoon" / "b.mp4")
             nonai_job.save_request(overrides["NONAI_REQUEST_FILE"],
-                                   nonai_job.Request("lagoon/0 unsorted/b.mp4",
+                                   nonai_job.Request(f"{ORIGINAL}lagoon/b.mp4",
                                                      held_back="low_ram"))
 
             with override_config(**overrides), running_encode_with_a_canned_percent():
                 queue = nonai_upscale_queue.current()
 
-            assert videos(queue) == ["lagoon/0 unsorted/b.mp4", "lagoon/0 unsorted/a.mp4"]
+            assert videos(queue) == [f"{ORIGINAL}lagoon/b.mp4", f"{ORIGINAL}lagoon/a.mp4"]
             assert queue.head == upscale_queue.Head(upscale_queue.STARTING, held_back="low_ram")
             assert queue.head.runs_now
 
@@ -159,11 +161,11 @@ class TestAskedAgain(unittest.TestCase):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             with override_config(**overrides):
-                listed = [make_video(overrides["NON_AI_DIR"] / "lagoon" / "0 unsorted" / f"scene {number}.mp4")
+                listed = [make_video(non_ai_originals(overrides) / "lagoon" / f"scene {number}.mp4")
                           for number in range(4)]
                 queue = nonai_upscale_queue.current()
                 nonai_job.save_request(overrides["NONAI_REQUEST_FILE"],
-                                       nonai_job.Request("lagoon/0 unsorted/scene 2.mp4"))
+                                       nonai_job.Request(f"{ORIGINAL}lagoon/scene 2.mp4"))
 
                 with patch("tasks.nonai_upscale_queue.collect_queued_videos",
                            side_effect=AssertionError("listed the videos again")), \
@@ -171,6 +173,6 @@ class TestAskedAgain(unittest.TestCase):
                     again = nonai_upscale_queue.again(queue)
 
         assert len(listed) == 4
-        assert videos(again)[0] == "lagoon/0 unsorted/scene 2.mp4"
+        assert videos(again)[0] == f"{ORIGINAL}lagoon/scene 2.mp4"
         assert sorted(videos(again)) == sorted(videos(queue))
         assert again.head == upscale_queue.Head(upscale_queue.STARTING)

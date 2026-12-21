@@ -9,14 +9,20 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from app_support import funscript
+from app_support import funscript, library_layout
 from app_support.testing import process_alive, process_exe
 
 from tasks import funscript_drafts, vr_draft
-from tasks.script_versions import copy_missing_version_scripts
-from tests.temp_helpers import LaneLibrary, override_config, touch_video
+from tests.temp_helpers import ReorganizedLibrary, touch_video
 from util import script_library
 from util.script_library import is_marked_generated, mark_generated
+
+A_WORKFLOWS = "videos/2D/landscape/AI/origenerator/a_workflow"
+OTHER_WORKFLOWS = "videos/2D/portrait/AI/origenerator/other_workflow"
+FROM_A_SITE = "videos/2D/portrait/AI/external_site/a_site"
+FULL = "videos/2D/landscape/non_AI/full/other"
+CUT = "flicks/2D/landscape/non_AI/genaumacher/other"
+IN_VR = "videos/VR/equirect_180_sbs/non_AI/full/other"
 
 
 class FakeGoblin:
@@ -36,9 +42,9 @@ class FakeGoblin:
 
 @pytest.fixture
 def library(tmp_path):
-    lanes = LaneLibrary(tmp_path)
-    with lanes.config():
-        yield lanes
+    made_up = ReorganizedLibrary(tmp_path / "library")
+    with made_up.config():
+        yield made_up
 
 
 @pytest.fixture
@@ -49,19 +55,11 @@ def goblin_home(tmp_path) -> Path:
     return home
 
 
-def _origenerator_scripts(tmp_path: Path) -> Path:
-    return LaneLibrary(tmp_path).search_root / "scripts" / "origenerator"
-
-
 def _drafted(goblin_home: Path, tmp_path: Path, fake: FakeGoblin, *,
              actions_given_no_funscript: frozenset[str] = frozenset(),
              flick_workflows: frozenset[str] = frozenset(), **given):
-    lanes = LaneLibrary(tmp_path)
     return funscript_drafts.run(
-        library=funscript_drafts.Library(videos=lanes.library, sorted_videos=lanes.sorted_dir,
-                                         gallery=lanes.gallery_db,
-                                         origenerator_videos=lanes.origenerator,
-                                         origenerator_scripts=_origenerator_scripts(tmp_path),
+        library=funscript_drafts.Library(gallery=ReorganizedLibrary(tmp_path / "library").gallery_db,
                                          actions_given_no_funscript=actions_given_no_funscript,
                                          flick_workflows=flick_workflows),
         goblin=funscript_drafts.Goblin(goblin_home),
@@ -69,8 +67,16 @@ def _drafted(goblin_home: Path, tmp_path: Path, fake: FakeGoblin, *,
         start=fake.start, still_running=fake.still_running, **given)
 
 
-def test_a_kino_upscale_with_no_funscript_is_sent_to_goblinscript(library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+def _handed(fake: FakeGoblin) -> list[str]:
+    return [Path(video).name for video in fake.started[0][3:-7]]
+
+
+def _script_for(video: Path) -> Path:
+    return library_layout.funscript_of(video)
+
+
+def test_an_enhanced_video_with_no_funscript_is_sent_to_goblinscript(library, goblin_home, tmp_path):
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
@@ -78,7 +84,7 @@ def test_a_kino_upscale_with_no_funscript_is_sent_to_goblinscript(library, gobli
     assert fake.started == [[
         str(goblin_home / "venv" / "Scripts" / "python.exe"),
         str(goblin_home / "GoblinTrainingGrounds" / "goblintrain.py"),
-        "draft", str(tmp_path / "state" / "funscript_drafts_copies" / upscale.name),
+        "draft", str(tmp_path / "state" / "funscript_drafts_copies" / enhanced.name),
         "--out", str(tmp_path / "state" / "funscript_drafts"),
         "--force", "--project", "evolver", "--model", "v0.6.0",
     ]]
@@ -86,20 +92,19 @@ def test_a_kino_upscale_with_no_funscript_is_sent_to_goblinscript(library, gobli
 
 
 def test_goblinscript_drafts_a_copy_so_the_video_itself_stays_free_to_delete(library, goblin_home, tmp_path):
-    video = touch_video(library.origenerator / "video" / "video one.mp4")
+    video = library.filed("originals", FULL, "video one.mp4")
     fake = FakeGoblin()
 
     _drafted(goblin_home, tmp_path, fake)
 
     handed = Path(fake.started[0][3])
     assert (handed.name, handed.read_bytes()) == (video.name, video.read_bytes())
-    assert not handed.is_relative_to(library.library)
+    assert not handed.is_relative_to(library.items)
 
 
 def test_a_video_that_cannot_be_copied_waits_for_the_next_run(library, goblin_home, tmp_path, monkeypatch):
-    folder = library.origenerator / "video"
-    held = touch_video(folder / "video one.mp4")
-    free = touch_video(folder / "video two.mp4")
+    held = library.filed("originals", FULL, "video one.mp4")
+    free = library.filed("originals", FULL, "video two.mp4")
     copy = funscript_drafts.shutil.copyfile
 
     def refused_for_the_held_one(source, destination):
@@ -114,33 +119,42 @@ def test_a_video_that_cannot_be_copied_waits_for_the_next_run(library, goblin_ho
     assert (_handed(fake), result.started) == ([free.name], 1)
 
 
-def _handed(fake: FakeGoblin) -> list[str]:
-    return [Path(video).name for video in fake.started[0][3:-7]]
-
-
-def _script_for(library: LaneLibrary, video: Path) -> Path:
-    return (library.scripts / video.relative_to(library.library)).with_suffix(".funscript")
-
-
-def test_a_sorted_ai_video_not_yet_upscaled_and_a_non_ai_video_are_sent_too(library, goblin_home, tmp_path):
-    sorted_video = touch_video(library.sorted_dir / "example-source" / "portrait" / "video one.mp4")
-    non_ai = touch_video(library.non_ai / "Jane Doe" / "clips" / "video two.mp4")
+def test_each_video_kept_to_play_is_sent_once_through_its_enhanced_version_where_it_has_one(
+        library, goblin_home, tmp_path):
+    library.filed("originals", A_WORKFLOWS, "video one.mp4")
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
+    from_a_site = library.filed("originals", FROM_A_SITE, "video three.mp4")
+    never_enhanced = library.filed("originals", FULL, "video two.mp4")
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
 
-    assert sorted(_handed(fake)) == sorted([sorted_video.name, non_ai.name])
-    assert result.started == 2
+    assert sorted(_handed(fake)) == sorted([enhanced.name, from_a_site.name, never_enhanced.name])
+    assert result.started == 3
 
 
-def test_a_sorted_copy_in_the_genau_lane_gets_no_funscript(library, goblin_home, tmp_path):
-    sorted_video = touch_video(library.sorted_dir / "example-source" / "portrait" / "video one.mp4")
-    touch_video(library.sorted_dir / "example-loop-clips" / "portrait" / "loop one.mp4")
+def test_a_flick_and_a_video_whose_funscript_is_kept_are_sent_nowhere(library, goblin_home, tmp_path):
+    library.filed("originals", CUT, "flick one.mp4")
+    scripted = library.filed("enhanced", FULL, "video three_apo8.mp4")
+    kept = _script_for(scripted)
+    kept.parent.mkdir(parents=True)
+    kept.write_text('{"actions": [{"at": 0, "pos": 0}], "metadata": {"creator": "Jane Doe"}}', encoding="utf-8")
     fake = FakeGoblin()
 
-    _drafted(goblin_home, tmp_path, fake)
+    result = _drafted(goblin_home, tmp_path, fake)
 
-    assert _handed(fake) == [sorted_video.name]
+    assert fake.started == []
+    assert (result.started, result.already_scripted) == (0, 1)
+
+
+def test_a_vr_flick_is_sent_nowhere(library, goblin_home, tmp_path):
+    library.filed("originals", "flicks/VR/equirect_180_sbs/non_AI/genaumacher/other", "flick two.mp4")
+    fake = FakeGoblin()
+
+    result = _drafted(goblin_home, tmp_path, fake)
+
+    assert fake.started == []
+    assert result.started == 0
 
 
 def _gallery_with_actions(path: Path, actions_of: dict[Path, list[str]]) -> None:
@@ -156,10 +170,9 @@ def _gallery_with_actions(path: Path, actions_of: dict[Path, list[str]]) -> None
 
 
 def test_only_a_video_whose_actions_are_set_and_all_given_no_funscript_is_skipped(library, goblin_home, tmp_path):
-    folder = library.sorted_dir / "example-source" / "portrait"
-    left_out = touch_video(folder / "video one.mp4")
-    with_one_drafted = touch_video(folder / "video two.mp4")
-    not_set = touch_video(folder / "video three.mp4")
+    left_out = library.filed("originals", FROM_A_SITE, "video one.mp4")
+    with_one_drafted = library.filed("originals", FROM_A_SITE, "video two.mp4")
+    not_set = library.filed("originals", FROM_A_SITE, "video three.mp4")
     _gallery_with_actions(library.gallery_db, {left_out: ["alpha"], with_one_drafted: ["alpha", "beta"], not_set: []})
     fake = FakeGoblin()
 
@@ -181,9 +194,9 @@ def _gallery_with_workflows(path: Path, workflow_of: dict[Path, str]) -> None:
 
 
 def test_an_origenerator_video_whose_item_is_a_genau_flick_gets_no_funscript(library, goblin_home, tmp_path):
-    flick = touch_video(library.origenerator / "video" / "loop one.mp4")
-    video = touch_video(library.origenerator / "video" / "video one.mp4")
-    unknown = touch_video(library.origenerator / "video" / "video two.mp4")
+    flick = library.filed("originals", A_WORKFLOWS, "loop one.mp4")
+    video = library.filed("originals", A_WORKFLOWS, "video one.mp4")
+    unknown = library.filed("originals", A_WORKFLOWS, "video two.mp4")
     _gallery_with_workflows(library.gallery_db, {flick: "made-up loop", video: "made-up motion",
                                                  unknown: "made-up workflow published nowhere"})
     fake = FakeGoblin()
@@ -194,8 +207,8 @@ def test_an_origenerator_video_whose_item_is_a_genau_flick_gets_no_funscript(lib
     assert result.waiting == 0
 
 
-def test_a_video_still_in_the_inbox_waits_until_it_is_sorted(library, goblin_home, tmp_path):
-    touch_video(library.inbox / "example-source" / "video one.mp4")
+def test_a_video_still_in_the_inbox_waits_until_it_is_filed(library, goblin_home, tmp_path):
+    library.filed("inbox", "videos/2D/unspecified_geometry/non_AI/full/other", "video one.mp4")
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
@@ -203,20 +216,10 @@ def test_a_video_still_in_the_inbox_waits_until_it_is_sorted(library, goblin_hom
     assert (fake.started, result.waiting) == ([], 0)
 
 
-def test_a_sorted_video_whose_upscale_is_there_is_drafted_once_through_its_upscale(
-        library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    touch_video(library.sorted_dir / "example-source" / "portrait" / "video one.mp4")
-    fake = FakeGoblin()
-
-    _drafted(goblin_home, tmp_path, fake)
-
-    assert _handed(fake) == [upscale.name]
-
-
-def test_an_upscale_that_has_a_funscript_is_left_alone(library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    touch_video(_script_for(library, upscale))
+def test_an_enhanced_video_whose_funscript_is_kept_is_left_alone_with_its_original(library, goblin_home, tmp_path):
+    library.filed("originals", A_WORKFLOWS, "video one.mp4")
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
+    touch_video(_script_for(enhanced))
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
@@ -226,25 +229,12 @@ def test_an_upscale_that_has_a_funscript_is_left_alone(library, goblin_home, tmp
 
 def test_the_videos_that_already_have_a_funscript_are_counted(library, goblin_home, tmp_path):
     for name in ("video one_topaz.mp4", "video two_topaz.mp4"):
-        upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / name)
-        touch_video(_script_for(library, upscale))
-    touch_video(library.kino_upscales / "portrait" / "example-source" / "video three_topaz.mp4")
+        touch_video(_script_for(library.filed("enhanced", A_WORKFLOWS, name)))
+    library.filed("enhanced", A_WORKFLOWS, "video three_topaz.mp4")
 
     result = _drafted(goblin_home, tmp_path, FakeGoblin())
 
     assert (result.already_scripted, result.started) == (2, 1)
-
-
-def test_an_upscale_whose_sorted_source_has_a_funscript_waits_for_the_copy_of_that_one(
-        library, goblin_home, tmp_path):
-    touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    source = touch_video(library.sorted_dir / "example-source" / "portrait" / "video one.mp4")
-    touch_video(_script_for(library, source))
-    fake = FakeGoblin()
-
-    result = _drafted(goblin_home, tmp_path, fake)
-
-    assert (fake.started, result.started) == ([], 0)
 
 
 _SOME_MOMENT = 1_800_000_000.0
@@ -256,11 +246,10 @@ def _aged(video: Path, seconds_ago: float) -> Path:
     return video
 
 
-def test_the_newest_upscales_go_first_and_a_run_sends_no_more_than_its_cap(library, goblin_home, tmp_path):
-    folder = library.kino_upscales / "landscape" / "example-source"
-    _aged(touch_video(folder / "oldest_topaz.mp4"), 300)
-    newest = _aged(touch_video(folder / "newest_topaz.mp4"), 100)
-    middle = _aged(touch_video(folder / "middle_topaz.mp4"), 200)
+def test_the_newest_videos_go_first_and_a_run_sends_no_more_than_its_cap(library, goblin_home, tmp_path):
+    _aged(library.filed("enhanced", A_WORKFLOWS, "oldest_topaz.mp4"), 300)
+    newest = _aged(library.filed("enhanced", A_WORKFLOWS, "newest_topaz.mp4"), 100)
+    middle = _aged(library.filed("enhanced", A_WORKFLOWS, "middle_topaz.mp4"), 200)
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake, max_items=2)
@@ -277,7 +266,7 @@ def _held_off(goblin_home: Path, tmp_path: Path, fake: FakeGoblin, now: float | 
 
 
 def test_the_stage_holds_off_while_its_own_batch_is_still_running(library, goblin_home, tmp_path):
-    touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+    library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
 
@@ -297,25 +286,26 @@ def _finish(fake: FakeGoblin, tmp_path: Path, goblin_home: Path, drafted: dict[s
     fake.running.clear()
 
 
-def test_a_finished_batch_gives_each_upscale_its_draft_marked_as_made_by_goblinscript(
+def test_a_finished_batch_gives_each_video_its_draft_marked_as_made_by_goblinscript(
         library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+    library.filed("originals", A_WORKFLOWS, "video one.mp4")
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
     _finish(fake, tmp_path, goblin_home, {"video one_topaz": _ACTIONS})
 
     result = _drafted(goblin_home, tmp_path, fake)
 
-    script = funscript.read(_script_for(library, upscale))
+    script = funscript.read(_script_for(enhanced))
     assert (script["actions"], script["metadata"]["creator"]) == (_ACTIONS, "GoblinScript v0.6.0")
-    assert is_marked_generated(_script_for(library, upscale))
+    assert is_marked_generated(_script_for(enhanced))
     assert (result.made, result.started) == (1, 0)
     assert not (tmp_path / "state" / "funscript_drafts").exists()
     assert not (goblin_home / "GoblinTrainingGrounds" / "projects" / "evolver").exists()
 
 
 def test_a_draft_with_very_little_movement_is_remembered_and_gets_no_funscript(library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
     barely = [{"at": at, "pos": 50 + at % 2} for at in range(0, 60_000, 500)]
@@ -324,14 +314,15 @@ def test_a_draft_with_very_little_movement_is_remembered_and_gets_no_funscript(l
     taken_in = _drafted(goblin_home, tmp_path, fake)
     later = _drafted(goblin_home, tmp_path, fake)
 
-    assert not _script_for(library, upscale).exists()
+    assert not _script_for(enhanced).exists()
     assert (taken_in.made, taken_in.nothing_usable) == (0, 1)
     assert (len(fake.started), later.nothing_usable) == (1, 1)
 
 
 def test_a_flat_funscript_goblinscript_left_is_deleted_and_its_video_remembered(library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    script = _script_for(library, upscale)
+    library.filed("originals", A_WORKFLOWS, "video one.mp4")
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
+    script = _script_for(enhanced)
     funscript.write(script, {"actions": [{"at": 0, "pos": 0}, {"at": 9_000, "pos": 0}],
                              "metadata": {"creator": "GoblinScript v0.6.0"}})
     mark_generated(script)
@@ -346,7 +337,7 @@ def test_a_flat_funscript_goblinscript_left_is_deleted_and_its_video_remembered(
 
 
 def test_a_run_while_its_batch_is_still_drafting_leaves_that_batch_alone(library, goblin_home, tmp_path):
-    touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+    library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
 
@@ -356,10 +347,10 @@ def test_a_run_while_its_batch_is_still_drafting_leaves_that_batch_alone(library
     assert _held_off(goblin_home, tmp_path, fake) == funscript_drafts.STILL_DRAFTING
 
 
-def test_an_upscale_goblinscript_drafts_nothing_usable_for_is_remembered_and_not_sent_again(
+def test_a_video_goblinscript_drafts_nothing_usable_for_is_remembered_and_not_sent_again(
         library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    touch_video(library.kino_upscales / "portrait" / "example-source" / "video two_topaz.mp4")
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
+    library.filed("enhanced", A_WORKFLOWS, "video two_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
     _finish(fake, tmp_path, goblin_home, {"video one_topaz": _ACTIONS[:1], "video two_topaz": _ACTIONS})
@@ -368,16 +359,16 @@ def test_an_upscale_goblinscript_drafts_nothing_usable_for_is_remembered_and_not
     _finish(fake, tmp_path, goblin_home, {})
     later = _drafted(goblin_home, tmp_path, fake)
 
-    assert not _script_for(library, upscale).exists()
+    assert not _script_for(enhanced).exists()
     assert (taken_in.made, taken_in.nothing_usable, taken_in.started) == (1, 1, 0)
     assert (len(fake.started), later.nothing_usable) == (1, 1)
 
 
 def test_a_funscript_that_arrived_while_goblinscript_drafted_is_kept(library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
-    hand_made = touch_video(_script_for(library, upscale))
+    hand_made = touch_video(_script_for(enhanced))
     _finish(fake, tmp_path, goblin_home, {"video one_topaz": _ACTIONS})
 
     result = _drafted(goblin_home, tmp_path, fake)
@@ -387,7 +378,7 @@ def test_a_funscript_that_arrived_while_goblinscript_drafted_is_kept(library, go
 
 def test_a_batch_goblinscript_wrote_nothing_for_fails_and_the_stage_holds_off_for_a_while(
         library, goblin_home, tmp_path):
-    touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+    library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake, now=1000.0)
     _finish(fake, tmp_path, goblin_home, {})
@@ -411,9 +402,9 @@ def test_the_stage_holds_off_while_goblinscript_is_not_installed_where_the_setti
     assert reason == funscript_drafts.GOBLINSCRIPT_MISSING
 
 
-def test_two_upscales_of_one_name_go_to_goblinscript_in_different_batches(library, goblin_home, tmp_path):
-    first = _aged(touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4"), 100)
-    _aged(touch_video(library.kino_upscales / "landscape" / "other-source" / "video one_topaz.mp4"), 200)
+def test_two_videos_of_one_name_go_to_goblinscript_in_different_batches(library, goblin_home, tmp_path):
+    first = _aged(library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4"), 100)
+    _aged(library.filed("enhanced", OTHER_WORKFLOWS, "video one_topaz.mp4"), 200)
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
@@ -422,8 +413,8 @@ def test_two_upscales_of_one_name_go_to_goblinscript_in_different_batches(librar
     assert (result.started, result.waiting) == (1, 1)
 
 
-def test_an_upscale_in_kinos_trash_gets_no_draft(library, goblin_home, tmp_path):
-    touch_video(library.trash / "video one_topaz.mp4")
+def test_a_video_in_trash_gets_no_draft(library, goblin_home, tmp_path):
+    library.filed("trash", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
@@ -465,38 +456,21 @@ def test_a_batch_is_still_running_only_while_its_pid_is_goblinscripts_python(gob
     assert (theirs, reused, ended) == (True, False, False)
 
 
-def test_an_upscale_deleted_while_goblinscript_drafted_gets_no_funscript(library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
+def test_a_video_deleted_while_goblinscript_drafted_gets_no_funscript(library, goblin_home, tmp_path):
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
-    upscale.unlink()
+    enhanced.unlink()
     _finish(fake, tmp_path, goblin_home, {"video one_topaz": _ACTIONS})
 
     result = _drafted(goblin_home, tmp_path, fake)
 
-    assert (_script_for(library, upscale).exists(), result.made) == (False, 0)
-
-
-def test_the_sorted_video_an_upscale_was_made_from_gets_that_one_draft_from_the_version_copy(
-        library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    source = touch_video(library.sorted_dir / "example-source" / "portrait" / "video one.mp4")
-    fake = FakeGoblin()
-    _drafted(goblin_home, tmp_path, fake)
-    _finish(fake, tmp_path, goblin_home, {"video one_topaz": _ACTIONS})
-    _drafted(goblin_home, tmp_path, fake)
-
-    copy_missing_version_scripts({"video one_topaz": [upscale], "video one": [source]},
-                                 library.library, library.scripts)
-
-    assert _script_for(library, source).read_bytes() == _script_for(library, upscale).read_bytes()
-    assert is_marked_generated(_script_for(library, source))
-    assert len(fake.started) == 1
+    assert (_script_for(enhanced).exists(), result.made) == (False, 0)
 
 
 def test_the_runs_log_says_what_the_stage_did(library, goblin_home, tmp_path, caplog):
-    touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    touch_video(library.kino_upscales / "portrait" / "example-source" / "video two_topaz.mp4")
+    library.filed("enhanced", A_WORKFLOWS, "video one_topaz.mp4")
+    library.filed("enhanced", A_WORKFLOWS, "video two_topaz.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
     _finish(fake, tmp_path, goblin_home, {"video one_topaz": _ACTIONS, "video two_topaz": []})
@@ -508,16 +482,9 @@ def test_the_runs_log_says_what_the_stage_did(library, goblin_home, tmp_path, ca
                                    "Sent to GoblinScript now: 0. Still waiting: 0.")
 
 
-@pytest.fixture
-def vr_folder(library, tmp_path):
-    kept_in = tmp_path / "vr drive" / "VR"
-    with override_config(VR_VIDEO_DIR=kept_in):
-        yield kept_in
-
-
 def test_a_vr_video_with_no_funscript_is_flattened_to_one_eye_and_drafted_on_its_own(
-        library, vr_folder, goblin_home, tmp_path):
-    vr = touch_video(vr_folder / "finished" / "video one_180.mp4")
+        library, goblin_home, tmp_path):
+    vr = library.filed("originals", IN_VR, "video one_180.mp4")
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
@@ -529,35 +496,34 @@ def test_a_vr_video_with_no_funscript_is_flattened_to_one_eye_and_drafted_on_its
     assert result.started == 1
 
 
-def test_a_vr_video_waits_while_any_2d_video_waits(library, vr_folder, goblin_home, tmp_path):
-    touch_video(vr_folder / "finished" / "video one_180.mp4")
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video two_topaz.mp4")
+def test_a_vr_video_waits_while_any_2d_video_waits(library, goblin_home, tmp_path):
+    library.filed("originals", IN_VR, "video one_180.mp4")
+    enhanced = library.filed("enhanced", A_WORKFLOWS, "video two_topaz.mp4")
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
 
-    assert _handed(fake) == [upscale.name]
+    assert _handed(fake) == [enhanced.name]
     assert (result.started, result.waiting) == (1, 1)
 
 
 def test_a_finished_vr_draft_becomes_the_funscript_its_vr_video_has_in_the_library(
-        library, vr_folder, goblin_home, tmp_path):
-    touch_video(vr_folder / "finished" / "video one_180.mp4")
+        library, goblin_home, tmp_path):
+    vr = library.filed("originals", IN_VR, "video one_180.mp4")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
     _finish(fake, tmp_path, goblin_home, {"video one_180": _ACTIONS})
 
     result = _drafted(goblin_home, tmp_path, fake)
 
-    script = library.scripts / "VR" / "finished" / "video one_180.funscript"
+    script = _script_for(vr)
     assert (funscript.actions_of(funscript.read(script)), is_marked_generated(script)) == (_ACTIONS, True)
     assert (result.made, result.started) == (1, 0)
     assert not (tmp_path / "state" / "funscript_drafts_copies").exists()
 
 
-def test_a_vr_video_with_a_funscript_in_the_library_is_left_alone(library, vr_folder, goblin_home, tmp_path):
-    touch_video(vr_folder / "finished" / "video one_180.mp4")
-    touch_video(library.scripts / "VR" / "finished" / "video one_180.funscript")
+def test_a_vr_video_with_a_funscript_in_the_library_is_left_alone(library, goblin_home, tmp_path):
+    touch_video(_script_for(library.filed("originals", IN_VR, "video one_180.mp4")))
     fake = FakeGoblin()
 
     result = _drafted(goblin_home, tmp_path, fake)
@@ -576,42 +542,15 @@ def _written_by(script: Path, creator: str, *, marked: bool = False) -> Path:
     return script
 
 
-def test_an_origenerator_video_whose_funscript_origenerator_made_gets_goblinscripts_in_its_place(
+def test_a_library_funscript_marked_as_written_by_no_person_is_replaced_and_one_a_person_wrote_is_kept(
         library, goblin_home, tmp_path):
-    video = touch_video(library.origenerator / "video" / "video one.mp4")
-    script = _written_by(_origenerator_scripts(tmp_path) / "video" / "video one.mp4.funscript", "origenerator")
+    handed_over = library.filed("originals", A_WORKFLOWS, "video one.mp4")
+    hand_made = library.filed("originals", A_WORKFLOWS, "video two.mp4")
+    machine = _written_by(_script_for(handed_over), "origenerator", marked=True)
+    person = _written_by(_script_for(hand_made), "Jane Doe")
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
     _finish(fake, tmp_path, goblin_home, {"video one": _ACTIONS[1:]})
-
-    result = _drafted(goblin_home, tmp_path, fake)
-
-    assert _handed(fake) == [video.name]
-    assert funscript.read(script)["metadata"]["creator"] == "GoblinScript v0.6.0"
-    assert funscript.actions_of(funscript.read(script)) == _ACTIONS[1:]
-    assert result.made == 1
-
-
-def test_an_origenerator_video_with_a_goblinscript_funscript_is_left_alone(library, goblin_home, tmp_path):
-    touch_video(library.origenerator / "video" / "video one.mp4")
-    _written_by(_origenerator_scripts(tmp_path) / "video" / "video one.mp4.funscript", "GoblinScript v0.6.0")
-    fake = FakeGoblin()
-
-    result = _drafted(goblin_home, tmp_path, fake)
-
-    assert (fake.started, result.waiting) == ([], 0)
-
-
-def test_a_library_funscript_marked_as_written_by_no_person_is_replaced_and_one_a_person_wrote_is_kept(
-        library, goblin_home, tmp_path):
-    folder = library.kino_upscales / "portrait" / "example-source"
-    handed_over = touch_video(folder / "video one_topaz.mp4")
-    hand_made = touch_video(folder / "video two_topaz.mp4")
-    machine = _written_by(_script_for(library, handed_over), "origenerator", marked=True)
-    person = _written_by(_script_for(library, hand_made), "Jane Doe")
-    fake = FakeGoblin()
-    _drafted(goblin_home, tmp_path, fake)
-    _finish(fake, tmp_path, goblin_home, {"video one_topaz": _ACTIONS[1:]})
 
     _drafted(goblin_home, tmp_path, fake)
 
@@ -622,8 +561,7 @@ def test_a_library_funscript_marked_as_written_by_no_person_is_replaced_and_one_
 
 def test_a_person_s_funscript_put_over_a_goblinscript_one_marked_before_its_contents_were_remembered_is_kept(
         library, goblin_home, tmp_path):
-    video = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    script = _script_for(library, video)
+    script = _script_for(library.filed("originals", A_WORKFLOWS, "video one.mp4"))
     script.parent.mkdir(parents=True, exist_ok=True)
     mark_generated(script)
     _written_by(script, "GoblinScript v0.6.0")
@@ -639,8 +577,7 @@ def test_a_person_s_funscript_put_over_a_goblinscript_one_marked_before_its_cont
 def test_one_run_remembers_the_contents_of_only_so_many_goblinscript_funscripts(
         library, goblin_home, tmp_path, monkeypatch):
     monkeypatch.setattr(funscript_drafts, "REMEMBERED_PER_RUN", 1)
-    folder = library.kino_upscales / "portrait" / "example-source"
-    scripts = [_script_for(library, touch_video(folder / f"video {n}_topaz.mp4")) for n in ("one", "two")]
+    scripts = [_script_for(library.filed("originals", A_WORKFLOWS, f"video {n}.mp4")) for n in ("one", "two")]
     for script in scripts:
         script.parent.mkdir(parents=True, exist_ok=True)
         mark_generated(script)
@@ -651,21 +588,9 @@ def test_one_run_remembers_the_contents_of_only_so_many_goblinscript_funscripts(
     assert sorted(_mark_holds_contents(script) for script in scripts) == [False, True]
 
 
-def test_a_kino_video_whose_sorted_video_has_only_a_funscript_no_person_wrote_is_drafted(
-        library, goblin_home, tmp_path):
-    upscale = touch_video(library.kino_upscales / "portrait" / "example-source" / "video one_topaz.mp4")
-    source = touch_video(library.sorted_dir / "example-source" / "portrait" / "video one.mp4")
-    _written_by(_script_for(library, source), "origenerator", marked=True)
-    fake = FakeGoblin()
-
-    _drafted(goblin_home, tmp_path, fake)
-
-    assert _handed(fake) == [upscale.name]
-
-
 def test_a_replaced_funscript_is_kept_beside_the_stages_record(library, goblin_home, tmp_path):
-    touch_video(library.origenerator / "video" / "video one.mp4")
-    _written_by(_origenerator_scripts(tmp_path) / "video" / "video one.mp4.funscript", "origenerator")
+    video = library.filed("originals", A_WORKFLOWS, "video one.mp4")
+    _written_by(_script_for(video), "origenerator", marked=True)
     fake = FakeGoblin()
     _drafted(goblin_home, tmp_path, fake)
     _finish(fake, tmp_path, goblin_home, {"video one": _ACTIONS[1:]})
@@ -674,28 +599,3 @@ def test_a_replaced_funscript_is_kept_beside_the_stages_record(library, goblin_h
 
     kept, = (tmp_path / "state" / "funscript_drafts_replaced").rglob("*.funscript")
     assert funscript.read(kept)["metadata"]["creator"] == "origenerator"
-
-
-def test_an_origenerator_video_whose_goblinscript_funscript_is_kept_under_its_name_alone_is_left_alone(
-        library, goblin_home, tmp_path):
-    touch_video(library.origenerator / "video" / "video one.mp4")
-    _written_by(_origenerator_scripts(tmp_path) / "video one.funscript", "GoblinScript v0.6.0")
-    fake = FakeGoblin()
-
-    result = _drafted(goblin_home, tmp_path, fake)
-
-    assert (fake.started, result.waiting) == ([], 0)
-
-
-def test_an_origenerator_funscript_kept_under_its_videos_name_alone_is_replaced_where_it_is(
-        library, goblin_home, tmp_path):
-    touch_video(library.origenerator / "video" / "video one.mp4")
-    older = _written_by(_origenerator_scripts(tmp_path) / "video one.funscript", "origenerator")
-    fake = FakeGoblin()
-    _drafted(goblin_home, tmp_path, fake)
-    _finish(fake, tmp_path, goblin_home, {"video one": _ACTIONS[1:]})
-
-    _drafted(goblin_home, tmp_path, fake)
-
-    assert funscript.read(older)["metadata"]["creator"] == "GoblinScript v0.6.0"
-    assert not (_origenerator_scripts(tmp_path) / "video" / "video one.mp4.funscript").exists()

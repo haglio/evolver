@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import logging
 import os
 import time
@@ -32,16 +31,7 @@ def is_finished_video_name(path: Path) -> bool:
     return path.suffix.lower() in config.VIDEO_EXTENSIONS and could_be_finished(path.name)
 
 
-def is_finalized_video_file(path: Path) -> bool:
-    return is_finished_video_name(path) and path.is_file()
-
-
-def kept_by_another_app(path: Path) -> bool:
-    return any(path.is_relative_to(folder) for folder in config.kept_by_other_apps())
-
-
 def _walked(root: Path):
-    left_out = config.kept_by_other_apps()
     folders = [root]
     while folders:
         folder = folders.pop()
@@ -53,8 +43,7 @@ def _walked(root: Path):
         for entry in entries:
             path = folder / entry.name
             if entry.is_dir(follow_symlinks=False):
-                if path not in left_out:
-                    folders.append(path)
+                folders.append(path)
             elif entry.is_file():
                 yield path
 
@@ -113,25 +102,6 @@ def listed_videos(root: Path):
 
 def path_key(path: str | Path) -> str:
     return str(path).strip().lower()
-
-
-def child_dirs(root: Path):
-    if not root.is_dir():
-        return
-    for child in sorted(root.iterdir()):
-        if child.is_dir():
-            yield child
-
-
-def remove_empty_dirs(root: Path) -> None:
-    for folder in sorted(_folders_inside(root), reverse=True):
-        with contextlib.suppress(OSError):
-            folder.rmdir()
-
-
-def _folders_inside(root: Path) -> Iterator[Path]:
-    for parent, folders, _links in _walk_stopping_at_links(root):
-        yield from (Path(parent, name) for name in folders)
 
 
 def folders_linked_inside(root: Path) -> list[Path]:

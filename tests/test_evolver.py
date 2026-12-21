@@ -25,9 +25,8 @@ from gui.run_record import RunRecord
 from tasks import nonai_upscale, origenerator_commands
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.origenerator_commands import DowntimeResult, GalleryRecords
-from tasks.scripts_sync import ScriptsSyncResult
 from tasks.stray_files import StrayFilesResult
-from tests.temp_helpers import LaneLibrary, override_config, touch_video, workspace_temp_dir
+from tests.temp_helpers import ReorganizedLibrary, override_config, workspace_temp_dir
 from util import run_lock, run_log, sidecar
 from util.sidecar import sidecar_path
 from util.stage_result import StageResult
@@ -348,9 +347,6 @@ class TestCooperativeStop:
 class TestEachStagesWork:
     @pytest.mark.parametrize(("key", "work", "settings"), [
         pytest.param("strays", "evolver.stray_files.run", {}, id="strays"),
-        pytest.param("metadata", "evolver.prompt_scrape.run", {"reorganized_items": None}, id="metadata"),
-
-        pytest.param("sort", "evolver.sort.run", {}, id="sort"),
         pytest.param("origenerator_downtime", "evolver.origenerator_commands.run_downtime", {},
                      id="origenerator_downtime"),
         pytest.param("watch_weights", "evolver.watch_weights.run",
@@ -359,8 +355,6 @@ class TestEachStagesWork:
         pytest.param("bookmarks", "evolver.bookmarks_sync.run", {}, id="bookmarks"),
         pytest.param("clip_scripts", "evolver.clip_scripts.run", {}, id="clip_scripts"),
         pytest.param("scene_scripts", "evolver.scene_scripts.run", {}, id="scene_scripts"),
-        pytest.param("scripts", "evolver.scripts_sync.run", {"show_popup": True},
-                     id="scripts shows its popup"),
         pytest.param("video_types", "evolver.video_kinds.run", {}, id="video_types"),
         pytest.param("provenance", "evolver.provenance_sweep.run", {}, id="provenance"),
         pytest.param("fit_videos", "evolver.fit_videos.run", {}, id="fit_videos"),
@@ -374,29 +368,22 @@ class TestEachStagesWork:
 
         done.assert_called_once_with(**settings)
 
-    def test_sort_inbox_files_the_arrivals_of_a_reorganized_library(self):
+    def test_sort_inbox_files_what_arrived_among_the_items_of_the_library(self):
         did = _Done()
         library = Path("C:/a library")
-        with override_config(FILING=Filing(library, reorganized=True)),                 patch("evolver.arrivals.run", return_value=did) as done:
+        with override_config(FILING=Filing(library, reorganized=True)), \
+                patch("evolver.arrivals.run", return_value=did) as done:
             assert _stage("sort").run(evolver.ThisRun()) is did
 
         done.assert_called_once_with(library / "items")
 
-    def test_the_prompt_transfer_is_handed_the_items_of_a_reorganized_library(self):
+    def test_the_prompt_transfer_is_handed_the_items_of_the_library(self):
         library = Path("C:/a library")
         with override_config(FILING=Filing(library, reorganized=True)), \
                 patch("evolver.prompt_scrape.run", return_value=_Done()) as done:
             _stage("metadata").run(evolver.ThisRun())
 
-        done.assert_called_once_with(reorganized_items=library / "items")
-
-    def test_the_scripts_sync_hands_back_nothing_done_in_a_reorganized_library(self):
-        with override_config(FILING=Filing(Path("C:/a library"), reorganized=True)), \
-                patch("evolver.scripts_sync.run") as todays:
-            did = _stage("scripts").run(evolver.ThisRun())
-
-        todays.assert_not_called()
-        assert did == ScriptsSyncResult()
+        done.assert_called_once_with(items=library / "items")
 
 
 def _after(**outcomes) -> evolver.ThisRun:
@@ -425,11 +412,7 @@ class TestTheMakeFunscriptsStage:
         did = _Done()
         with patch("evolver.config.GOBLINSCRIPT_DIR", tmp_path / "goblin"), \
              patch("evolver.config.LOCAL_STATE_DIR", tmp_path / "state"), \
-             patch("evolver.config.VIDEO_LIBRARY_DIR", tmp_path / "videos"), \
-             patch("evolver.config.SORTED_DIR", tmp_path / "videos" / "sorted"), \
              patch("evolver.config.ORIGENERATOR_DB_PATH", tmp_path / "gallery.db"), \
-             patch("evolver.config.ORIGENERATOR_VIDEOS_DIR", tmp_path / "made videos"), \
-             patch("evolver.config.ORIGENERATOR_SCRIPTS_DIR", tmp_path / "made scripts"), \
              patch("evolver.config.VIDEO_ACTIONS_GIVEN_NO_FUNSCRIPT", frozenset({"alpha"})), \
              patch("evolver.funscript_drafts.hold_off_reason", return_value=""), \
              patch("evolver.funscript_drafts.run", return_value=did) as drafted:
@@ -438,9 +421,7 @@ class TestTheMakeFunscriptsStage:
         assert outcome is did
         drafted.assert_called_once_with(
             library=evolver.funscript_drafts.Library(
-                videos=tmp_path / "videos", sorted_videos=tmp_path / "videos" / "sorted",
-                gallery=tmp_path / "gallery.db", origenerator_videos=tmp_path / "made videos",
-                origenerator_scripts=tmp_path / "made scripts", actions_given_no_funscript=frozenset({"alpha"})),
+                gallery=tmp_path / "gallery.db", actions_given_no_funscript=frozenset({"alpha"})),
             goblin=evolver.funscript_drafts.Goblin(tmp_path / "goblin"),
             drafting=evolver.funscript_drafts.Drafting.kept_in(tmp_path / "state"))
 
@@ -471,13 +452,15 @@ class TestTheNonAiUpscaleStage:
 
 
 class TestTheCorrespondenceCheck:
-    def test_it_checks_with_its_popup_whatever_is_still_to_be_enhanced(self):
+    def test_it_checks_the_items_of_the_library_with_its_popup(self):
         checked = CorrespondenceResult(sorted_count=1, upscale_count=1)
-        with patch("evolver.check_correspondence.run", return_value=checked) as check:
+        library = Path("C:/a library")
+        with override_config(FILING=Filing(library, reorganized=True)), \
+                patch("evolver.check_correspondence.run", return_value=checked) as check:
             outcome = _stage("verify").run(evolver.ThisRun())
 
         assert outcome is checked
-        check.assert_called_once_with(show_popup=True, reorganized_items=None)
+        check.assert_called_once_with(library / "items", show_popup=True)
 
 
 class TestEvolverMain:
@@ -641,39 +624,40 @@ def _a_record_for(video: Path) -> Path:
     return record
 
 
-def _a_run(lib: LaneLibrary) -> None:
+_FULL = "videos/2D/landscape/non_AI/full/other"
+_CUT = "flicks/2D/landscape/non_AI/genaumacher/other"
+_FROM_A_SITE = "videos/2D/landscape/AI/external_site/a_site"
+
+
+def _a_run(lib: ReorganizedLibrary) -> None:
     with lib.config():
         _run(*_with_their_work_left_undone())
 
 
 class TestWhatIsMarkedTrash:
-    def test_a_run_leaves_a_flick_genau_marked_trash_where_it_is_with_its_record(self):
-        with workspace_temp_dir() as root:
-            lib = LaneLibrary(root)
-            with lib.config():
-                marked = touch_video(lib.genau_trash / "loop_7_topaz.mp4")
-                record = _a_record_for(lib.genau_flicks / marked.name)
+    def test_a_run_leaves_a_flick_marked_trash_where_it_is_with_its_record(self, tmp_path):
+        lib = ReorganizedLibrary(tmp_path)
+        with lib.config():
+            marked = lib.filed("trash", _CUT, "loop_7_topaz.mp4")
+            record = _a_record_for(marked)
 
-            _a_run(lib)
+        _a_run(lib)
 
-            assert marked.exists()
-            assert record.exists()
+        assert marked.exists()
+        assert record.exists()
 
-    def test_a_run_leaves_the_record_of_every_other_video_that_shares_its_name(self):
-        with workspace_temp_dir() as root:
-            lib = LaneLibrary(root)
-            with lib.config():
-                touch_video(lib.genau_trash / "scene one.mp4")
-                touch_video(lib.genau_trash / "loop_8_topaz.mp4")
-                full_scene = _a_record_for(
-                    touch_video(lib.non_ai / "example-bucket" / "full" / "scene one.mp4"))
-                landscape_copy = _a_record_for(
-                    touch_video(lib.kino_upscales / "landscape" / "example-source" / "loop_8_topaz.mp4"))
+    def test_a_run_leaves_the_record_of_every_other_video_that_shares_its_name(self, tmp_path):
+        lib = ReorganizedLibrary(tmp_path)
+        with lib.config():
+            lib.filed("trash", _FULL, "scene one.mp4")
+            lib.filed("trash", _FROM_A_SITE, "loop_8_topaz.mp4")
+            full_scene = _a_record_for(lib.filed("originals", _FULL, "scene one.mp4"))
+            enhanced_copy = _a_record_for(lib.filed("enhanced", _FROM_A_SITE, "loop_8_topaz.mp4"))
 
-            _a_run(lib)
+        _a_run(lib)
 
-            assert full_scene.exists()
-            assert landscape_copy.exists()
+        assert full_scene.exists()
+        assert enhanced_copy.exists()
 
 
 class TestOneRunAtATime:

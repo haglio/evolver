@@ -23,7 +23,6 @@ MODULES = (
 
 PLACES_ON_DISK = {
     "FUN_TIME_WATCH_STATS_FILE",
-    "GENERATED_SCRIPTS_DIR",
     "METADATA_DIR",
     "NONAI_ATTEMPTS_FILE",
     "NONAI_COOLDOWN_FILE",
@@ -35,24 +34,17 @@ PLACES_ON_DISK = {
     "NONAI_UNFINISHED_ENCODES_DIR",
     "VIDEO_SEARCH_ROOT",
     "NONAI_SKIP_LIST",
-    "NON_AI_DIR",
-    "SCRIPT_LIBRARY_DIR",
     "VIDEO_LIBRARY_DIR",
 }
 
 LEFT_AMBIENT = {
-    "FILING": "says whether the library is reorganized, which these cases' tree is not; the cases of a "
-              "reorganized library hand it their own tree",
-    "script_of": "config's own reading of VIDEO_LIBRARY_DIR and SCRIPT_LIBRARY_DIR, both redirected above",
-    "NONAI_FALLBACK_DONE_DIR_NAME": "a folder name, resolved under NON_AI_DIR",
     "NONAI_OUTPUT_SUFFIX": "not a place",
-    "NONAI_PROCESSED_DIR_NAME": "a folder name, resolved under NON_AI_DIR",
 }
 
 
 class TestTheNonAiFixture(unittest.TestCase):
     def test_every_config_name_the_stage_reads_is_filed_one_way_or_the_other(self):
-        assert config_names_read(*MODULES) == PLACES_ON_DISK | set(LEFT_AMBIENT), "a new ambient read is either a place the fixture must redirect or one it may leave alone -- say which, and why, above"
+        assert config_names_read(*MODULES) == PLACES_ON_DISK | {"FILING"} | set(LEFT_AMBIENT), "a new ambient read is either a place the fixture must redirect or one it may leave alone -- say which, and why, above"
 
     def test_the_fixture_redirects_every_place_into_the_cases_own_tree(self):
         with workspace_temp_dir() as root:
@@ -64,6 +56,7 @@ class TestTheNonAiFixture(unittest.TestCase):
                     value = overrides[name]
                     if value is not None:
                         assert Path(value).is_relative_to(root)
+            assert overrides["FILING"].library.is_relative_to(root)
 
     def test_an_archive_a_case_parks_beside_the_library_is_outside_its_search_root(self):
         with workspace_temp_dir() as root:

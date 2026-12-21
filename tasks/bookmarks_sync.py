@@ -80,8 +80,8 @@ def run(
     log.info("=== Stage: bookmarks -> Chrome profile %s ===", chrome_profile_name)
     log.info("CHROME USER DATA: %s", chrome_user_data_dir)
 
-    if not lanes.kino_upscales_dir().is_dir():
-        log.info("Kino's folder cannot be reached. Skipping bookmarks sync.")
+    if not lanes.library_items().is_dir():
+        log.info("The library cannot be reached. Skipping bookmarks sync.")
         return result
     site_favorites = _favorite_site_videos()
     if site_favorites is None:
