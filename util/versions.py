@@ -5,10 +5,6 @@ import re
 from app_support.video_names import UPSCALE_SUFFIX
 
 
-def upscaled_stem(sorted_stem: str) -> str:
-    return f"{sorted_stem}{UPSCALE_SUFFIX}"
-
-
 def is_upscaled_stem(stem: str) -> bool:
     return stem.endswith(UPSCALE_SUFFIX)
 

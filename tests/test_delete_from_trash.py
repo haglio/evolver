@@ -5,13 +5,16 @@ import json
 import unittest
 
 import delete_from_trash
-from tests.temp_helpers import LaneLibrary, touch_video, workspace_temp_dir
+from tests.temp_helpers import ReorganizedLibrary, make_video, workspace_temp_dir
+
+FROM_A_SITE = "videos/2D/portrait/AI/external_site/example-source"
+MADE_HERE = "flicks/2D/portrait/AI/origenerator/other"
 
 
 class _InALibrary(unittest.TestCase):
     def setUp(self):
         workspace = workspace_temp_dir()
-        self.lib = LaneLibrary(workspace.__enter__())
+        self.lib = ReorganizedLibrary(workspace.__enter__())
         self.addCleanup(workspace.__exit__, None, None, None)
         configured = self.lib.config()
         configured.__enter__()
@@ -25,19 +28,19 @@ class _InALibrary(unittest.TestCase):
 
 
 class TestDeletingWhatAnotherAppSentToTrash(_InALibrary):
-    def test_a_kino_video_goes_with_the_copy_it_was_upscaled_from(self):
-        source = touch_video(self.lib.sorted_dir / "example-source" / "portrait" / "scene one.mp4")
-        marked = touch_video(self.lib.trash / "scene one_topaz.mp4")
+    def test_a_video_goes_with_its_record_and_its_funscript(self):
+        marked = self.lib.filed("trash", FROM_A_SITE, "scene one_topaz.mp4")
+        followed = [make_video(self.lib.root / "metadata/trash" / FROM_A_SITE / "scene one_topaz.json"),
+                    make_video(self.lib.root / "funscripts/trash" / FROM_A_SITE / "scene one.funscript")]
 
         said = self._delete(marked)
 
         assert said == {"deleted": 1}
-        assert not marked.exists()
-        assert not source.exists()
+        assert [gone.exists() for gone in (marked, *followed)] == [False, False, False]
 
-    def test_a_genau_video_goes_with_its_sound(self):
-        marked = touch_video(self.lib.genau_trash / "2D" / "AI" / "loop_one_topaz.mp4")
-        sound = touch_video(self.lib.genau_audio / "loop_one_topaz.mp3")
+    def test_a_flick_goes_with_its_sound(self):
+        marked = self.lib.filed("trash", MADE_HERE, "loop_one_topaz.mp4")
+        sound = make_video(self.lib.root / "audio/trash" / MADE_HERE / "loop_one.mp3")
 
         said = self._delete(marked)
 
@@ -46,7 +49,7 @@ class TestDeletingWhatAnotherAppSentToTrash(_InALibrary):
         assert not sound.exists()
 
     def test_a_video_outside_the_trash_folders_is_never_deleted(self):
-        playing = touch_video(self.lib.kino_upscales / "portrait" / "example-source" / "scene two_topaz.mp4")
+        playing = self.lib.filed("enhanced", FROM_A_SITE, "scene two_topaz.mp4")
 
         said = self._delete(playing)
 
@@ -54,13 +57,13 @@ class TestDeletingWhatAnotherAppSentToTrash(_InALibrary):
         assert playing.is_file()
 
     def test_a_video_already_gone_is_counted_as_nothing(self):
-        said = self._delete(self.lib.trash / "scene three_topaz.mp4")
+        said = self._delete(self.lib.items / "trash" / FROM_A_SITE / "scene three_topaz.mp4")
 
         assert said == {"deleted": 0}
 
     def test_only_the_videos_it_was_named_go(self):
-        named = touch_video(self.lib.trash / "scene four_topaz.mp4")
-        other = touch_video(self.lib.trash / "scene five_topaz.mp4")
+        named = self.lib.filed("trash", FROM_A_SITE, "scene four_topaz.mp4")
+        other = self.lib.filed("trash", FROM_A_SITE, "scene five_topaz.mp4")
 
         self._delete(named)
 

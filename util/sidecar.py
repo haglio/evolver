@@ -17,10 +17,6 @@ def sidecar_path(video: Path) -> Path:
     return path
 
 
-def sidecar_folder(folder: Path) -> Path | None:
-    return _mirrored(folder, folder.suffix)
-
-
 def _video_roots() -> tuple[Path, Path]:
     return config.VIDEO_LIBRARY_DIR, config.VIDEO_SEARCH_ROOT
 

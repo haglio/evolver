@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import _winapi
 import contextlib
 import inspect
 import logging
@@ -17,13 +16,10 @@ from tests.temp_helpers import (
 )
 from util import media_files
 from util.media_files import (
-    child_dirs,
-    is_finalized_video_file,
     is_partial_path,
     library_videos,
     listed_videos,
     reachable,
-    remove_empty_dirs,
     remove_partial_files,
 )
 
@@ -65,11 +61,9 @@ class TestLibraryVideos(unittest.TestCase):
             with override_config(VIDEO_EXTENSIONS={".mp4"}):
                 walked = list(library_videos(root))
                 listed = list(listed_videos(root))
-                finalized = sorted(path.name for path in (root / "a").iterdir() if is_finalized_video_file(path))
 
         assert walked == [good]
         assert listed == [good]
-        assert finalized == [good.name]
 
     def test_video_extensions_are_read_from_config_at_each_call(self):
         with workspace_temp_dir() as root:
@@ -132,50 +126,6 @@ class TestReachable(unittest.TestCase):
 
     def test_a_folder_on_a_drive_that_is_not_there_cannot_be_reached(self):
         assert not reachable(a_drive_that_is_not_there() / "cloud" / "VR")
-
-
-class TestChildDirs(unittest.TestCase):
-    def test_yields_the_immediate_subdirectories_in_name_order(self):
-        with workspace_temp_dir() as root:
-            for name in ("zebra", "alpha", "middle"):
-                (root / name).mkdir()
-            (root / "alpha" / "deeper").mkdir()
-            (root / "a file.txt").write_text("x", encoding="utf-8")
-
-            assert [d.name for d in child_dirs(root)] == ["alpha", "middle", "zebra"]
-
-    def test_a_root_that_is_not_there_yields_nothing(self):
-        with workspace_temp_dir() as root:
-            assert list(child_dirs(root / "nope")) == []
-
-
-class TestRemoveEmptyDirs(unittest.TestCase):
-    def test_removes_only_empty(self):
-        with workspace_temp_dir() as root:
-            empty_sub = root / "a" / "b"
-            nonempty_sub = root / "c"
-            empty_sub.mkdir(parents=True)
-            nonempty_sub.mkdir(parents=True)
-            (nonempty_sub / "file.txt").write_text("x", encoding="utf-8")
-
-            remove_empty_dirs(root)
-
-            assert not (root / "a").exists()
-            assert nonempty_sub.exists()
-
-
-def test_removing_empty_folders_leaves_a_junction_and_the_folder_it_leads_to_as_they_were(tmp_path):
-    kept_elsewhere = tmp_path / "another drive/videos"
-    (kept_elsewhere / "an empty folder").mkdir(parents=True)
-    junction = tmp_path / "library/videos"
-    junction.parent.mkdir()
-    _winapi.CreateJunction(str(kept_elsewhere), str(junction))
-    (tmp_path / "library/an empty folder").mkdir()
-
-    remove_empty_dirs(tmp_path / "library")
-
-    assert (junction.is_junction(), (kept_elsewhere / "an empty folder").is_dir(),
-            (tmp_path / "library/an empty folder").exists()) == (True, True, False)
 
 
 class TestRemovePartialFiles(unittest.TestCase):

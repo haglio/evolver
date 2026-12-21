@@ -28,7 +28,7 @@ class TestWhatEvolverWillNotOpenWithout(unittest.TestCase):
 
     def test_a_settings_file_missing_a_line_its_example_documents_stops_it_before_any_line_is_read(self):
         lines = json.loads(content_overlay.EXAMPLE_CONTENT.read_text(encoding="utf-8"))
-        del lines["excerpt_folders"]
+        del lines["cameras"]
         with workspace_temp_dir() as root:
             short = root / "content.local.json"
             short.write_text(json.dumps(lines), encoding="utf-8")
@@ -36,7 +36,7 @@ class TestWhatEvolverWillNotOpenWithout(unittest.TestCase):
 
         assert started.returncode != 0
         assert "MissingOverlayKey" in started.stderr
-        assert "excerpt_folders" in started.stderr
+        assert "cameras" in started.stderr
 
     def test_the_pyproject_says_it_needs_every_key_of_the_example_in_the_local_overlay(self):
         root = content_overlay.PROJECT_DIR
@@ -92,14 +92,12 @@ class TestFoldersTheSharedSettingsPlace(unittest.TestCase):
         places = {
             "genau_dir": "Q:/example-places/genau-folder",
             "genau_audio_dir": "Q:/example-places/genau-sounds",
-            "origenerator_videos_dir": "Q:/example-places/origenerator-videos",
             "warm_gun_journal_dir": "Q:/example-places/journal",
         }
         reading = (
             "import json, config; print(json.dumps({"
             "'genau_dir': str(config.GENAU_DIR), "
             "'genau_audio_dir': str(config.GENAU_AUDIO_DIR), "
-            "'origenerator_videos_dir': str(config.ORIGENERATOR_VIDEOS_DIR), "
             "'warm_gun_journal_dir': str(config.WARM_GUN_JOURNAL_DIRS[0])}))"
         )
         with workspace_temp_dir() as root:

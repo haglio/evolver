@@ -4,52 +4,22 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
 from app_support.testing import give_the_trash_a_place_in_pcloud
 
 import check_correspondence
-from tests.temp_helpers import (
-    LaneLibrary,
-    make_video,
-    override_config,
-    touch_video,
-    workspace_temp_dir,
-)
+from tests.temp_helpers import ReorganizedLibrary, make_video, override_config, workspace_temp_dir
 
-GENAU_SOURCE = "example-loop-clips"
+FROM_A_SITE = "videos/2D/landscape/AI/external_site/a_site"
+FROM_A_SITE_IN_PORTRAIT = "videos/2D/portrait/AI/external_site/a_site"
+CUT = "flicks/2D/landscape/non_AI/genaumacher/other"
 
 
 @contextmanager
 def _library():
     with workspace_temp_dir() as root:
-        lib = LaneLibrary(root)
-        with lib.config(genau_source=GENAU_SOURCE, LIBRARY_ROOT=root):
+        lib = ReorganizedLibrary(root)
+        with lib.config():
             yield lib
-
-
-def _sorted(lib: LaneLibrary, source: str, geometry: str, name: str) -> Path:
-    return touch_video(lib.sorted_dir / source / geometry / name)
-
-
-def _kino(lib: LaneLibrary, source: str, geometry: str, name: str) -> Path:
-    return touch_video(lib.kino_upscales / geometry / source / name)
-
-
-def _flick(lib: LaneLibrary, name: str) -> Path:
-    return touch_video(lib.genau_flicks / "2D" / "AI" / name)
-
-
-class TestTheUpscalesName:
-    @pytest.mark.parametrize(
-        ("sorted_file", "expected"),
-        [
-            (Path("clip.mp4"), "clip_topaz.mp4"),
-            (Path("clip_apo8_gcg5.mp4"), "clip_apo8_gcg5_topaz.mp4"),
-            (Path("a.mkv"), "a_topaz.mkv"),
-        ],
-    )
-    def test_appends_topaz_before_extension(self, sorted_file, expected):
-        assert check_correspondence.upscale_name(sorted_file) == expected
 
 
 class TestCorrespondenceResult:
@@ -66,45 +36,27 @@ class TestCorrespondenceResult:
             sorted_count=2, upscale_count=2, duplicates={"clip_topaz.mp4": ["a", "b"]})
         assert not result.ok
 
-class TestTheKinoLane:
-    def test_each_sorted_video_has_its_upscale_in_kinos_folder(self):
-        with _library() as lib:
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            _sorted(lib, "sourceB", "portrait", "clip-b_apo8_gcg5.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-a_topaz.mp4")
-            _kino(lib, "sourceB", "portrait", "clip-b_apo8_gcg5_topaz.mp4")
 
-            result = check_correspondence.run(show_popup=False)
-
-            assert result.ok
-            assert (result.sorted_count, result.upscale_count) == (2, 2)
-
-    def test_an_upscale_missing_from_kinos_folder_is_reported_and_can_show_the_popup(self):
+class TestWhatTheCheckFinds:
+    def test_an_enhanced_video_without_its_original_is_reported_and_can_show_the_popup(self):
         with _library() as lib, patch("util.alert.show_error") as show_error:
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-b_topaz.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-b_topaz_cfr.mp4")
+            lib.filed("originals", FROM_A_SITE, "clip-a.mp4")
+            lib.filed("enhanced", FROM_A_SITE, "clip-b_topaz.mp4")
+            lib.filed("enhanced", FROM_A_SITE, "clip-b_topaz_cfr.mp4")
 
-            result = check_correspondence.run(show_popup=True)
+            result = check_correspondence.run(lib.items, show_popup=True)
 
             assert not result.ok
             assert len(result.orphan_upscales) == 2
             show_error.assert_called_once()
 
-    def test_an_upscale_in_kinos_trash_still_counts_as_made(self):
+    def test_two_enhanced_videos_sharing_a_name_are_reported(self):
         with _library() as lib:
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            touch_video(lib.trash / "clip-a_topaz.mp4")
+            for place in (FROM_A_SITE, FROM_A_SITE_IN_PORTRAIT):
+                lib.filed("originals", place, "clip-a.mp4")
+                lib.filed("enhanced", place, "clip-a_topaz.mp4")
 
-            assert check_correspondence.run().ok
-
-    def test_two_upscales_sharing_a_name_are_reported(self):
-        with _library() as lib:
-            for geometry in ("landscape", "portrait"):
-                _sorted(lib, "sourceA", geometry, "clip-a.mp4")
-                _kino(lib, "sourceA", geometry, "clip-a_topaz.mp4")
-
-            result = check_correspondence.run(show_popup=False)
+            result = check_correspondence.run(lib.items)
 
             assert not result.ok
             paths = result.duplicates["clip-a_topaz.mp4"]
@@ -114,73 +66,21 @@ class TestTheKinoLane:
 
     def test_a_partial_upscale_is_not_counted(self):
         with _library() as lib:
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-a_topaz.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-a.partial.deadbeef.mp4")
+            lib.filed("originals", FROM_A_SITE, "clip-a.mp4")
+            lib.filed("enhanced", FROM_A_SITE, "clip-a_topaz.mp4")
+            lib.filed("enhanced", FROM_A_SITE, "clip-a.partial.deadbeef.mp4")
 
-            result = check_correspondence.run(show_popup=False)
+            result = check_correspondence.run(lib.items)
 
             assert result.ok
             assert result.upscale_count == 1
 
 
-class TestTheGenauLane:
-    def test_a_flick_whose_sorted_copy_was_retired_is_no_orphan(self):
-        with _library() as lib:
-            _flick(lib, "loop_1_topaz.mp4")
-
-            assert check_correspondence.run().ok
-
-    def test_a_flick_sharing_its_name_with_a_kino_upscale_is_no_duplicate(self):
-        with _library() as lib:
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-a_topaz.mp4")
-            _flick(lib, "clip-a_topaz.mp4")
-
-            result = check_correspondence.run()
-
-            assert result.ok
-            assert (result.upscale_count, result.upscale_flicks) == (1, 1)
-
-    def test_the_genau_lanes_copies_are_counted_apart_from_the_videos(self):
-        with _library() as lib:
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-a_topaz.mp4")
-            _sorted(lib, GENAU_SOURCE, "portrait", "loop_2.mp4")
-            _sorted(lib, GENAU_SOURCE, "portrait", "loop_3.mp4")
-            _flick(lib, "loop_2_topaz.mp4")
-            _flick(lib, "loop_3_topaz.mp4")
-            _flick(lib, "loop_4_topaz.mp4")
-
-            result = check_correspondence.run()
-
-            assert ((result.sorted_count, result.sorted_flicks), (result.upscale_count, result.upscale_flicks)) == (
-                (1, 2), (1, 3))
-
-    def test_a_flick_in_genaus_folder_and_its_trash_is_a_duplicate_flick(self):
-        with _library() as lib:
-            _flick(lib, "loop_5_topaz.mp4")
-            touch_video(lib.genau_trash / "loop_5_topaz.mp4")
-
-            result = check_correspondence.run()
-
-            assert (list(result.duplicates), list(result.duplicate_flicks)) == ([], ["loop_5_topaz.mp4"])
-
-    def test_a_sorted_flicks_upscale_in_kinos_folder_is_an_orphan(self):
-        with _library() as lib:
-            _sorted(lib, GENAU_SOURCE, "landscape", "loop_1.mp4")
-            _kino(lib, GENAU_SOURCE, "landscape", "loop_1_topaz.mp4")
-
-            result = check_correspondence.run()
-
-            assert result.orphan_upscales == [
-                str(Path("videos") / "videos" / "kino" / "2D" / "AI" / "landscape" / GENAU_SOURCE / "loop_1_topaz.mp4")]
-
 class TestTheExitCodeAShellOrScheduledTaskReads:
     def test_a_clean_tree_reports_ok_and_exits_zero(self, capsys):
         with _library() as lib:
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-a_topaz.mp4")
+            lib.filed("originals", FROM_A_SITE, "clip-a.mp4")
+            lib.filed("enhanced", FROM_A_SITE, "clip-a_topaz.mp4")
 
             exit_code = check_correspondence.main()
 
@@ -190,8 +90,8 @@ class TestTheExitCodeAShellOrScheduledTaskReads:
 
     def test_a_mismatched_tree_names_the_unmatched_and_exits_one(self, capsys):
         with _library() as lib:
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            _kino(lib, "sourceA", "landscape", "clip-b_topaz.mp4")
+            lib.filed("originals", FROM_A_SITE, "clip-a.mp4")
+            lib.filed("enhanced", FROM_A_SITE, "clip-b_topaz.mp4")
 
             exit_code = check_correspondence.main()
 
@@ -202,12 +102,12 @@ class TestTheExitCodeAShellOrScheduledTaskReads:
         assert "clip-b_topaz.mp4" in out
         assert "[FAIL]" in out
 
-    def test_the_genau_lanes_copies_are_counted_and_named_apart_in_the_word_genau_shows(self, capsys):
+    def test_the_flicks_are_counted_and_named_apart_in_the_word_genau_shows(self, capsys):
         with _library() as lib, patch("config.GENAU_FLICK_WORDS", ("loopy", "loopies")):
-            _sorted(lib, "sourceA", "landscape", "clip-a.mp4")
-            _sorted(lib, GENAU_SOURCE, "portrait", "loop_6.mp4")
-            _flick(lib, "loop_7_topaz.mp4")
-            touch_video(lib.genau_trash / "loop_7_topaz.mp4")
+            lib.filed("originals", FROM_A_SITE, "clip-a.mp4")
+            lib.filed("originals", CUT, "loop_7.mp4")
+            lib.filed("enhanced", CUT, "loop_7_topaz.mp4")
+            lib.filed("trash", CUT, "loop_7_topaz.mp4")
 
             check_correspondence.main()
 
@@ -220,7 +120,7 @@ class TestTheExitCodeAShellOrScheduledTaskReads:
         ]
 
 
-def test_in_a_reorganized_library_an_enhanced_version_without_its_original_is_named_and_an_original_with_none_is_not(
+def test_an_enhanced_version_without_its_original_is_named_and_an_original_with_none_is_not(
         tmp_path):
     from_a_site = "videos/2D/portrait/AI/external_site/a_site"
     cut = "flicks/2D/landscape/non_AI/genaumacher/other"
@@ -236,7 +136,7 @@ def test_in_a_reorganized_library_an_enhanced_version_without_its_original_is_na
     make_video(items / "enhanced/videos/2D/landscape/non_AI/full/other/video four_apo8_iris2.mp4")
 
     with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
-        result = check_correspondence.run(reorganized_items=items)
+        result = check_correspondence.run(items)
 
     def in_the(stage: str, place: str, name: str) -> str:
         return str(Path("items", stage, place, name))
@@ -247,30 +147,30 @@ def test_in_a_reorganized_library_an_enhanced_version_without_its_original_is_na
     assert (result.sorted_count, result.upscale_count, result.sorted_flicks, result.upscale_flicks) == (2, 3, 2, 1)
 
 
-def test_in_a_reorganized_library_a_video_deleted_with_its_enhanced_version_matches(tmp_path):
+def test_a_video_deleted_with_its_enhanced_version_matches(tmp_path):
     deleted = "videos/2D/portrait/AI/origenerator/other"
     items = tmp_path / "items"
     make_video(items / "trash" / deleted / "video one.mp4")
     make_video(items / "trash" / deleted / "video one_topaz.mp4")
 
     with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
-        result = check_correspondence.run(reorganized_items=items)
+        result = check_correspondence.run(items)
 
     assert (result.ok, result.upscale_count) == (True, 1)
 
 
-def test_in_a_reorganized_library_an_enhanced_flick_outlives_its_original(tmp_path):
+def test_an_enhanced_flick_outlives_its_original(tmp_path):
     items = tmp_path / "items"
     make_video(items / "enhanced/flicks/2D/portrait/AI/origenerator/other/loop one_topaz.mp4")
     make_video(items / "enhanced/flicks/2D/landscape/non_AI/genaumacher/other/Jane Doe_topaz.mp4")
 
     with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
-        result = check_correspondence.run(reorganized_items=items)
+        result = check_correspondence.run(items)
 
     assert (result.ok, result.upscale_flicks) == (True, 2)
 
 
-def test_in_a_reorganized_library_an_original_named_like_a_processed_video_has_its_enhanced_version_found(
+def test_an_original_named_like_a_processed_video_has_its_enhanced_version_found(
         tmp_path):
     from_a_site = "videos/2D/landscape/AI/external_site/a_site"
     items = tmp_path / "items"
@@ -278,7 +178,7 @@ def test_in_a_reorganized_library_an_original_named_like_a_processed_video_has_i
     make_video(items / "enhanced" / from_a_site / "video one_apo8_iris2_topaz.mp4")
 
     with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
-        result = check_correspondence.run(reorganized_items=items)
+        result = check_correspondence.run(items)
 
     assert (result.ok, result.sorted_count, result.upscale_count) == (True, 1, 1)
 
@@ -290,18 +190,18 @@ def test_a_flick_whose_enhanced_version_waits_in_the_trash_in_pcloud_is_not_miss
     make_video(in_pcloud / "items/trash" / cut / "flick one_topaz.mp4")
 
     with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
-        result = check_correspondence.run(reorganized_items=tmp_path / "items")
+        result = check_correspondence.run(tmp_path / "items")
 
     assert (result.ok, result.upscale_flicks) == (True, 1)
 
 
-def test_in_a_reorganized_library_an_ai_original_never_enhanced_is_no_mismatch(tmp_path):
+def test_an_ai_original_never_enhanced_is_no_mismatch(tmp_path):
     made_here = "videos/2D/portrait/AI/origenerator/other"
     items = tmp_path / "items"
     make_video(items / "originals" / made_here / "video one.mp4")
     make_video(items / "originals/flicks/2D/portrait/AI/origenerator/other/loop one.mp4")
 
     with override_config(LIBRARY_ROOT=tmp_path, GENAU_SOURCE="example-loop-clips"):
-        result = check_correspondence.run(reorganized_items=items)
+        result = check_correspondence.run(items)
 
     assert (result.ok, result.sorted_count, result.sorted_flicks) == (True, 1, 1)

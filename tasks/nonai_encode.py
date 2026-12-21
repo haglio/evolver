@@ -81,7 +81,7 @@ def adopt_orphan(job_file: Path) -> nonai_job.Job | None:
     adopted_at = time.time()
     job = nonai_job.Job.adopted(
         pid=pid, source=source, tmp=tmp,
-        out=_output_path(source, nonai_library.bucket_of(source)),
+        out=_output_path(source),
         expected_duration=ffprobe.duration_seconds(source) or 0.0,
         started_at=adopted_at, provenance=unrecorded_start())
     processes.resume(pid)
@@ -202,7 +202,7 @@ def start(queued_video: QueuedVideo, files: StageFiles, *, on_request: bool = Fa
                              "ffprobe could not read duration or geometry")
         return False
 
-    out = _output_path(source, queued_video.bucket)
+    out = _output_path(source)
     tmp = partial_path(_unfinished_encodes(), source.stem)
     tmp.parent.mkdir(parents=True, exist_ok=True)
     nonai_job.bump_attempts(files.attempts, queue_key(source))
@@ -219,8 +219,8 @@ def start(queued_video: QueuedVideo, files: StageFiles, *, on_request: bool = Fa
     return True
 
 
-def _output_path(source: Path, bucket: Path | None) -> Path:
-    folder = nonai_library.filed().folder_for_the_enhanced_version_of(source, bucket)
+def _output_path(source: Path) -> Path:
+    folder = nonai_library.Filed.folder_for_the_enhanced_version_of(source)
     return folder / f"{source.stem}{config.NONAI_OUTPUT_SUFFIX}.mp4"
 
 

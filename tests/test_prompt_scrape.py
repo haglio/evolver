@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from app_support import library_layout
 
 import config
 from tasks import prompt_scrape
@@ -20,29 +21,34 @@ from util.signed_in_pages import IN_USE, NO_PROFILE, SIGNED_OUT, WaitsForTheNext
 _A_REAL_PAGE_WITH_NO_PROMPT = "<html></html>"
 
 
+def _an_original(items, source, geometry, name):
+    if geometry not in ("portrait", "landscape"):
+        return items / "originals" / "videos" / geometry / name
+    made_by = "origenerator/a_workflow" if source == "origenerator" else f"external_site/{source}"
+    return items / "originals" / "videos" / "2D" / geometry / "AI" / made_by / name
+
+
+def _a_filed_library(root, **extra):
+    return override_config(FILING=library_layout.Filing(root, reorganized=True), LIBRARY_ROOT=root,
+                           VIDEO_LIBRARY_DIR=root / "items", METADATA_DIR=root / "metadata",
+                           ORIGENERATOR_DB_PATH=root / "gallery.db", **extra)
+
+
 class TestPromptScrape(unittest.TestCase):
-    def _ai_dir(self, root):
-        return root / "videos" / "videos" / "2D" / "AI"
-
     def _dirs(self, root):
-        return self._ai_dir(root) / "1_sorted", root / "videos" / "metadata"
+        return root / "items", root / "metadata"
 
-    def _make_video(self, sorted_dir, source, geometry, name):
-        video = sorted_dir / source / geometry / name
+    def _make_video(self, items, source, geometry, name):
+        video = _an_original(items, source, geometry, name)
         video.parent.mkdir(parents=True, exist_ok=True)
         video.write_text("x", encoding="utf-8")
         return video
 
     def _override(self, root):
-        ai = self._ai_dir(root)
-        sorted_dir, metadata_dir = self._dirs(root)
-        return override_config(VIDEO_LIBRARY_DIR=root / "videos" / "videos",
-                               AI_DIR=ai, SORTED_DIR=sorted_dir, METADATA_DIR=metadata_dir,
-                               KINO_DIR=root / "videos" / "videos" / "kino",
-                               ORIGENERATOR_DB_PATH=root / "gallery.db")
+        return _a_filed_library(root)
 
     def _filed(self, root, geometry, source, stem):
-        return self._dirs(root)[0] / source / geometry / f"{stem}.mp4"
+        return _an_original(root / "items", source, geometry, f"{stem}.mp4")
 
     def _run(self, root, fetch, *, gallery=None, browser=Path("chrome.exe"), signed_in=None):
         self.staged = ScrapedRecords(root / "state" / "scraped.json")
@@ -53,7 +59,7 @@ class TestPromptScrape(unittest.TestCase):
             patch("tasks.prompt_scrape.fetch_dom", side_effect=fetch) as fetch_dom,
             patch("util.relative_dates.today", return_value=date(2026, 3, 28)),
         ):
-            result = prompt_scrape.run(scraped=self.staged, gallery=self.gallery,
+            result = prompt_scrape.run(items=root / "items", scraped=self.staged, gallery=self.gallery,
                                        signed_in=signed_in)
         self.pages_fetched = fetch_dom.call_count
         return result
@@ -146,7 +152,7 @@ class TestPromptScrape(unittest.TestCase):
                 patch("tasks.prompt_scrape.find_browser_executable", return_value=Path("chrome.exe")),
                 patch("tasks.prompt_scrape.fetch_dom", side_effect=self._fetch_dom_text_only) as fetch_dom,
             ):
-                held_back = prompt_scrape.run(scraped=failed, gallery=FakeGallery())
+                held_back = prompt_scrape.run(items=root / "items", scraped=failed, gallery=FakeGallery())
 
             assert (held_back.skipped_failed, fetch_dom.call_count) == (1, 0)
 
@@ -162,7 +168,7 @@ class TestPromptScrape(unittest.TestCase):
                 patch("tasks.prompt_scrape.find_browser_executable", return_value=Path("chrome.exe")),
                 patch("tasks.prompt_scrape.fetch_dom", side_effect=self._fetch_dom_text_only) as fetch_dom,
             ):
-                again = prompt_scrape.run(scraped=staged, gallery=FakeGallery())
+                again = prompt_scrape.run(items=root / "items", scraped=staged, gallery=FakeGallery())
 
             assert (again.already_scraped, again.newly_scraped, fetch_dom.call_count) == (1, 0, 0)
 
@@ -400,54 +406,49 @@ class TestFieldsAccumulateAcrossCandidateUrls(unittest.TestCase):
 
 class TestTheStagesTwoDirectoriesAreParameters(unittest.TestCase):
     def _override(self, root):
-        ai = root / "videos" / "videos" / "2D" / "AI"
-        return override_config(
-            VIDEO_LIBRARY_DIR=root / "videos" / "videos", AI_DIR=ai,
-            SORTED_DIR=ai / "1_sorted", METADATA_DIR=root / "videos" / "metadata",
-            KINO_DIR=root / "videos" / "videos" / "kino",
-            ORIGENERATOR_DB_PATH=root / "gallery.db", SCRAPED_RECORDS_FILE=root / "scraped.json")
+        return _a_filed_library(root, SCRAPED_RECORDS_FILE=root / "scraped.json")
 
-    def test_the_tree_walked_is_the_one_the_parameter_names(self):
+    def test_the_items_walked_are_the_ones_the_parameter_names(self):
         with workspace_temp_dir() as root:
-            elsewhere = root / "elsewhere"
-            video = elsewhere / config.PROVIDER_SOURCE / "portrait" / "abc.mp4"
+            elsewhere = root / "elsewhere" / "items"
+            video = _an_original(elsewhere, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
             video.parent.mkdir(parents=True)
             video.write_text("x", encoding="utf-8")
 
             with self._override(root), patch("tasks.prompt_scrape.find_browser_executable",
                        return_value=Path("chrome.exe")), patch("tasks.prompt_scrape.fetch_dom",
                        side_effect=RuntimeError("reached the page")):
-                result = prompt_scrape.run(sorted_dir=elsewhere)
+                result = prompt_scrape.run(items=elsewhere)
 
             assert result.errors == 1
 
     def test_the_browser_gets_the_scratch_profile_the_parameter_names(self):
         with workspace_temp_dir() as root:
-            elsewhere = root / "elsewhere"
+            elsewhere = root / "elsewhere" / "items"
             profile = root / "profile"
-            video = elsewhere / config.PROVIDER_SOURCE / "portrait" / "abc.mp4"
+            video = _an_original(elsewhere, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
             video.parent.mkdir(parents=True)
             video.write_text("x", encoding="utf-8")
 
             with self._override(root), patch("tasks.prompt_scrape.find_browser_executable",
                        return_value=Path("chrome.exe")), patch("tasks.prompt_scrape.fetch_dom",
                        return_value="<html></html>") as fetch:
-                prompt_scrape.run(sorted_dir=elsewhere,
+                prompt_scrape.run(items=elsewhere,
                                   browser_profile_dir=profile)
 
             assert fetch.call_args.kwargs["profile_dir"] == profile
 
     def test_the_default_scratch_profile_is_not_inside_the_checkout(self):
         with workspace_temp_dir() as root:
-            elsewhere = root / "elsewhere"
-            video = elsewhere / config.PROVIDER_SOURCE / "portrait" / "abc.mp4"
+            elsewhere = root / "elsewhere" / "items"
+            video = _an_original(elsewhere, config.PROVIDER_SOURCE, "portrait", "abc.mp4")
             video.parent.mkdir(parents=True)
             video.write_text("x", encoding="utf-8")
 
             with self._override(root), patch("tasks.prompt_scrape.find_browser_executable",
                        return_value=Path("chrome.exe")), patch("tasks.prompt_scrape.fetch_dom",
                        return_value="<html></html>") as fetch:
-                prompt_scrape.run(sorted_dir=elsewhere)
+                prompt_scrape.run(items=elsewhere)
 
             assert config.PROJECT_DIR not in fetch.call_args.kwargs["profile_dir"].parents
 
@@ -624,7 +625,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_in_a_reorganized_library_a_sites_original_is_scraped_and_its_record_handed_over_with_no_enhanced_copy(tmp_path):
+def test_a_sites_original_is_scraped_and_its_record_handed_over_with_no_enhanced_copy(tmp_path):
     from_a_site = "videos/2D/portrait/AI/external_site/a_site"
     original = touch_video(tmp_path / "items/originals" / from_a_site / "video one.mp4")
     touch_video(tmp_path / "items/originals/videos/2D/portrait/AI/origenerator/a_workflow/video two.mp4")
@@ -638,18 +639,18 @@ def test_in_a_reorganized_library_a_sites_original_is_scraped_and_its_record_han
         return {"video": {"model": "Video v3"}}
 
     with override_config(ORIGENERATOR_DB_PATH=tmp_path / "gallery.db"),             patch("tasks.prompt_scrape.find_browser_executable", return_value=Path("chrome.exe")),             patch("tasks.prompt_scrape._build_strategies", return_value={"a_site": scrape}):
-        result = prompt_scrape.run(reorganized_items=tmp_path / "items", scraped=staged, gallery=gallery)
+        result = prompt_scrape.run(items=tmp_path / "items", scraped=staged, gallery=gallery)
 
     assert asked == [original]
     assert (result.newly_scraped, result.no_scrape_strat, result.handed_over) == (1, 0, 1)
     assert gallery.records == [(original, {"video": {"model": "Video v3"}})]
 
 
-def test_in_a_reorganized_library_the_log_names_the_originals_folder_it_reads(tmp_path, caplog):
+def test_the_log_names_the_originals_folder_it_reads(tmp_path, caplog):
     with override_config(ORIGENERATOR_DB_PATH=tmp_path / "gallery.db", SORTED_DIR=tmp_path / "old_sorted"), \
             patch("tasks.prompt_scrape.find_browser_executable", return_value=None), \
             caplog.at_level(logging.INFO, logger="tasks.prompt_scrape"):
-        prompt_scrape.run(reorganized_items=tmp_path / "items",
+        prompt_scrape.run(items=tmp_path / "items",
                           scraped=ScrapedRecords(tmp_path / "scraped.json"), gallery=FakeGallery())
 
     assert str(tmp_path / "items" / "originals") in caplog.text
@@ -742,8 +743,8 @@ class TestAPageTheSiteShowsOnlySignedIn:
 
 
 class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
-    _dirs, _ai_dir, _make_video, _override, _filed, _run = (
-        TestPromptScrape._dirs, TestPromptScrape._ai_dir, TestPromptScrape._make_video,
+    _dirs, _make_video, _override, _filed, _run = (
+        TestPromptScrape._dirs, TestPromptScrape._make_video,
         TestPromptScrape._override, TestPromptScrape._filed, TestPromptScrape._run)
     _fetch_dom_text_only = staticmethod(TestPromptScrape._fetch_dom_text_only)
 
@@ -772,7 +773,7 @@ class TestAVideoThatWaitsForASignedInRead(unittest.TestCase):
             with self._override(root), patch("tasks.prompt_scrape.find_browser_executable",
                                              return_value=Path("chrome.exe")), \
                     patch("tasks.prompt_scrape.fetch_dom", side_effect=self._fetch_dom_text_only):
-                later = prompt_scrape.run(scraped=waited, gallery=FakeGallery(),
+                later = prompt_scrape.run(items=root / "items", scraped=waited, gallery=FakeGallery(),
                                           signed_in=FakeSignedInPages())
 
             assert later.newly_scraped == 1

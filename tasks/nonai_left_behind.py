@@ -11,17 +11,17 @@ from tasks.nonai_queue import enhanced_copies_of, listed_videos, queue_key
 from tasks.pcloud_place import Upload
 from util import nonai_library, provenance, sidecar
 from util.media_files import reachable
-from util.nonai_retire import hand_over, has_somewhere_to_go, retire_original
+from util.nonai_retire import hand_over, retire_original
 
 log = logging.getLogger(__name__)
 
 
 def file_away_originals_left_beside_their_enhanced_copies(
         by_bucket: dict[Path, list[Path]], *, pin_list: Path, in_hand: str, archive: Path | None) -> None:
-    if archive is not None and not reachable(archive):
+    if archive is None or not reachable(archive):
         return
     for original, copies in _left_beside_their_enhanced_copies(by_bucket, pin_list=pin_list):
-        if queue_key(original) == in_hand or not has_somewhere_to_go(original, archive_root=archive):
+        if queue_key(original) == in_hand:
             continue
         if any(pcloud_place.upload_of(copy) is Upload.UNFINISHED for copy in copies):
             continue
@@ -40,11 +40,11 @@ def _left_beside_their_enhanced_copies(by_bucket: dict[Path, list[Path]], *, pin
                                        ) -> Iterator[tuple[Path, list[Path]]]:
     pinned = set(listed_videos(pin_list))
     library = nonai_library.filed()
-    for bucket, videos in by_bucket.items():
+    for videos in by_bucket.values():
         copies = enhanced_copies_of(videos)
         claimed: dict[tuple[Path, str], list[tuple[Path, list[Path]]]] = {}
-        for _triage_digit, video in library.waiting(bucket, videos):
-            folder = library.folder_for_the_enhanced_version_of(video, bucket)
+        for video in library.waiting(videos):
+            folder = library.folder_for_the_enhanced_version_of(video)
             its_own = [copy for copy in copies.get(video.stem, ()) if copy.parent == folder]
             if its_own and not is_processed_stem(video.stem):
                 claimed.setdefault((folder, video.stem), []).append((video, its_own))

@@ -6,32 +6,33 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from app_support import library_layout
 from app_support.favorites import is_favorite, mark
 
 from tasks import watch_weights
 from tasks.origenerator_commands import Handed
 from tests.gallery_fakes import FakeGallery, a_gallery_of, kept_at
 from tests.temp_helpers import (
-    LaneLibrary,
+    ReorganizedLibrary,
     a_drive_that_is_not_there,
     touch_video,
     workspace_temp_dir,
     write_sidecar,
 )
-from util import lanes, media_files, run_reads, sidecar
+from util import media_files, run_reads, sidecar
+
+FROM_A_SITE = "videos/2D/portrait/AI/external_site/provider2"
+MADE_HERE = "flicks/2D/portrait/AI/origenerator/other"
+CUT = "flicks/2D/landscape/non_AI/genaumacher/other"
 
 
-class _Setting(LaneLibrary):
+class _Setting(ReorganizedLibrary):
     def __init__(self, root: Path):
         super().__init__(root)
-        self.root = root
         self.journal_dir = root / "app_data" / "warm_gun"
         self.phones_own_folder = a_drive_that_is_not_there() / "WarmGun"
         self.fun_time = root / "fun_time"
         self.stats = self.fun_time / "state" / "watch_stats.json"
         self.cursor = root / "local" / "warm_gun_favorites.json"
-        self.gallery_db = root / "gallery.db"
         self.fun_time.mkdir(parents=True, exist_ok=True)
 
     def config(self, **extra):
@@ -40,8 +41,6 @@ class _Setting(LaneLibrary):
             "WARM_GUN_OUTBOX": None,
             "FUN_TIME_WATCH_STATS_FILE": self.stats,
             "WARM_GUN_FAVORITES_CURSOR_FILE": self.cursor,
-            "LIBRARY_ROOT": self.root,
-            "ORIGENERATOR_DB_PATH": self.gallery_db,
             **extra,
         })
 
@@ -60,12 +59,11 @@ class _Setting(LaneLibrary):
         )
 
     def non_ai_scene(self, name: str) -> Path:
-        return touch_video(self.non_ai / "alpha" / f"{name}.mp4")
+        return self.filed("originals", "videos/2D/landscape/non_AI/full/alpha", f"{name}.mp4")
 
     def sorted_clip(self, name: str) -> tuple[Path, Path]:
-        video = touch_video(self.sorted_dir / "provider2" / "portrait" / f"{name}.mp4")
-        upscale = touch_video(self.kino_upscales / "portrait" / "provider2" / f"{name}_topaz.mp4")
-        return video, upscale
+        return (self.filed("originals", FROM_A_SITE, f"{name}.mp4"),
+                self.filed("enhanced", FROM_A_SITE, f"{name}_topaz.mp4"))
 
 
 @contextmanager
@@ -142,7 +140,7 @@ class TestCountsOfAnAiVideo(unittest.TestCase):
         gallery = FakeGallery()
         with _setting() as s:
             _, upscale = s.sorted_clip("clip_a")
-            flick = touch_video(s.genau_flicks / "2D" / "AI" / "loop.mp4")
+            flick = s.filed("originals", MADE_HERE, "loop.mp4")
             s.journal((10, "skip", "genau/clips/2D/AI/loop.mp4"))
 
             watch_weights.run(gallery=gallery)
@@ -153,7 +151,7 @@ class TestCountsOfAnAiVideo(unittest.TestCase):
     def test_an_ai_video_never_enhanced_is_handed_over_as_itself(self):
         gallery = FakeGallery()
         with _setting() as s:
-            video = touch_video(s.sorted_dir / "provider2" / "portrait" / "clip_a.mp4")
+            video = s.filed("originals", FROM_A_SITE, "clip_a.mp4")
 
             watch_weights.run(gallery=gallery)
 
@@ -216,7 +214,7 @@ class TestCountsOfANonAiVideo(unittest.TestCase):
     def test_a_loop_genaumacher_cut_and_a_scene_are_stamped_by_their_own_lanes(self):
         gallery = FakeGallery()
         with _setting() as s:
-            loop = touch_video(s.genau_flicks / "2D" / "non_AI" / "loop.mp4")
+            loop = s.filed("originals", CUT, "loop.mp4")
             scene = s.non_ai_scene("scene one")
             s.journal(
                 (10, "skip", "genau/clips/2D/non_AI/loop.mp4"),
@@ -274,20 +272,12 @@ class TestCountsOfANonAiVideo(unittest.TestCase):
         assert (result.unmapped, result.stamped) == (1, 0)
 
 
-@contextmanager
-def _setting_of_a_reorganized_library():
-    with _setting() as s, s.config(FILING=library_layout.Filing(s.root, reorganized=True),
-                                   VIDEO_LIBRARY_DIR=s.root / library_layout.ITEMS,
-                                   METADATA_DIR=s.root / library_layout.METADATA):
-        yield s
-
-
 class TestWhatWasPlayedBeforeTheLibraryWasReorganized(unittest.TestCase):
-    _FOLDER = "videos/2D/portrait/AI/external_site/provider2"
+    _FOLDER = FROM_A_SITE
 
     def test_every_count_lands_on_the_video_where_it_is_now(self):
         gallery = FakeGallery()
-        with _setting_of_a_reorganized_library() as s:
+        with _setting() as s:
             touch_video(s.root / "items/originals" / self._FOLDER / "clip_a.mp4")
             enhanced = touch_video(s.root / "items/enhanced" / self._FOLDER / "clip_a_topaz.mp4")
             scene = touch_video(s.root / "items/originals/videos/2D/landscape/non_AI/full/alpha/scene one.mp4")
@@ -305,7 +295,7 @@ class TestWhatWasPlayedBeforeTheLibraryWasReorganized(unittest.TestCase):
 
     def test_a_favorite_of_an_ai_video_never_enhanced_is_set_on_the_video_as_it_was_made(self):
         gallery = FakeGallery()
-        with _setting_of_a_reorganized_library() as s:
+        with _setting() as s:
             original = touch_video(s.root / "items/originals" / self._FOLDER / "clip_a.mp4")
             s.journal((10, "favorite", "1_sorted/provider2/portrait/clip_a.mp4"))
 
@@ -455,7 +445,7 @@ class TestFavorites(unittest.TestCase):
     def test_a_phone_favorite_of_a_video_never_enhanced_is_set_on_the_video_as_it_was_sorted(self):
         gallery = FakeGallery()
         with _setting() as s:
-            sorted_video = touch_video(s.sorted_dir / "provider2" / "portrait" / "clip_a.mp4")
+            sorted_video = s.filed("originals", FROM_A_SITE, "clip_a.mp4")
             s.journal((10, "favorite", "1_sorted/provider2/portrait/clip_a.mp4"))
 
             watch_weights.run(gallery=gallery)
@@ -550,19 +540,15 @@ class TestTellingOrigeneratorsGallery(unittest.TestCase):
 
 
 class TestOneLookPerRun:
-    def test_many_plays_of_many_videos_look_up_genaus_folder_once_and_walk_it_once(self, monkeypatch):
+    def test_many_plays_of_many_videos_walk_each_folder_once_and_ask_after_no_enhanced_video(self, monkeypatch):
         with _setting() as s:
-            flicks = [touch_video(s.genau_flicks / "2D" / "AI" / f"flick {number}_topaz.mp4")
-                      for number in range(3)]
+            flicks = [s.filed("enhanced", MADE_HERE, f"flick {number}_topaz.mp4") for number in range(3)]
             clips = [s.sorted_clip(f"clip {number}") for number in range(3)]
             s.journal(*((t, "completion", path) for t, path in enumerate(
                 [f"genau/clips/{flick.name}" for flick in flicks] * 4
                 + [f"1_sorted/provider2/portrait/clip {number}.mp4" for number in range(3)] * 4)))
-            lookups, walks, asked = [], [], []
-            real_lookup, real_walk, real_is_file = (lanes.flicks_folder_in, media_files._walked,
-                                                    Path.is_file)
-            monkeypatch.setattr(lanes, "flicks_folder_in",
-                                lambda genau: lookups.append(genau) or real_lookup(genau))
+            walks, asked = [], []
+            real_walk, real_is_file = media_files._walked, Path.is_file
             monkeypatch.setattr(media_files, "_walked",
                                 lambda folder: walks.append(folder) or real_walk(folder))
             monkeypatch.setattr(Path, "is_file", lambda path: asked.append(path) or real_is_file(path))
@@ -571,8 +557,7 @@ class TestOneLookPerRun:
             with run_reads.kept(run_reads.RunReads()):
                 result = watch_weights.run(gallery=gallery)
 
-        assert len(lookups) == 1
-        assert walks.count(s.genau_flicks) == 1
+        assert len(walks) == len(set(walks)) > 0
         assert not [path for path in asked if path in {upscale for _, upscale in clips}]
         assert result.unmapped == 0
         assert set(gallery.watched_totals[0]) >= {upscale for _, upscale in clips}

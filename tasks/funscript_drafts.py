@@ -18,14 +18,13 @@ from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 from tasks import vr_draft
 from util import lanes
-from util.media_files import library_videos
 from util.script_library import (
     delete_script,
+    is_marked_generated,
     made_by_goblinscript,
     mark_generated,
     remember_what_was_generated,
     script_path_for_video,
-    written_by_no_person,
 )
 from util.stage_result import StageResult
 
@@ -65,11 +64,7 @@ class FunscriptDraftsResult(StageResult):
 
 @dataclass(frozen=True)
 class Library:
-    videos: Path
-    sorted_videos: Path
     gallery: Path
-    origenerator_videos: Path
-    origenerator_scripts: Path
     actions_given_no_funscript: frozenset[str] = frozenset()
     flick_workflows: frozenset[str] = frozenset()
 
@@ -196,7 +191,7 @@ def run(*, library: Library, goblin: Goblin, drafting: Drafting,
     if hold_off_reason(goblin=goblin, drafting=drafting, still_running=still_running, now=now):
         return FunscriptDraftsResult()
     record = drafting.read()
-    made = _take_in_the_finished_batch(library, goblin, drafting, record)
+    made = _take_in_the_finished_batch(goblin, drafting, record)
     if made is None:
         record[_FAILED_AT] = _now(now)
         drafting.write(record)
@@ -240,8 +235,7 @@ def _next_batch(waiting: list[Waiting], max_items: int) -> list[Waiting]:
     return list(first_of_each.values())[:max_items]
 
 
-def _take_in_the_finished_batch(library: Library, goblin: Goblin, drafting: Drafting,
-                                record: dict) -> int | None:
+def _take_in_the_finished_batch(goblin: Goblin, drafting: Drafting, record: dict) -> int | None:
     batch = record.pop(_BATCH, None)
     if batch is None:
         return 0
@@ -251,7 +245,7 @@ def _take_in_the_finished_batch(library: Library, goblin: Goblin, drafting: Draf
         return None
     made = 0
     nothing_usable = record.setdefault(_NOTHING_USABLE, [])
-    settled = _Settled(library)
+    settled = _Settled()
     for video, script in zip(map(Path, batch["videos"]), map(Path, batch["scripts"]), strict=True):
         draft = funscript.read(drafting.drafts / f"{video.stem}{funscript.EXTENSION}")
         if not _usable(draft):
@@ -303,8 +297,7 @@ def _barely_moves(draft: dict) -> bool:
 
 
 class _Settled:
-    def __init__(self, library: Library) -> None:
-        self._origenerators = library.origenerator_scripts
+    def __init__(self) -> None:
         self.flat: dict[Path, None] = {}
         self._remembered = 0
         self._twin = {}
@@ -317,7 +310,7 @@ class _Settled:
         return any(self.script(script_path_for_video(one)) for one in (video, twin) if one is not None)
 
     def script(self, script: Path) -> bool:
-        if not script.is_file() or self._written_by_no_person_and_not_by_goblinscript(script):
+        if not script.is_file() or _written_by_no_person_and_not_by_goblinscript(script):
             return False
         if _held_flat_by_goblinscript(script):
             self.flat[script] = None
@@ -326,22 +319,14 @@ class _Settled:
             self._remembered += remember_what_was_generated(script)
         return True
 
-    def _written_by_no_person_and_not_by_goblinscript(self, script: Path) -> bool:
-        return (not made_by_goblinscript(script)
-                and written_by_no_person(script, origenerator_scripts=self._origenerators))
+
+def _written_by_no_person_and_not_by_goblinscript(script: Path) -> bool:
+    return not made_by_goblinscript(script) and is_marked_generated(script)
 
 
 def _held_flat_by_goblinscript(script: Path) -> bool:
     return made_by_goblinscript(script) and len({action["pos"] for action in
                                                  funscript.actions_of(funscript.read(script))}) <= 1
-
-
-def _sorted_videos_not_yet_upscaled(library: Library) -> list[Path]:
-    if not library.sorted_videos.is_dir():
-        return []
-    return [video for video in library_videos(library.sorted_videos)
-            if not lanes.is_genau_lane(video.relative_to(library.sorted_videos).parts[0])
-            and not (lanes.upscale_filed_for(video) or Path()).is_file()]
 
 
 def _given_no_funscript(library: Library) -> Callable[[Path], bool]:
@@ -377,44 +362,19 @@ class _LookedOver:
 
 
 def _looked_over(library: Library) -> _LookedOver:
-    settled = _Settled(library)
+    settled = _Settled()
     given_no_funscript = _given_no_funscript(library)
-    videos = _flat_videos(library)
+    videos = lanes.one_version_of_each_flat_video()
     in_the_library = [Waiting.in_the_library(video) for video in videos if not settled.video(video)]
-    origenerators_own = _origenerators_own(library, settled)
-    waiting = sorted((one for one in [*in_the_library, *origenerators_own.waiting]
-                      if not given_no_funscript(one.video)),
+    waiting = sorted((one for one in in_the_library if not given_no_funscript(one.video)),
                      key=lambda one: one.video.stat().st_mtime, reverse=True)
     vr_videos = [vr for vr in lanes.vr_videos() if not _is_a_flick(vr.in_library)]
     vr = [Waiting(vr.video, script_path_for_video(vr.in_library), is_vr=True) for vr in vr_videos
           if not settled.script(script_path_for_video(vr.in_library))]
-    already_scripted = (len(videos) - len(in_the_library) + origenerators_own.already_scripted
-                        + len(vr_videos) - len(vr))
+    already_scripted = len(videos) - len(in_the_library) + len(vr_videos) - len(vr)
     return _LookedOver([*waiting, *vr], already_scripted, tuple(settled.flat))
 
 
 def _is_a_flick(video: Path) -> bool:
     filed = library_layout.place_filed_at(video)
     return filed is not None and filed.item_type != library_layout.VIDEOS
-
-
-def _flat_videos(library: Library) -> list[Path]:
-    of_a_reorganized_library = lanes.one_version_of_each_flat_video_of_a_reorganized_library()
-    if of_a_reorganized_library is not None:
-        return of_a_reorganized_library
-    return [*library_videos(lanes.kino_upscales_dir()), *_sorted_videos_not_yet_upscaled(library),
-            *lanes.non_ai_videos()]
-
-
-def _origenerators_own(library: Library, settled: _Settled) -> _LookedOver:
-    if not library.origenerator_videos.is_dir():
-        return _LookedOver([], 0)
-    waiting = []
-    videos = list(library_videos(library.origenerator_videos))
-    for video in videos:
-        places = funscript.places_a_script_may_be_kept(
-            video, videos=library.origenerator_videos, scripts=library.origenerator_scripts)
-        kept = next((place for place in places if place.is_file()), None)
-        if kept is None or not settled.script(kept):
-            waiting.append(Waiting(video, kept or places[0]))
-    return _LookedOver(waiting, len(videos) - len(waiting))

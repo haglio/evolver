@@ -1,133 +1,134 @@
 from __future__ import annotations
 
-import unittest
+import json
 from pathlib import Path
 
-from tests.temp_helpers import override_config, workspace_temp_dir
+import pytest
+
+from tasks import nonai_queue, nonai_upscale
+from tests.temp_helpers import (
+    make_video,
+    nonai_library_overrides,
+    override_config,
+    probes,
+    write_sidecar,
+)
 from util import nonai_library
-from util.nonai_library import bucket_of, buckets, stage_dirs
+
+FULL = "videos/2D/landscape/non_AI/full/other"
 
 
-def make_video(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"video")
-    return path
+@pytest.fixture
+def library(tmp_path):
+    overrides = nonai_library_overrides(tmp_path)
+    with override_config(**overrides):
+        yield overrides["LIBRARY_ROOT"]
 
 
-def library(root):
-    return {
-        "VIDEO_LIBRARY_DIR": root / "videos",
-        "NON_AI_DIR": root / "videos" / "2D" / "non_AI",
-    }
+def _queued(library: Path) -> list[Path]:
+    return [queued.path for queued in nonai_queue.collect_queued_videos(
+        skip_list=library.parent / "skip.txt", pin_list=library.parent / "next.txt", watch_stats_file=library.parent / "watch_stats.json")]
 
 
-class TestBuckets(unittest.TestCase):
-    def test_a_top_level_folder_holding_the_stages_is_the_bucket(self):
-        with workspace_temp_dir() as root:
-            overrides = library(root)
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(non_ai / "alpha" / "0 unsorted" / "one.mp4")
-            make_video(non_ai / "beta" / "3_good_to_go" / "two.mp4")
-            with override_config(**overrides):
-                found = buckets()
-            assert [path.name for path in found] == ["alpha", "beta"]
+def test_every_flat_non_ai_original_with_no_enhanced_version_waits_to_be_enhanced(library):
+    waiting = make_video(library / "items/originals" / FULL / "video one.mp4")
+    make_video(library / "items/originals" / FULL / "video two.mp4")
+    make_video(library / "items/enhanced" / FULL / "video two_apo8_iris2.mp4")
+    make_video(library / "items/originals" / FULL / "video three.mp4")
+    make_video(library / "items/trash" / FULL / "video three_apo8_iris2.mp4")
+    make_video(library / "items/originals/videos/VR/equirect_360/non_AI/full/other/video four.mp4")
+    make_video(library / "items/originals/videos/2D/landscape/AI/external_site/a_site/video five.mp4")
+    make_video(library / "items/inbox/videos/2D/unspecified_geometry/non_AI/full/other/video six.mp4")
 
-    def test_a_folder_split_into_sub_libraries_yields_each_of_them(self):
-        with workspace_temp_dir() as root:
-            overrides = library(root)
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(non_ai / "alpha" / "cuts" / "0 unsorted" / "one.mp4")
-            make_video(non_ai / "alpha" / "whole" / "3_good_to_go" / "two.mp4")
-            with override_config(**overrides):
-                found = buckets()
-            assert [str(path.relative_to(non_ai)) for path in found] == [str(Path("alpha") / "cuts"), str(Path("alpha") / "whole")]
-
-class TestBucketOf(unittest.TestCase):
-    def test_finds_the_bucket_a_video_sits_under(self):
-        with workspace_temp_dir() as root:
-            overrides = library(root)
-            non_ai = overrides["NON_AI_DIR"]
-            video = make_video(non_ai / "alpha" / "0 unsorted" / "one.mp4")
-            with override_config(**overrides):
-                assert bucket_of(video) == non_ai / "alpha"
-
-    def test_finds_the_sub_library_when_the_folder_was_split(self):
-        with workspace_temp_dir() as root:
-            overrides = library(root)
-            non_ai = overrides["NON_AI_DIR"]
-            video = make_video(
-                non_ai / "alpha" / "cuts" / "1 could use work" / "trimmed" / "one.mp4"
-            )
-            make_video(non_ai / "alpha" / "whole" / "3_good_to_go" / "two.mp4")
-            with override_config(**overrides):
-                assert bucket_of(video) == non_ai / "alpha" / "cuts"
-
-    def test_a_video_outside_the_library_has_no_bucket(self):
-        with workspace_temp_dir() as root:
-            overrides = library(root)
-            video = make_video(root / "elsewhere" / "one.mp4")
-            with override_config(**overrides):
-                assert bucket_of(video) is None
+    assert _queued(library) == [waiting]
 
 
-class TestSplitInProgress(unittest.TestCase):
-    def test_a_leftover_stage_folder_does_not_unsplit_the_library(self):
-        with workspace_temp_dir() as root:
-            overrides = library(root)
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(non_ai / "alpha" / "cuts" / "0 unsorted" / "one.mp4")
-            make_video(non_ai / "alpha" / "whole" / "3_good_to_go" / "two.mp4")
-            stranded = make_video(non_ai / "alpha" / "0 unsorted" / "stuck.mp4")
-            with override_config(**overrides):
-                found = buckets()
-                assert [str(path.relative_to(non_ai)) for path in found] == sorted([str(Path("alpha") / "cuts"), str(Path("alpha") / "whole")])
-                assert bucket_of(stranded) is None
-
-    def test_a_stage_folders_own_sub_stages_are_never_read_as_libraries(self):
-        with workspace_temp_dir() as root:
-            overrides = library(root)
-            non_ai = overrides["NON_AI_DIR"]
-            make_video(
-                non_ai / "alpha" / "1 could use work" / "2_needs_enhancing" / "one.mp4"
-            )
-            with override_config(**overrides):
-                found = buckets()
-            assert [str(path.relative_to(non_ai)) for path in found] == ["alpha"]
+def _run() -> nonai_upscale.NonAiUpscaleResult:
+    return nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
 
-class TestAFolderThatCannotBeListed:
-    def test_it_does_not_hold_the_stages(self, tmp_path):
-        assert not nonai_library.holds_stages(tmp_path / "gone")
+def _enhanced_once_its_encode_ends(library: Path) -> Path:
+    stack, _mocks = probes()
+    with stack:
+        started = _run()
+    assert started.started == f"originals/{FULL}/video one.mp4"
+    enhanced = library / "items/enhanced" / FULL / "video one_apo8_iris2.mp4"
+    job = json.loads((library.parent / "job.json").read_text(encoding="utf-8"))
+    assert Path(job["out"]) == enhanced
+    Path(job["tmp"]).write_bytes(b"enhanced")
+    stack, _mocks = probes(is_running=False, duration=100.0)
+    with stack:
+        assert _run().promoted == f"originals/{FULL}/video one.mp4"
+    return enhanced
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_the_enhanced_version_is_filed_among_the_enhanced_and_the_original_stays_where_no_archive_is_set(library):
+    original = make_video(library / "items/originals" / FULL / "video one.mp4")
+
+    enhanced = _enhanced_once_its_encode_ends(library)
+
+    assert enhanced.read_bytes() == b"enhanced"
+    assert original.is_file()
 
 
-class TestStageDirs(unittest.TestCase):
-    def test_finds_only_the_digits_asked_for_and_names_each_one(self):
-        with workspace_temp_dir() as root:
-            for name in ("0 unsorted", "1 could use work", "2 do not need work",
-                         "3_good_to_go"):
-                (root / name).mkdir()
+def test_the_original_and_its_record_go_to_the_archive_and_its_funscript_stays_for_the_enhanced_version(library):
+    original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    write_sidecar(library / "metadata/originals" / FULL / "video one.json", {"title": "Video One"})
+    funscript = library / "funscripts/non_trash" / FULL / "video one.funscript"
+    funscript.parent.mkdir(parents=True)
+    funscript.write_text("{}", encoding="utf-8")
 
-            found = stage_dirs(root, digits=(0, 1))
+    with override_config(NONAI_RETIRED_ROOT=library.parent / "archive"):
+        _enhanced_once_its_encode_ends(library)
 
-            assert found == [(0, root / "0 unsorted"), (1, root / "1 could use work")]
+    assert not original.exists()
+    assert (library.parent / "archive/originals" / FULL / "video one.mp4").is_file()
+    assert (library.parent / "archive/originals" / FULL / "video one.json").is_file()
+    assert funscript.is_file()
+    assert (library / "metadata/enhanced" / FULL / "video one_apo8_iris2.json").is_file()
 
-    def test_a_triage_folders_own_sub_stages_read_the_same_way(self):
-        with workspace_temp_dir() as root:
-            triage = root / "1 could use work"
-            (triage / "1_originals_needing_trimming").mkdir(parents=True)
-            (triage / "2_originals_good_trimwise_but_need_enhancing").mkdir()
 
-            found = stage_dirs(triage, digits=(2, 3))
+def test_the_versions_of_a_video_are_looked_for_among_the_videos_filed_under_its_own_kind_and_collection(library):
+    original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    enhanced = make_video(library / "items/enhanced" / FULL / "video one_apo8_iris2.mp4")
+    elsewhere = make_video(library / "items/originals/videos/2D/portrait/non_AI/clips/a_collection/video one.mp4")
 
-            assert [path.name for _, path in found] == ["2_originals_good_trimwise_but_need_enhancing"]
+    assert sorted(map(sorted, nonai_library.videos_by_bucket().values())) == [[enhanced, original], [elsewhere]]
 
-    def test_files_and_unnumbered_folders_are_not_stages(self):
-        with workspace_temp_dir() as root:
-            (root / "processed").mkdir()
-            (root / "0 notes.txt").write_text("x", encoding="utf-8")
 
-            assert stage_dirs(root, digits=(0, 1, 2, 3)) == []
+def test_an_original_left_beside_its_enhanced_version_stays_among_the_originals_where_no_archive_is_set(library):
+    original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    make_video(library / "items/enhanced" / FULL / "video one_apo8_iris2.mp4")
+
+    stack, mocks = probes(is_running=False)
+    with stack:
+        nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+    assert original.is_file()
+    assert mocks["upload"].call_count == 0
+
+
+def test_an_original_left_beside_its_enhanced_version_goes_to_the_archive_once_one_is_set(library):
+    original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    make_video(library / "items/enhanced" / FULL / "video one_apo8_iris2.mp4")
+
+    stack, _mocks = probes(is_running=False)
+    with override_config(NONAI_RETIRED_ROOT=library.parent / "archive"), stack:
+        nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+    assert not original.exists()
+    assert (library.parent / "archive/originals" / FULL / "video one.mp4").is_file()
+
+
+def test_an_original_of_the_other_geometry_is_not_taken_for_the_original_of_an_enhanced_version(library):
+    portrait = "videos/2D/portrait/non_AI/full/other"
+    landscape_original = make_video(library / "items/originals" / FULL / "video one.mp4")
+    make_video(library / "items/originals" / portrait / "video one.mp4")
+    make_video(library / "items/enhanced" / portrait / "video one_apo8_iris2.mp4")
+
+    stack, _mocks = probes(is_running=False)
+    with override_config(NONAI_RETIRED_ROOT=library.parent / "archive"), stack:
+        nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+    assert landscape_original.is_file()
+    assert not (library.parent / "archive/originals" / FULL / "video one.mp4").exists()

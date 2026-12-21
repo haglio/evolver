@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,9 +9,8 @@ from app_support.kino_folder import is_ai_video
 from app_support.video_kind import classify, free_kind
 
 import config
-from util import geometries, lanes, orphaned_records, sidecar, video_kind
+from util import geometries, lanes, sidecar, video_kind
 from util.ffprobe import duration_seconds, geometry_of
-from util.library_records import CLIP_BLOCK
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -54,7 +52,6 @@ class VideoKindsResult(StageResult):
     already: int = 0
     skipped: int = 0
     deferred: int = 0
-    pruned: int = 0
 
 
 def run(probe=duration_seconds, geometry_probe=geometry_of) -> VideoKindsResult:
@@ -102,10 +99,9 @@ def run(probe=duration_seconds, geometry_probe=geometry_of) -> VideoKindsResult:
             result.deferred += 1
         else:
             result.already += 1
-    result.pruned = orphaned_records.prune()
     log.info(
-        "Video kinds: recorded %d, already known %d, skipped %d, deferred %d, pruned %d.",
-        result.recorded, result.already, result.skipped, result.deferred, result.pruned,
+        "Video kinds: recorded %d, already known %d, skipped %d, deferred %d.",
+        result.recorded, result.already, result.skipped, result.deferred,
     )
     return result
 
@@ -133,22 +129,11 @@ def _genau_flicks_genaumacher_cut():
 
 
 def _non_ai_videos():
-    videos = lanes.non_ai_videos()
-    payloads = {video: sidecar.read(sidecar.sidecar_path(video)) for video in videos}
-    filed = {video: library_layout.place_filed_at(video) for video in videos}
-    if all(filed.values()):
-        for video, place in filed.items():
-            yield _Listed(video, sidecar.sidecar_path(video), payloads[video],
-                          clip=place.category == library_layout.CLIPS, geometry=place.geometry)
-        return
-    carved = {video for video, payload in payloads.items() if _was_carved(video, payload)}
-    cuts = _cut_folders(
-        [_below_the_library(video) for video in videos if video in carved],
-        [_below_the_library(video) for video in videos if video not in carved],
-    )
-    for video in videos:
-        clip = video in carved or _in_a_cut_folder(_below_the_library(video), cuts)
-        yield _Listed(video, sidecar.sidecar_path(video), payloads[video], clip=clip)
+    for video in lanes.non_ai_videos():
+        place = library_layout.place_filed_at(video)
+        path = sidecar.sidecar_path(video)
+        yield _Listed(video, path, sidecar.read(path),
+                      clip=place.category == library_layout.CLIPS, geometry=place.geometry)
 
 
 def _vr_videos():
@@ -156,62 +141,3 @@ def _vr_videos():
         path = sidecar.sidecar_path(vr.in_library)
         yield _Listed(vr.video, path, sidecar.read(path),
                       geometry=_NEITHER_PORTRAIT_NOR_LANDSCAPE, on_the_cloud_drive=True)
-
-
-def _was_carved(video: Path, payload: dict) -> bool:
-    return isinstance(payload.get(CLIP_BLOCK), dict) or _in_a_clip_folder(video)
-
-
-def _below_the_library(video: Path) -> tuple[str, ...]:
-    return video.relative_to(config.NON_AI_DIR).parts[:-1]
-
-
-def _in_a_clip_folder(video: Path) -> bool:
-    relative = video.relative_to(config.VIDEO_LIBRARY_DIR).as_posix()
-    return any(relative.startswith(folder) for folder in config.CLIP_FOLDERS)
-
-
-def _in_a_cut_folder(folders: tuple[str, ...], cuts: dict[str, str]) -> bool:
-    return len(folders) > 1 and cuts.get(folders[0]) == folders[1]
-
-
-def _cut_folders(
-    carved: list[tuple[str, ...]], others: list[tuple[str, ...]]
-) -> dict[str, str]:
-    def by_batch(folders: list[tuple[str, ...]]) -> dict[str, list[tuple[str, ...]]]:
-        grouped: dict[str, list[tuple[str, ...]]] = {}
-        for path in folders:
-            if path:
-                grouped.setdefault(path[0], []).append(path)
-        return grouped
-
-    cuts, rest = by_batch(carved), by_batch(others)
-    found = {}
-    for batch, folders in cuts.items():
-        mine = _own_second(folders, rest.get(batch, []))
-        if mine:
-            found[batch] = mine
-    return found
-
-
-def _own_second(band: list[tuple[str, ...]], mate: list[tuple[str, ...]]) -> str:
-    mine, theirs = _dominant_second(band), _dominant_second(mate)
-    if not mine or not theirs or mine == theirs:
-        return ""
-    return mine if _holds_mostly(mine, band, mate) and _holds_mostly(theirs, mate, band) else ""
-
-
-def _holds_mostly(second: str, band: list[tuple[str, ...]], mate: list[tuple[str, ...]]) -> bool:
-    return _count_under(second, band) > _count_under(second, mate)
-
-
-def _count_under(second: str, folders: list[tuple[str, ...]]) -> int:
-    return sum(1 for path in folders if len(path) > 1 and path[1] == second)
-
-
-def _dominant_second(folders: list[tuple[str, ...]]) -> str:
-    seconds = Counter(path[1] for path in folders if len(path) > 1)
-    if not seconds:
-        return ""
-    name, count = seconds.most_common(1)[0]
-    return name if count * 2 > sum(seconds.values()) else ""

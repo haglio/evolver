@@ -8,23 +8,26 @@ from app_support.favorites import mark
 
 from tasks import bookmarks_sync
 from tests.gallery_fakes import a_gallery_of, kept_at
-from tests.temp_helpers import LaneLibrary, override_config, touch_video, workspace_temp_dir
+from tests.temp_helpers import ReorganizedLibrary, override_config, touch_video, workspace_temp_dir
 from util import sidecar
 
+A_SITE = "videos/2D/portrait/AI/external_site/a-site"
+MADE_HERE = "videos/2D/portrait/AI/origenerator/a_workflow"
 
-def favorite(library: LaneLibrary, name: str, page: str = "") -> Path:
-    video = touch_video(library.non_ai / "alpha" / name)
+
+def favorite(library: ReorganizedLibrary, name: str, page: str = "") -> Path:
+    video = library.filed("originals", "videos/2D/landscape/non_AI/full/alpha", name)
     with library.config():
         mark(sidecar.sidecar_path(video), True, page=page)
     return video
 
 
 class SiteFavorites:
-    def __init__(self, library: LaneLibrary) -> None:
-        self._gallery = library.search_root.parent / "gallery.db"
+    def __init__(self, library: ReorganizedLibrary) -> None:
+        self._gallery = library.gallery_db
         self._rows: dict[Path, dict] = {}
-        self._metadata = library.metadata
-        self._upscales = library.kino_upscales / "portrait" / "a-site"
+        self._metadata = library.records
+        self._upscales = library.items / "enhanced" / A_SITE
 
     def add(self, name: str, page: str = "") -> Path:
         self._metadata.mkdir(parents=True, exist_ok=True)
@@ -96,14 +99,14 @@ class TestBookmarkName(unittest.TestCase):
 
 
 class TestBookmarksSync(unittest.TestCase):
-    def _sync(self, library: LaneLibrary, user_data_dir: Path, **given) -> bookmarks_sync.BookmarksSyncResult:
-        with library.config(ORIGENERATOR_DB_PATH=library.search_root.parent / "gallery.db"), \
+    def _sync(self, library: ReorganizedLibrary, user_data_dir: Path, **given) -> bookmarks_sync.BookmarksSyncResult:
+        with library.config(ORIGENERATOR_DB_PATH=library.gallery_db), \
                 override_config(CHROME_USER_DATA_DIR=user_data_dir, CHROME_PROFILE_NAME="Jane Doe"):
             return bookmarks_sync.run(**given)
 
     def test_run_syncs_the_favorites_pages_into_named_profile_folder(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, bookmarks_path = chrome_profile(root)
             faves.add("scene one.mp4", "https://example.net/image/abc")
@@ -128,7 +131,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_the_folder_under_its_old_spelling_is_renamed_in_place(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, bookmarks_path = chrome_profile(root)
             faves.add("scene one.mp4", "https://example.com/a")
@@ -146,7 +149,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_favorite_from_a_site_evolver_knows_with_no_recorded_page_is_counted_and_not_guessed(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, _bookmarks_path = chrome_profile(root)
             faves.add("1234-abcd_topaz.mp4")
@@ -158,7 +161,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_favorite_from_a_site_evolver_was_never_taught_is_counted_apart(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, _bookmarks_path = chrome_profile(root)
             faves.add("scene one_topaz.mp4")
@@ -170,7 +173,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_bookmark_already_in_the_folder_is_counted_as_already_there(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, _bookmarks_path = chrome_profile(root)
             faves.add("scene one.mp4", "https://example.com/a")
@@ -182,7 +185,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_run_that_changes_nothing_adds_and_removes_no_bookmark(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, _bookmarks_path = chrome_profile(root)
             faves.add("scene one.mp4", "https://example.com/a")
@@ -194,7 +197,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_video_no_longer_a_favorite_leaves_the_folder(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, bookmarks_path = chrome_profile(root)
             kept = faves.add("scene one.mp4", "https://example.com/keep")
@@ -212,7 +215,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_favorite_whose_video_is_gone_is_left_out(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, bookmarks_path = chrome_profile(root)
             faves.add("scene one.mp4", "https://example.com/keep")
@@ -227,7 +230,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_the_folder_keeps_its_order_and_a_new_favorite_joins_the_end(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, bookmarks_path = chrome_profile(root)
             faves.add("b scene.mp4", "https://example.com/b")
@@ -246,7 +249,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_run_deduplicates_identical_urls(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, _bookmarks_path = chrome_profile(root)
             faves.add("scene one.mp4", "https://example.com/same")
@@ -260,7 +263,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_page_that_is_no_web_address_is_counted_and_left_out(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, _bookmarks_path = chrome_profile(root)
             faves.add("scene one.mp4", "file:///C:/not/a/page")
@@ -271,7 +274,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_records_that_cannot_be_reached_leave_the_folder_as_it_was(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             user_data_dir, bookmarks_path = chrome_profile(root)
             before = json.dumps(chrome_bookmarks_payload([
                 {"id": "20", "name": "a", "type": "url", "url": "https://example.com/a"},
@@ -285,10 +288,10 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_an_ai_video_the_gallery_holds_as_a_favorite_is_bookmarked_by_its_page_there(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             user_data_dir, bookmarks_path = chrome_profile(root)
-            favorite_video = touch_video(library.kino_upscales / "portrait" / "a-site" / "scene one_topaz.mp4")
-            other_video = touch_video(library.kino_upscales / "portrait" / "a-site" / "scene two_topaz.mp4")
+            favorite_video = touch_video(library.items / "enhanced" / A_SITE / "scene one_topaz.mp4")
+            other_video = touch_video(library.items / "enhanced" / A_SITE / "scene two_topaz.mp4")
             with library.config():
                 mark(sidecar.sidecar_path(other_video), True, page="https://example.com/old-sidecar")
             a_gallery_of(root / "gallery.db", [
@@ -305,10 +308,10 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_favorite_video_origenerator_made_has_no_page_to_bookmark_and_is_not_counted(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             user_data_dir, _bookmarks_path = chrome_profile(root)
-            upscale = touch_video(library.kino_upscales / "portrait" / "origenerator" / "made_00001__topaz.mp4")
-            library.metadata.mkdir(parents=True)
+            upscale = touch_video(library.items / "enhanced" / MADE_HERE / "made_00001__topaz.mp4")
+            library.records.mkdir(parents=True)
             a_gallery_of(root / "gallery.db", [{
                 "prompt_id": "made-1", "favorite": 1, "evolver_upscale": str(upscale),
                 "output_files": json.dumps([{"filename": "made_00001_.mp4", "subfolder": "video"}])}])
@@ -319,7 +322,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_non_ai_favorite_has_no_page_to_bookmark_and_is_not_counted(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, bookmarks_path = chrome_profile(root)
             faves.add("scene one_topaz.mp4", "https://example.com/site")
@@ -335,10 +338,10 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_favorite_ai_video_whose_file_is_gone_is_left_out(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             user_data_dir, _bookmarks_path = chrome_profile(root)
-            gone = library.kino_upscales / "portrait" / "a-site" / "scene one_topaz.mp4"
-            library.metadata.mkdir(parents=True)
+            gone = library.items / "enhanced" / A_SITE / "scene one_topaz.mp4"
+            library.records.mkdir(parents=True)
             a_gallery_of(root / "gallery.db", [
                 kept_at("outside-1", gone, favorite=1, web_url="https://example.com/gone", source="outside")])
 
@@ -348,7 +351,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_a_gallery_that_cannot_be_read_leaves_the_folder_as_it_was(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir, bookmarks_path = chrome_profile(root)
             faves.add("scene one.mp4", "https://example.com/a")
@@ -365,7 +368,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_run_reports_missing_profile(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             user_data_dir = root / "User Data"
             user_data_dir.mkdir(parents=True, exist_ok=True)
@@ -382,7 +385,7 @@ class TestBookmarksSync(unittest.TestCase):
 
     def test_run_uses_the_profile_it_is_given(self):
         with workspace_temp_dir() as root:
-            library = LaneLibrary(root)
+            library = ReorganizedLibrary(root)
             faves = SiteFavorites(library)
             faves.add("scene one.mp4", "https://example.com/given")
             given_user_data, given_bookmarks = chrome_profile(root / "given", name="Robin")

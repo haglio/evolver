@@ -12,7 +12,6 @@ Evolver writes Topaz output to a temporary file outside the library, under `unfi
 A partial's name comes from `app_support.video_names.partial_path()`, which Origenerator's enhancing uses too. The helpers that find and sweep partials live in `util/media_files.py`:
 
 - `is_partial_path()`
-- `is_finalized_video_file()`
 - `library_videos()` and `library_files()`
 - `remove_partial_files()`
 

@@ -9,9 +9,8 @@ from app_support.recorded_geometry import RECORDED_GEOMETRY
 from app_support.video_kind import EXCERPT, TYPES
 from shared_ui.geometry import GEOMETRIES, PORTRAIT
 
-import config
-from tests.temp_helpers import workspace_temp_dir
-from util import contract, lanes, sidecar, video_kind, warm_gun, watch
+from tests.temp_helpers import ReorganizedLibrary, workspace_temp_dir
+from util import contract, sidecar, video_kind, warm_gun, watch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,14 +77,15 @@ class TheJournals(unittest.TestCase):
         self.journals = _document()["journals"]
 
     def test_a_line_in_the_fields_it_names_is_an_event_the_favorites_stage_applies(self):
-        upscale = (lanes.upscale_of("a-source", "portrait", "clip"))
-        line = dict(zip(self.journals["fields"],
-                        (5, "favorite", upscale.relative_to(config.LIBRARY_ROOT).as_posix()),
-                        strict=True))
-
         with workspace_temp_dir() as root:
+            library = ReorganizedLibrary(root / "library")
+            library.filed("originals", "videos/2D/portrait/AI/external_site/a_site", "clip.mp4")
+            upscale = library.filed("enhanced", "videos/2D/portrait/AI/external_site/a_site", "clip_topaz.mp4")
+            line = dict(zip(self.journals["fields"],
+                            (5, "favorite", upscale.relative_to(library.root).as_posix()), strict=True))
             (root / "another-app.jsonl").write_text(f"{json.dumps(line)}\n", encoding="utf-8")
             [[event]] = warm_gun.read_journals([root]).values()
 
-        assert event.event in self.journals["favorite_events"]
-        assert warm_gun.library_video(event.path) == upscale
+            with library.config():
+                assert event.event in self.journals["favorite_events"]
+                assert warm_gun.library_video(event.path) == upscale

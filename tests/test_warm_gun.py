@@ -7,21 +7,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app_support import library_layout
-from app_support.flick_folder import flat_flicks_in
 
 import config
 from tests.temp_helpers import override_config, touch_video, workspace_temp_dir
-from util import lanes, run_reads, warm_gun
+from util import run_reads, warm_gun
 from util.warm_gun import Event
-
-
-@contextmanager
-def _genaus_flicks_folder():
-    with workspace_temp_dir() as root:
-        flicks = root / "genau" / "flicks"
-        flat_flicks_in(flicks).mkdir(parents=True)
-        with override_config(GENAU_DIR=flicks.parent):
-            yield flicks
 
 
 def _journal(path: Path, lines: list) -> Path:
@@ -77,70 +67,6 @@ class TestReadJournals(unittest.TestCase):
             assert warm_gun.read_journals([root / "absent"]) == {}
 
 
-class TestLibraryVideo(unittest.TestCase):
-    def test_a_sorted_clip_is_its_enhanced_version_when_there_is_one(self):
-        with workspace_temp_dir() as root, override_config(KINO_DIR=root / "kino", SORTED_DIR=root / "1_sorted"):
-            touch_video(root / "1_sorted/provider2/portrait/clip a.mp4")
-            enhanced = touch_video(root / "kino/2D/AI/portrait/provider2/clip a_topaz.mp4")
-
-            assert warm_gun.library_video("1_sorted/provider2/portrait/clip a.mp4") == enhanced
-
-    def test_a_sorted_clip_never_enhanced_is_itself(self):
-        with workspace_temp_dir() as root, override_config(KINO_DIR=root / "kino", SORTED_DIR=root / "1_sorted"):
-            sorted_clip = touch_video(root / "1_sorted/provider2/portrait/clip a.mp4")
-
-            assert warm_gun.library_video("1_sorted/provider2/portrait/clip a.mp4") == sorted_clip
-
-    def test_a_non_ai_video_sits_under_the_non_ai_root(self):
-        with override_config(NON_AI_DIR=Path("C:/lib/2D/non_AI")):
-            assert warm_gun.library_video("non_AI/bucket/scenes/scene one.mp4") == Path("C:/lib/2D/non_AI/bucket/scenes/scene one.mp4")
-
-    def test_a_delivered_flick_sits_in_genaus_folder(self):
-        with _genaus_flicks_folder() as flicks:
-            assert warm_gun.library_video(r"genau\flicks\flick_topaz.mp4") == flicks / "flick_topaz.mp4"
-
-    def test_a_flick_in_genaus_folders_sits_at_that_place_under_them(self):
-        with _genaus_flicks_folder() as flicks:
-            assert warm_gun.library_video("genau/flicks/2D/AI/flick_topaz.mp4") == flicks / "2D" / "AI" / "flick_topaz.mp4"
-
-    def test_a_flick_the_phone_files_under_its_own_name_for_genaus_folder_is_found_in_it(self):
-        with _genaus_flicks_folder() as flicks:
-            assert warm_gun.library_video("genau/clips/2D/AI/flick_topaz.mp4") == flicks / "2D" / "AI" / "flick_topaz.mp4"
-
-    def test_a_flick_the_phone_named_before_genaus_folders_split_is_found_where_it_went(self):
-        with _genaus_flicks_folder() as flicks:
-            moved = touch_video(flicks / "2D" / "AI" / "flick_topaz.mp4")
-
-            assert warm_gun.library_video("genau/clips/flick_topaz.mp4") == moved
-
-    def test_a_flick_is_nobody_s_while_no_folder_in_genaus_has_their_shape(self):
-        with workspace_temp_dir() as root, override_config(GENAU_DIR=root / "genau"):
-            assert warm_gun.library_video("genau/clips/2D/AI/flick_topaz.mp4") is None
-
-    def test_an_upscale_another_app_names_by_its_place_under_the_library_is_that_upscale(self):
-        with override_config(LIBRARY_ROOT=Path("C:/lib"), KINO_DIR=Path("C:/lib/kino"),
-                             GENAU_DIR=Path("C:/lib/no genau here")):
-            assert warm_gun.library_video("kino/2D/AI/portrait/provider2/clip a_topaz.mp4") == Path("C:/lib/kino/2D/AI/portrait/provider2/clip a_topaz.mp4")
-
-    def test_an_upscale_the_phone_saw_in_the_retired_outbox_is_that_upscale_in_kinos_folder(self):
-        with override_config(LIBRARY_ROOT=Path("C:/lib"), KINO_DIR=Path("C:/lib/kino"),
-                             GENAU_DIR=Path("C:/lib/no genau here")):
-            assert warm_gun.library_video(
-                "videos/videos/2D/AI/2_outbox/upscaled_by_geometry/portrait/provider2/clip a_topaz.mp4"
-            ) == Path("C:/lib/kino/2D/AI/portrait/provider2/clip a_topaz.mp4")
-
-    def test_a_flick_the_phone_saw_in_the_retired_outbox_is_that_flick_in_genaus_folder(self):
-        with _genaus_flicks_folder():
-            assert warm_gun.library_video(
-                f"videos/videos/2D/AI/2_outbox/upscaled_by_geometry/portrait/{config.GENAU_SOURCE}/loop_topaz.mp4"
-            ) == lanes.genau_delivery_dir() / "loop_topaz.mp4"
-
-    def test_a_lane_this_library_has_no_folder_for_is_nobody_s(self):
-        for path in ("VR/finished/scene.mp4", "1_sorted/short.mp4", "genau/audio/track.mp4", "non_AI", ""):
-            with self.subTest(path=path):
-                assert warm_gun.library_video(path) is None
-
-
 @contextmanager
 def _a_reorganized_library():
     with workspace_temp_dir() as root, override_config(
@@ -148,7 +74,7 @@ def _a_reorganized_library():
         yield root
 
 
-class TestLibraryVideoInAReorganizedLibrary(unittest.TestCase):
+class TestLibraryVideo(unittest.TestCase):
     def test_a_path_from_before_the_library_was_reorganized_is_the_video_of_that_name_where_it_is_now(self):
         with _a_reorganized_library() as root:
             touch_video(root / "items/originals/videos/2D/portrait/AI/origenerator/a-model/clip a.mp4")
@@ -237,6 +163,12 @@ class TestLibraryVideoInAReorganizedLibrary(unittest.TestCase):
 
             assert [video is not None for video in found] == [False, True, False, False, False]
             assert walks.call_count == 2, "the originals once and the enhanced once"
+
+    def test_a_lane_this_library_has_no_folder_for_is_nobody_s(self):
+        with _a_reorganized_library():
+            for path in ("VR/finished/scene.mp4", "1_sorted/short.mp4", "genau/audio/track.mp4", "non_AI", ""):
+                with self.subTest(path=path):
+                    assert warm_gun.library_video(path) is None
 
     def test_a_path_outside_the_items_tree_is_nobody_s(self):
         with _a_reorganized_library():

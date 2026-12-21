@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from app_support import file_held_alone, library_layout, library_moves, vr_projection
@@ -10,13 +11,19 @@ from app_support.json_store import read_json_or_empty
 from app_support.whole_files import retry_while_in_use
 
 from tasks.origenerator_commands import write_gallery_entries
-from tasks.sort import SortResult
 from util import ffprobe, genau_flicks, geometries, provenance
 from util.media_files import library_videos
+from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
 
 QUIET_SECONDS = 10 * 60
+
+
+@dataclass
+class SortResult(StageResult):
+    moved: int = 0
+    skipped_unknown: int = 0
 
 
 def _held_by_another(waiting: Path) -> bool:

@@ -14,6 +14,7 @@ from evolver import ALL_STAGES, STAGE_TOOLTIPS
 from gui import stage_details
 from gui.stage_details import NOTHING_TO_DO, SENTENCES, SKIP_REASONS, Sentence, details_of
 from tasks import funscript_drafts
+from tasks.arrivals import SortResult
 from tasks.bookmarks_sync import BookmarksSyncResult
 from tasks.clip_scripts import ClipScriptsResult
 from tasks.fit_videos import FitVideosResult
@@ -23,7 +24,6 @@ from tasks.pcloud_stuck import PcloudStuckResult
 from tasks.prompt_scrape import PromptScrapeResult
 from tasks.provenance_sweep import ProvenanceResult
 from tasks.scene_scripts import SceneScriptsResult
-from tasks.sort import SortResult
 from tasks.stray_files import StrayFilesResult
 from tasks.video_kinds import VideoKindsResult
 from tasks.watch_weights import WatchWeightsResult
@@ -46,6 +46,8 @@ COUNTS_OF_A_STAGE_TAKEN_OUT = {
     "upscale": {**dict.fromkeys(("processed", "failed", "stopped_at_budget", "pending_after_run"), "int"),
                 "deferred_low_disk": "bool"},
     "genau_deliver": dict.fromkeys(("delivered", "failed"), "int")}
+COUNTS_ONLY_THE_RUNS_OF_THE_LIBRARY_AS_IT_WAS_RECORD = {
+    "sort": {"deleted_collisions"}, "video_types": {"pruned"}, "fit_videos": {"vr"}}
 WHAT_A_STAGE_HANDS_ON_RATHER_THAN_SHOWS = {
     "sort": {"moved_files"}, "origenerator_downtime": {"unexpected_library_changes", "origenerator_open"}}
 
@@ -59,7 +61,7 @@ def _kinds_of_the_counts_of(stage: str) -> dict[str, str]:
 
 
 def _fields_of(stage: str) -> set[str]:
-    return set(_kinds_of_the_counts_of(stage))
+    return set(_kinds_of_the_counts_of(stage)) | COUNTS_ONLY_THE_RUNS_OF_THE_LIBRARY_AS_IT_WAS_RECORD.get(stage, set())
 
 
 def _keys_read_by(sentence: Sentence) -> set[str]:
