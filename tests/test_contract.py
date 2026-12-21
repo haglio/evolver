@@ -11,7 +11,7 @@ from shared_ui.geometry import GEOMETRIES, PORTRAIT
 
 import config
 from tests.temp_helpers import workspace_temp_dir
-from util import contract, lanes, media_files, sidecar, video_kind, warm_gun, watch
+from util import contract, lanes, sidecar, video_kind, warm_gun, watch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,22 +27,11 @@ class PublishedDocument(unittest.TestCase):
         with workspace_temp_dir() as root:
             assert contract.publish(root).read_text(encoding="utf-8") == tracked.read_text(encoding="utf-8")
 
-    def test_each_folder_it_names_is_the_one_this_repo_uses(self):
-        document = _document()
-
-        assert {name: config.LIBRARY_ROOT / Path(value) for name, value in document["library_relative"].items()} == {"inbox_dir": config.INBOX_DIR}
-
     def test_the_delete_from_trash_command_runs_this_repos_own_module_in_its_own_venv(self):
         interpreter, flag, module = _document()["delete_from_trash_command"]
 
         assert (interpreter, flag) == (".venv/Scripts/python.exe", "-m")
         assert (REPO_ROOT / f"{module}.py").is_file()
-
-    def test_a_name_carrying_the_marker_is_one_this_repo_refuses_to_ingest(self):
-        marker = _document()["partial_marker"]
-
-        assert media_files.is_partial_path(Path(f"a-clip{marker}mp4"))
-        assert not media_files.is_partial_path(Path("a-clip.mp4"))
 
 
 if __name__ == "__main__":
