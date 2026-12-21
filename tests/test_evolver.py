@@ -26,7 +26,12 @@ from tasks import nonai_upscale, origenerator_commands
 from tasks.nonai_upscale import NonAiUpscaleResult
 from tasks.origenerator_commands import DowntimeResult, GalleryRecords
 from tasks.stray_files import StrayFilesResult
-from tests.temp_helpers import ReorganizedLibrary, override_config, workspace_temp_dir
+from tests.temp_helpers import (
+    ReorganizedLibrary,
+    another_process_running,
+    override_config,
+    workspace_temp_dir,
+)
 from util import run_lock, run_log, sidecar
 from util.sidecar import sidecar_path
 from util.stage_result import StageResult
@@ -662,9 +667,9 @@ class TestWhatIsMarkedTrash:
 
 class TestOneRunAtATime:
     def test_while_another_evolver_holds_the_turn_no_stage_runs(self):
-        with workspace_temp_dir() as root:
+        with workspace_temp_dir() as root, another_process_running() as another_evolver:
             lock = root / "pipeline.lock"
-            lock.write_text(str(os.getpid()), encoding="utf-8")
+            lock.write_text(str(another_evolver), encoding="utf-8")
             ran = []
 
             with override_config(PIPELINE_LOCK_FILE=lock), pytest.raises(run_lock.Busy):
@@ -686,9 +691,9 @@ class TestOneRunAtATime:
             assert not lock.exists()
 
     def test_a_command_line_run_that_finds_it_taken_says_so_and_fails(self, caplog):
-        with workspace_temp_dir() as root:
+        with workspace_temp_dir() as root, another_process_running() as another_evolver:
             lock = root / "pipeline.lock"
-            lock.write_text(str(os.getpid()), encoding="utf-8")
+            lock.write_text(str(another_evolver), encoding="utf-8")
 
             with override_config(PIPELINE_LOCK_FILE=lock), \
                  patch("evolver.setup_logging"), patch("evolver.check_dependencies"), \

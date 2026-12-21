@@ -3,12 +3,13 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
 
 import config
-from tests.temp_helpers import workspace_temp_dir
+from tests.temp_helpers import another_process_running, workspace_temp_dir
 from util import run_lock
 
 
@@ -30,14 +31,53 @@ class TestTheTurn:
             assert not lock.exists()
 
     def test_a_second_run_is_refused_the_held_turn(self):
-        with workspace_temp_dir() as root:
+        with workspace_temp_dir() as root, another_process_running() as the_trays:
             lock = root / "pipeline.lock"
-            lock.write_text(str(os.getpid()), encoding="utf-8")
+            lock.write_text(str(the_trays), encoding="utf-8")
 
             with pytest.raises(run_lock.Busy), run_lock.held(lock):
                 pytest.fail("a command-line run went ahead beside the tray's: two sorts of one inbox at once")
 
-            assert lock.read_text(encoding="utf-8") == str(os.getpid())
+            assert lock.read_text(encoding="utf-8") == str(the_trays)
+
+    def test_a_turn_this_process_left_behind_is_taken_back(self):
+        with workspace_temp_dir() as root:
+            lock = root / "pipeline.lock"
+            lock.write_text(str(os.getpid()), encoding="utf-8")
+
+            with run_lock.held(lock):
+                assert lock.read_text(encoding="utf-8") == str(os.getpid())
+
+            assert not lock.exists()
+
+    def test_a_run_in_this_process_is_refused_the_turn_another_run_here_holds(self):
+        with workspace_temp_dir() as root:
+            lock = root / "pipeline.lock"
+
+            with run_lock.held(lock), pytest.raises(run_lock.Busy), run_lock.held(lock):
+                pytest.fail("two runs of one Evolver went ahead at once")
+
+    def test_the_turn_is_given_back_though_the_tray_was_reading_it_at_that_moment(self):
+        with workspace_temp_dir() as root:
+            lock = root / "pipeline.lock"
+
+            with run_lock.held(lock):
+                reading = lock.open(encoding="utf-8")
+                threading.Timer(0.3, reading.close).start()
+
+            assert not lock.exists()
+
+    def test_a_run_whose_turn_could_not_be_given_back_still_ends_well_and_the_next_run_goes_ahead(self, monkeypatch):
+        monkeypatch.setattr(run_lock, "GIVING_BACK_SECONDS", 0.2)
+        with workspace_temp_dir() as root:
+            lock = root / "pipeline.lock"
+
+            with run_lock.held(lock):
+                reading = lock.open(encoding="utf-8")
+            reading.close()
+
+            with run_lock.held(lock):
+                assert lock.read_text(encoding="utf-8") == str(os.getpid())
 
     def test_a_turn_left_by_a_process_that_has_ended_is_taken_over(self):
         with workspace_temp_dir() as root:

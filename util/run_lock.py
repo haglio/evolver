@@ -12,6 +12,7 @@ from app_support import processes
 import local_state
 
 LONGEST_RUN_SECONDS = 60 * 60
+GIVING_BACK_SECONDS = 5.0
 THE_PIPELINES_LOCK = local_state.pipeline_lock_in(local_state.LOCAL_STATE_DIR)
 
 
@@ -29,23 +30,26 @@ class Holder:
 ANOTHER_EVOLVER = Holder("evolver", "another Evolver", "Another Evolver is running")
 A_LIBRARY_MOVE = Holder("library-move", "a library move", "A library move is going on")
 _HOLDERS = {holder.key: holder for holder in (ANOTHER_EVOLVER, A_LIBRARY_MOVE)}
+_HELD_HERE: set[Path] = set()
 
 
 @contextmanager
 def held(lock: Path, holder: Holder = ANOTHER_EVOLVER) -> Iterator[None]:
     lock.parent.mkdir(parents=True, exist_ok=True)
     if not _claim(lock):
-        if _still_held(lock):
+        if _still_held(lock) and not _left_behind_here(lock):
             raise Busy(f"{_named_holder(lock).name} (process {_holder(lock)}) holds the pipeline's turn")
-        lock.unlink(missing_ok=True)
+        _removed(lock)
         if not _claim(lock):
             raise Busy("another Evolver took the pipeline's turn at the same moment")
     holder_note(lock).write_text(f"{os.getpid()} {holder.key}", encoding="utf-8")
+    _HELD_HERE.add(lock.absolute())
     try:
         yield
     finally:
-        holder_note(lock).unlink(missing_ok=True)
-        lock.unlink(missing_ok=True)
+        _HELD_HERE.discard(lock.absolute())
+        _removed(holder_note(lock))
+        _removed(lock)
 
 
 def the_pipelines_turn_held_in(state: Path):
@@ -68,6 +72,22 @@ def _named_holder(lock: Path) -> Holder:
     except (OSError, ValueError):
         return ANOTHER_EVOLVER
     return _HOLDERS.get(key, ANOTHER_EVOLVER) if int(pid) == _holder(lock) else ANOTHER_EVOLVER
+
+
+# Windows refuses to delete a file while anyone has it open, and the tray reads the turn whenever its folder changes.
+# A turn still there after that names this process, which takes it back on its next run.
+def _removed(path: Path) -> None:
+    deadline = time.monotonic() + GIVING_BACK_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+
+
+def _left_behind_here(lock: Path) -> bool:
+    return _holder(lock) == os.getpid() and lock.absolute() not in _HELD_HERE
 
 
 def _claim(lock: Path) -> bool:
