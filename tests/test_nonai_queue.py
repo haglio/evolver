@@ -128,7 +128,7 @@ class TestCollectCandidates(unittest.TestCase):
             a_gallery_of(overrides["ORIGENERATOR_DB_PATH"], [kept_at("watched-item", watched)])
 
             settings = root / "settings.json"
-            settings.write_text(json.dumps({"library_root": str(root), "library_reorganized": True}), encoding="utf-8")
+            settings.write_text(json.dumps({"library_root": str(root)}), encoding="utf-8")
 
             with override_config(**overrides), mock.patch.dict(os.environ, {haglio_settings.SETTINGS_ENV: str(settings)}):
                 queued_videos = nonai_queue.collect_queued_videos(**queue_files(root, overrides))

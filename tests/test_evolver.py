@@ -376,7 +376,7 @@ class TestEachStagesWork:
     def test_sort_inbox_files_what_arrived_among_the_items_of_the_library(self):
         did = _Done()
         library = Path("C:/a library")
-        with override_config(FILING=Filing(library, reorganized=True)), \
+        with override_config(FILING=Filing(library)), \
                 patch("evolver.arrivals.run", return_value=did) as done:
             assert _stage("sort").run(evolver.ThisRun()) is did
 
@@ -384,7 +384,7 @@ class TestEachStagesWork:
 
     def test_the_prompt_transfer_is_handed_the_items_of_the_library(self):
         library = Path("C:/a library")
-        with override_config(FILING=Filing(library, reorganized=True)), \
+        with override_config(FILING=Filing(library)), \
                 patch("evolver.prompt_scrape.run", return_value=_Done()) as done:
             _stage("metadata").run(evolver.ThisRun())
 
@@ -460,7 +460,7 @@ class TestTheCorrespondenceCheck:
     def test_it_checks_the_items_of_the_library_with_its_popup(self):
         checked = CorrespondenceResult(sorted_count=1, upscale_count=1)
         library = Path("C:/a library")
-        with override_config(FILING=Filing(library, reorganized=True)), \
+        with override_config(FILING=Filing(library)), \
                 patch("evolver.check_correspondence.run", return_value=checked) as check:
             outcome = _stage("verify").run(evolver.ThisRun())
 

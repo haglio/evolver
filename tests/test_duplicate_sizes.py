@@ -76,7 +76,7 @@ class TestDuplicateSizes:
             (filed / "clip two.mp4").write_bytes(b"same-size")
             (filed / "clip three.mp4").write_bytes(b"same-size")
 
-            with override_config(FILING=library_layout.Filing(ambient, reorganized=True)):
+            with override_config(FILING=library_layout.Filing(ambient)):
                 result = check_duplicate_sizes.run(show_popup=False, non_ai_dir=given)
 
             assert result.ok
@@ -102,7 +102,7 @@ class TestMain:
             filed.mkdir(parents=True)
             (filed / "clip-a.mp4").write_bytes(b"a")
 
-            with override_config(FILING=library_layout.Filing(root, reorganized=True)):
+            with override_config(FILING=library_layout.Filing(root)):
                 exit_code = check_duplicate_sizes.main()
 
         out = capsys.readouterr().out
@@ -116,7 +116,7 @@ class TestMain:
             (filed / "clip-a.mp4").write_bytes(b"same-size")
             (filed / "clip-b.mp4").write_bytes(b"same-size")
 
-            with override_config(FILING=library_layout.Filing(root, reorganized=True)):
+            with override_config(FILING=library_layout.Filing(root)):
                 exit_code = check_duplicate_sizes.main()
 
         out = capsys.readouterr().out
@@ -150,7 +150,7 @@ def test_a_reorganized_librarys_non_ai_videos_are_the_ones_checked_and_named_fro
         video.parent.mkdir(parents=True, exist_ok=True)
         video.write_bytes(b"x" * size)
 
-    with override_config(FILING=library_layout.Filing(tmp_path, reorganized=True)):
+    with override_config(FILING=library_layout.Filing(tmp_path)):
         result = check_duplicate_sizes.run(show_popup=False)
 
     assert result.scanned_count == 2
