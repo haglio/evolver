@@ -58,7 +58,7 @@ FUN_TIME_WATCH_STATS_FILE = FUN_TIME_PROJECT_DIR / "state" / "watch_stats.json"
 ORIGENERATOR_PROJECT_DIR = project_dir("origenerator")
 ORIGENERATOR_DB_PATH = ORIGENERATOR_PROJECT_DIR / "state" / "origenerator.db"
 BROKER_TRAY_LAUNCHER = project_dir("broker") / "launch_broker_tray.vbs"
-FILING = library_layout.Filing(LIBRARY_ROOT, reorganized=True)
+FILING = library_layout.Filing(LIBRARY_ROOT)
 VIDEO_LIBRARY_DIR = FILING.items
 VIDEO_SEARCH_ROOT = VIDEO_LIBRARY_DIR.parent
 METADATA_DIR = FILING.records

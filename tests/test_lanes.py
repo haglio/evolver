@@ -17,7 +17,7 @@ IN_VR = "videos/VR/equirect_360/non_AI/full/other"
 
 @pytest.fixture
 def library(tmp_path):
-    with override_config(FILING=library_layout.Filing(tmp_path, reorganized=True), GENAU_SOURCE="example-loop-clips"):
+    with override_config(FILING=library_layout.Filing(tmp_path), GENAU_SOURCE="example-loop-clips"):
         yield tmp_path
 
 

@@ -16,7 +16,7 @@ MADE = "videos/2D/portrait/AI/origenerator/a_workflow"
 
 @pytest.fixture
 def library(tmp_path):
-    with override_config(FILING=library_layout.Filing(tmp_path, reorganized=True)):
+    with override_config(FILING=library_layout.Filing(tmp_path)):
         yield tmp_path
 
 

@@ -29,7 +29,7 @@ def _an_original(items, source, geometry, name):
 
 
 def _a_filed_library(root, **extra):
-    return override_config(FILING=library_layout.Filing(root, reorganized=True), LIBRARY_ROOT=root,
+    return override_config(FILING=library_layout.Filing(root), LIBRARY_ROOT=root,
                            VIDEO_LIBRARY_DIR=root / "items", METADATA_DIR=root / "metadata",
                            ORIGENERATOR_DB_PATH=root / "gallery.db", **extra)
 

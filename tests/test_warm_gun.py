@@ -70,7 +70,7 @@ class TestReadJournals(unittest.TestCase):
 @contextmanager
 def _a_reorganized_library():
     with workspace_temp_dir() as root, override_config(
-            LIBRARY_ROOT=root, FILING=library_layout.Filing(root, reorganized=True)):
+            LIBRARY_ROOT=root, FILING=library_layout.Filing(root)):
         yield root
 
 

@@ -16,7 +16,7 @@ WAITING = "inbox/videos/2D/unspecified_geometry/non_AI/full/other"
 @pytest.fixture
 def library(tmp_path):
     root = tmp_path / "library"
-    filing = library_layout.Filing(root, reorganized=True)
+    filing = library_layout.Filing(root)
     with override_config(FILING=filing, VIDEO_LIBRARY_DIR=filing.items):
         yield root
 

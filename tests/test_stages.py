@@ -16,7 +16,7 @@ FULL = "videos/2D/landscape/non_AI/full/other"
 
 @pytest.mark.parametrize("key", STAGES_THAT_ONLY_READ_VIDEOS_AND_WRITE_RECORDS)
 def test_the_stage_writes_only_records_that_mirror_the_library_s_items(key, tmp_path):
-    filing = library_layout.Filing(tmp_path, reorganized=True)
+    filing = library_layout.Filing(tmp_path)
     gone = tmp_path / "a folder of the library as it was"
     videos = [make_video(tmp_path / "items/originals" / FULL / "video one.mp4"),
               make_video(tmp_path / "items/enhanced" / FULL / "video one_apo8_iris2.mp4"),

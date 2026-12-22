@@ -80,7 +80,7 @@ def write_sidecar(path: Path, payload: dict) -> dict:
 class ReorganizedLibrary:
     def __init__(self, root: Path):
         self.root = root
-        self.filing = library_layout.Filing(root, reorganized=True)
+        self.filing = library_layout.Filing(root)
         self.items = self.filing.items
         self.records = self.filing.records
         self.gallery_db = root / "gallery.db"
@@ -218,7 +218,7 @@ def non_ai_enhanced(overrides: dict) -> Path:
 
 
 def nonai_library_overrides(root: Path, **extra):
-    filing = library_layout.Filing(root / "library", reorganized=True)
+    filing = library_layout.Filing(root / "library")
     overrides = {
         "LIBRARY_ROOT": filing.library,
         "FILING": filing,
@@ -249,7 +249,7 @@ class CarvedClipLibraryCase(unittest.TestCase):
         self._workspace = workspace_temp_dir()
         self.root = self._workspace.__enter__()
         self.addCleanup(self._workspace.__exit__, None, None, None)
-        self.filing = library_layout.Filing(self.root / "library", reorganized=True)
+        self.filing = library_layout.Filing(self.root / "library")
         self.videos = self.filing.items / library_layout.ORIGINALS / NON_AI
         self.scripts = self.filing.library / "funscripts" / "non_trash" / NON_AI
         self.metadata = self.filing.records / library_layout.ORIGINALS / NON_AI
