@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ctypes
-import json
 import os
 import subprocess
 import sys
@@ -10,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app_support.one_copy import NamedMemory
+from app_support.one_copy import Machine, OneCopy
 from app_support.testing import process_terminated
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
@@ -57,7 +56,7 @@ class TestIsFirstInstance(unittest.TestCase):
         mutex = _unique("EndedMutex")
         ended = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
                                capture_output=True, text=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        NamedMemory(mutex).write(json.dumps({"pid": int(ended.stdout), "started": 1}).encode())
+        OneCopy(mutex, claim=lambda name: 1, machine=Machine(started=lambda pid: 1, me=int(ended.stdout))).claim()
 
         with patch.object(single_instance, "_MUTEX_NAME", mutex), held_mutex(mutex):
             assert single_instance.InstanceGateway().claim(), (

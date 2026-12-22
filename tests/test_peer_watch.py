@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import subprocess
+import sys
 from unittest.mock import MagicMock, patch
 
 from app_support.testing import stood_down, stood_down_asking
@@ -10,17 +12,33 @@ from gui import peer_watch
 from tests.gui_support import build_evolver_app
 
 
+class _Board:
+    def __init__(self, said: bytes = b"") -> None:
+        self._said = said
+
+    def read(self) -> bytes:
+        return self._said
+
+
 class TestIsTheBrokerUp:
     def test_a_held_tray_mutex_is_a_running_broker(self):
-        assert peer_watch.broker_tray_is_up(is_held=lambda name: True) is True
+        assert peer_watch.broker_tray_is_up(is_held=lambda name: True, board=_Board()) is True
 
     def test_a_free_tray_mutex_is_a_broker_that_is_gone(self):
-        assert peer_watch.broker_tray_is_up(is_held=lambda name: False) is False
+        assert peer_watch.broker_tray_is_up(is_held=lambda name: False, board=_Board()) is False
+
+    def test_a_tray_mutex_windows_still_holds_for_a_tray_that_has_ended_is_a_broker_that_is_gone(self):
+        ended = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
+                               capture_output=True, text=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        written_by_the_ended_tray = _Board(json.dumps({"pid": int(ended.stdout), "started": 1}).encode())
+
+        assert peer_watch.broker_tray_is_up(is_held=lambda name: True, board=written_by_the_ended_tray) is False, (
+            "Evolver would never start the broker again while Windows held an ended tray's name")
 
     def test_it_asks_after_the_tray_rather_than_the_broker_process(self):
         asked: list[str] = []
 
-        peer_watch.broker_tray_is_up(is_held=lambda name: asked.append(name) or True)
+        peer_watch.broker_tray_is_up(is_held=lambda name: asked.append(name) or True, board=_Board())
 
         assert asked == ["Global\\OSR2Broker.Tray"], "the tray may have paused the broker on purpose"
 
