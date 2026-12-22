@@ -8,6 +8,7 @@ from collections.abc import Callable
 from enum import Enum
 
 from app_support import processes
+from app_support.one_copy import OneCopy
 from app_support.win32 import try_acquire_mutex
 from app_support.win32_loader import load_dll
 from PySide6.QtNetwork import QLocalServer
@@ -50,7 +51,7 @@ class InstanceGateway:
         self._launches: QLocalServer | None = None
 
     def claim(self) -> bool:
-        self._mutex_handle = try_acquire_mutex(_MUTEX_NAME)
+        self._mutex_handle = OneCopy(_MUTEX_NAME, claim=try_acquire_mutex).claim()
         return self._mutex_handle is not None
 
     def become_evolver(self, *, as_preview: bool, only_if_not_running: bool) -> Outcome:
@@ -75,9 +76,7 @@ class InstanceGateway:
             if answer is not None:
                 if answer.reply == SHOWING:
                     return Outcome.HANDED_OFF
-                if answer.reply != STEPPING_ASIDE and not end_the_unanswering:
-                    return Outcome.HANDED_OFF
-                if answer.reply == STEPPING_ASIDE or _end(answer.pid):
+                if answer.reply == STEPPING_ASIDE or (end_the_unanswering and _end(answer.pid)):
                     deadline = time.monotonic() + _PATIENCE_SECONDS
             time.sleep(_RETRY_SECONDS)
         return Outcome.CLAIMED

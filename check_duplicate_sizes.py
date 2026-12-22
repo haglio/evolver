@@ -5,10 +5,12 @@ from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path
 
+from app_support.folder_listings import FolderListings
+
 import config
 from util import lanes, nonai_library, run_reads
 from util.alert import report_check
-from util.media_files import ListedSizes, library_videos
+from util.media_files import library_videos
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -30,12 +32,12 @@ def run(show_popup: bool = False, *, non_ai_dir: Path | None = None) -> Duplicat
     non_ai_root = nonai_library.filed().root if non_ai_dir is None else non_ai_dir
 
     files = lanes.non_ai_videos() if non_ai_dir is None else run_reads.videos_in(non_ai_root, library_videos)
-    listed = ListedSizes()
+    listed = FolderListings()
     size_to_paths: dict[int, list[str]] = {}
 
     for file_path in files:
         relative_path = str(file_path.relative_to(non_ai_root))
-        size_to_paths.setdefault(listed.size(file_path) or 0, []).append(relative_path)
+        size_to_paths.setdefault(listed.size(file_path), []).append(relative_path)
 
     duplicate_groups = {
         size: sorted(paths)

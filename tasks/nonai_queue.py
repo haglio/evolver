@@ -5,11 +5,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app_support.file_channel import write_whole
+from app_support.folder_listings import FolderListings
 from app_support.json_store import read_json_or_empty
 from app_support.video_names import is_processed_stem, strip_processing_suffixes
 
 from util import nonai_library, origenerator_gallery, script_library
-from util.media_files import ListedSizes
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ def collect_queued_videos(*, skip_list: Path, pin_list: Path, watch_stats_file: 
     pinned = listed_videos(pin_list)
     watch_scores = _watch_scores(watch_stats_file)
     keys = origenerator_gallery.item_keys()
-    scripts = ListedSizes()
+    scripts = FolderListings()
     library = nonai_library.filed()
     trashed = library.enhanced_then_trashed()
     for videos in (library.videos_by_bucket() if by_bucket is None else by_bucket).values():
@@ -108,8 +108,8 @@ def _watch_scores(path: Path) -> dict[str, float]:
     }
 
 
-def _has_funscript(video: Path, scripts: ListedSizes) -> bool:
-    return scripts.size(script_library.script_path_for_video(video)) is not None
+def _has_funscript(video: Path, scripts: FolderListings) -> bool:
+    return scripts.holds(script_library.script_path_for_video(video))
 
 
 def _pin_rank(pinned: list[str], video: Path) -> int:

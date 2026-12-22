@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from app_support.one_copy import NamedMemory
 from app_support.testing import process_terminated
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
@@ -49,6 +51,17 @@ class TestIsFirstInstance(unittest.TestCase):
             assert not single_instance.InstanceGateway().claim(), (
                 "two Evolvers run two pipelines over one library, and two presence polls "
                 "freeze the one encode twice and thaw it once")
+
+
+    def test_an_evolver_that_has_ended_gives_up_its_claim_though_windows_still_holds_it(self):
+        mutex = _unique("EndedMutex")
+        ended = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
+                               capture_output=True, text=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        NamedMemory(mutex).write(json.dumps({"pid": int(ended.stdout), "started": 1}).encode())
+
+        with patch.object(single_instance, "_MUTEX_NAME", mutex), held_mutex(mutex):
+            assert single_instance.InstanceGateway().claim(), (
+                "an Evolver stuck in Windows after it was ended holds the claim until the computer restarts")
 
 
 _A_STARVED_EVOLVERS_SLOWEST_ANSWER_SECONDS = 15.0
@@ -405,17 +418,22 @@ class TestTakingOver(unittest.TestCase):
 
         assert outcome == single_instance.Outcome.CLAIMED
 
-    def test_the_usual_launch_leaves_an_evolver_that_never_answers_alone(self):
-        mutex, pipe = _unique("OldMutex"), _unique("OldPipe")
-        _running_evolver(self, mutex, pipe, "hangs up without a word")
-        with patch.object(single_instance, "_MUTEX_NAME", mutex), \
-             patch.object(single_instance, "_PIPE_NAME", pipe), \
-             process_terminated() as terminate:
-            outcome = single_instance.InstanceGateway().take_over(
-                single_instance.USUAL, end_the_unanswering=False)
+    def test_the_usual_launch_says_an_evolver_that_never_answers_did_not_answer_and_leaves_it_alone(self):
+        gateway = single_instance.InstanceGateway()
+        clock = FakeClock()
 
-        assert outcome == single_instance.Outcome.HANDED_OFF, (
-            "an Evolver that never answers predates the answers and opened its window on the connection")
+        def ask(_launch, *, until):
+            clock.sleep(max(0.0, until - clock.monotonic()))
+            return single_instance.Answer(b"", 4321)
+
+        with patch.object(single_instance, "time", clock), \
+             patch.object(gateway, "ask", side_effect=ask), \
+             patch.object(gateway, "claim", return_value=False), \
+             process_terminated() as terminate:
+            outcome = gateway.take_over(single_instance.USUAL, end_the_unanswering=False)
+
+        assert outcome == single_instance.Outcome.UNANSWERED, (
+            "an Evolver whose window never opened was told nothing: the launch went to a copy that no longer answers")
         terminate.assert_not_called()
 
     def test_an_evolver_nothing_can_reach_is_given_up_on(self):

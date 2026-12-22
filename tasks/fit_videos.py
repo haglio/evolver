@@ -5,11 +5,12 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from app_support import video_probe
 from app_support.black_margins import ShownPart, shown_part_of
 from app_support.measured_margins import MeasuredMargins, measured_margins_in
 
 import config
-from util import lanes
+from util import ffprobe, lanes
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -30,7 +31,11 @@ class FitVideosResult(StageResult):
         return self.unrecorded > 0
 
 
-def run(measure: Callable[[Path], ShownPart | None] = shown_part_of,
+def _measured_or_said_unanswered(video: Path) -> ShownPart | None:
+    return shown_part_of(video, prober=ffprobe.ANSWERING)
+
+
+def run(measure: Callable[[Path], ShownPart | None] = _measured_or_said_unanswered,
         measurements_per_run: int = MEASUREMENTS_PER_RUN) -> FitVideosResult:
     log.info("=== Stage: measure black margins ===")
     result = FitVideosResult()
@@ -41,8 +46,12 @@ def run(measure: Callable[[Path], ShownPart | None] = shown_part_of,
         elif result.measured >= measurements_per_run:
             result.deferred += 1
         else:
+            try:
+                recorded, with_margins = _measured_into_the_record(margins, video)
+            except video_probe.NoAnswer:
+                result.deferred += 1
+                continue
             result.measured += 1
-            recorded, with_margins = _measured_into_the_record(margins, video)
             result.unrecorded += not recorded
             result.with_margins += with_margins
     log.info("Fit videos: measured %d (%d with black margins), already measured %d, "
