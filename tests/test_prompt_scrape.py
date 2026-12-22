@@ -8,13 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from app_support import library_layout
 
 import config
 from tasks import prompt_scrape
 from tasks.origenerator_commands import Handed
 from tests.gallery_fakes import FakeGallery, a_gallery_of, kept_at
-from tests.temp_helpers import override_config, touch_video, workspace_temp_dir
+from tests.temp_helpers import ReorganizedLibrary, override_config, touch_video, workspace_temp_dir
 from util.scraped_records import ScrapedRecords
 from util.signed_in_pages import IN_USE, NO_PROFILE, SIGNED_OUT, WaitsForTheNextRun
 
@@ -29,9 +28,7 @@ def _an_original(items, source, geometry, name):
 
 
 def _a_filed_library(root, **extra):
-    return override_config(FILING=library_layout.Filing(root), LIBRARY_ROOT=root,
-                           VIDEO_LIBRARY_DIR=root / "items", METADATA_DIR=root / "metadata",
-                           ORIGENERATOR_DB_PATH=root / "gallery.db", **extra)
+    return ReorganizedLibrary(root).config(**extra)
 
 
 class TestPromptScrape(unittest.TestCase):
