@@ -1,7 +1,6 @@
 
 from __future__ import annotations
 
-import ctypes
 import logging
 import time
 from collections.abc import Callable
@@ -9,8 +8,7 @@ from enum import Enum
 
 from app_support import processes
 from app_support.one_copy import OneCopy
-from app_support.win32 import try_acquire_mutex
-from app_support.win32_loader import load_dll
+from app_support.win32 import release_mutex, try_acquire_mutex
 from PySide6.QtNetwork import QLocalServer
 from shared_ui import running_copy
 from shared_ui.running_copy import Answer
@@ -18,8 +16,6 @@ from shared_ui.running_copy import Answer
 from util import crash_log
 
 log = logging.getLogger(__name__)
-
-_kernel32 = load_dll("kernel32")
 
 _MUTEX_NAME = "EvolverTrayApp_SingleInstance"
 _PIPE_NAME = "EvolverTrayApp_ShowWindow"
@@ -105,7 +101,7 @@ class InstanceGateway:
     def let_go(self) -> None:
         self.stop_serving()
         if self._mutex_handle is not None:
-            _kernel32.CloseHandle(ctypes.c_void_p(self._mutex_handle))
+            release_mutex(self._mutex_handle)
             self._mutex_handle = None
 
     def ask(self, launch: bytes, *, until: float) -> Answer | None:
