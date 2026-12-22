@@ -16,6 +16,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from gui import run_controller, single_instance
 from gui.single_instance import Answer
 from tests.gui_support import QAPP
+from tests.temp_helpers import a_process_that_has_ended
 
 
 class TestIsFirstInstance(unittest.TestCase):
@@ -54,9 +55,7 @@ class TestIsFirstInstance(unittest.TestCase):
 
     def test_an_evolver_that_has_ended_gives_up_its_claim_though_windows_still_holds_it(self):
         mutex = _unique("EndedMutex")
-        ended = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
-                               capture_output=True, text=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        OneCopy(mutex, claim=lambda name: 1, machine=Machine(started=lambda pid: 1, me=int(ended.stdout))).claim()
+        OneCopy(mutex, claim=lambda name: 1, machine=Machine(started=lambda pid: 1, me=a_process_that_has_ended())).claim()
 
         with patch.object(single_instance, "_MUTEX_NAME", mutex), held_mutex(mutex):
             assert single_instance.InstanceGateway().claim(), (

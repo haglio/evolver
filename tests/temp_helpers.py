@@ -397,3 +397,10 @@ def request_of(overrides):
 
 
 ORIGINAL = f"{library_layout.ORIGINALS}/{NON_AI_FULL}/"
+
+
+def a_process_that_has_ended() -> int:
+    ended = subprocess.Popen([sys.executable, "-c", "pass"],
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+    ended.wait()
+    return ended.pid
