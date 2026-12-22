@@ -6,10 +6,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from app_support import library_layout
-
 import config
-from tests.temp_helpers import override_config, touch_video, workspace_temp_dir
+from tests.temp_helpers import ReorganizedLibrary, touch_video, workspace_temp_dir
 from util import run_reads, warm_gun
 from util.warm_gun import Event
 
@@ -69,8 +67,7 @@ class TestReadJournals(unittest.TestCase):
 
 @contextmanager
 def _a_reorganized_library():
-    with workspace_temp_dir() as root, override_config(
-            LIBRARY_ROOT=root, FILING=library_layout.Filing(root)):
+    with workspace_temp_dir() as root, ReorganizedLibrary(root).config():
         yield root
 
 
