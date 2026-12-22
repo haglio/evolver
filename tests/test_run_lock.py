@@ -1,23 +1,14 @@
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 import threading
 import time
 
 import pytest
 
 import config
-from tests.temp_helpers import another_process_running, workspace_temp_dir
+from tests.temp_helpers import a_process_that_has_ended, another_process_running, workspace_temp_dir
 from util import run_lock
-
-
-def a_process_that_has_ended() -> int:
-    ended = subprocess.Popen([sys.executable, "-c", "pass"],
-                             creationflags=subprocess.CREATE_NO_WINDOW)
-    ended.wait()
-    return ended.pid
 
 
 class TestTheTurn:

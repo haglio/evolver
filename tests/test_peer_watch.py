@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 from unittest.mock import MagicMock, patch
 
 from app_support.testing import stood_down, stood_down_asking
@@ -10,6 +9,7 @@ from app_support.testing import stood_down, stood_down_asking
 import config
 from gui import peer_watch
 from tests.gui_support import build_evolver_app
+from tests.temp_helpers import a_process_that_has_ended
 
 
 class _Board:
@@ -28,9 +28,7 @@ class TestIsTheBrokerUp:
         assert peer_watch.broker_tray_is_up(is_held=lambda name: False, board=_Board()) is False
 
     def test_a_tray_mutex_windows_still_holds_for_a_tray_that_has_ended_is_a_broker_that_is_gone(self):
-        ended = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
-                               capture_output=True, text=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        written_by_the_ended_tray = _Board(json.dumps({"pid": int(ended.stdout), "started": 1}).encode())
+        written_by_the_ended_tray = _Board(json.dumps({"pid": a_process_that_has_ended(), "started": 1}).encode())
 
         assert peer_watch.broker_tray_is_up(is_held=lambda name: True, board=written_by_the_ended_tray) is False, (
             "Evolver would never start the broker again while Windows held an ended tray's name")
