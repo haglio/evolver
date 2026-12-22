@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from app_support.black_margins import ShownPart
 from app_support.measured_margins import RECORD_NAME, measured_margins_in
+from app_support.testing import ffprobe_missing
 
 from tasks import fit_videos
 from tests.temp_helpers import ReorganizedLibrary, workspace_temp_dir
@@ -130,3 +131,15 @@ def test_a_measurement_the_record_could_not_take_is_left_for_a_later_run_and_the
 
         assert sorted(measurer.measured) == ["video one.mp4", "video two.mp4"]
         assert (result.measured, result.unrecorded, result.ok, result.needs_an_eye) == (2, 2, True, True)
+
+
+def test_a_video_that_gives_no_answer_is_left_for_a_later_run_and_not_recorded():
+    with workspace_temp_dir() as root:
+        lib = ReorganizedLibrary(root)
+        with lib.config(), ffprobe_missing():
+            video = lib.filed("originals", FULL, "video three.mp4")
+
+            result = fit_videos.run()
+
+            assert measured_margins_in(root).known(video) == (False, None)
+        assert (result.measured, result.deferred, result.unrecorded) == (0, 1, 0)
