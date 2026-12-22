@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from app_support import peer_watch
+from app_support.one_copy import Board, OneCopy
 from app_support.subprocess_utils import hidden_subprocess_kwargs, on_its_own_installs
 from app_support.win32 import is_mutex_held
 
@@ -17,8 +18,8 @@ BROKER_KEY = "broker"
 BROKER_TRAY_MUTEX = "Global\\OSR2Broker.Tray"
 
 
-def broker_tray_is_up(*, is_held=is_mutex_held) -> bool:
-    return is_held(BROKER_TRAY_MUTEX)
+def broker_tray_is_up(*, is_held=is_mutex_held, board: Board | None = None) -> bool:
+    return OneCopy(BROKER_TRAY_MUTEX, board=board).held_by_a_running_copy(is_held=is_held)
 
 
 # The OSR2 Broker's tray holds Global\OSR2Broker.Tray and refuses a second copy of itself, so a
