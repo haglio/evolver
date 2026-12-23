@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import ctypes
-import os
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
+
+from app_support.pcloud.own_list import read_only, where_pcloud_keeps_it
 
 
 class Upload(Enum):
@@ -22,7 +23,7 @@ class Place:
 
     @classmethod
     def on_this_computer(cls) -> Place | None:
-        database = Path(os.environ.get("LOCALAPPDATA", "")) / "pCloud" / "data.db"
+        database = where_pcloud_keeps_it()
         drive = pclouds_drive() if database.is_file() else None
         return None if drive is None else cls(database, drive)
 
@@ -67,7 +68,3 @@ def pclouds_drive() -> Path | None:
                 and label.value == _PCLOUDS_DRIVE_LABEL:
             return Path(f"{letter}:\\")
     return None
-
-
-def read_only(database: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"{database.as_uri()}?mode=ro&immutable=1", uri=True)

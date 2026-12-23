@@ -13,7 +13,7 @@ from tests.product_sources import PROJECT_ROOT, product_sources
 from tests.temp_helpers import override_config, workspace_temp_dir
 from util import origenerator_gallery
 
-_READS_PCLOUDS_OWN_DATABASE = frozenset({"tasks/pcloud_place.py", "tasks/pcloud_stuck.py"})
+_READS_PCLOUDS_OWN_DATABASE = frozenset({"tasks/pcloud_stuck.py"})
 
 
 def _connects_to_sqlite(node: ast.AST) -> bool:
