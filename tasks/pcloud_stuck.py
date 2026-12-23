@@ -12,7 +12,7 @@ from typing import Protocol
 
 from app_support import processes
 from app_support.pcloud import running
-from app_support.pcloud.own_list import GAVE_UP, read_only
+from app_support.pcloud.own_list import GAVE_UP, changes_on, read_only
 from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 from app_support.threading_utils import wait_until
 
@@ -178,13 +178,9 @@ class Pcloud(running.Pcloud):
         wait_until(lambda: _caught_up(place), interval=self._SECONDS_GIVEN_TO_SEE_A_CHANGE, sleep=sleep)
 
 
-def _working_on_something(db: sqlite3.Connection) -> bool:
-    return db.execute("select 1 from task where inprogress != ? limit 1", (GAVE_UP,)).fetchone() is not None
-
-
 def _caught_up(place: Place) -> bool:
-    with closing(read_only(place.database)) as db:
-        return not _working_on_something(db)
+    changes = changes_on(place.database)
+    return changes.listed == changes.given_up
 
 
 def _delete_through_the_drive(path: Path) -> bool:
@@ -214,10 +210,9 @@ def run(*, items: Path, place: Place | None = None, app: TheApp | None = None) -
         return result
     with closing(read_only(place.database)) as db:
         found = plan(db, drive=place.drive)
-        busy = _working_on_something(db)
     result.left = len(found.left)
     result.deleted_in_cloud = sum(_delete_through_the_drive(path) for path in found.delete_in_cloud)
-    if not found.delete_in_cloud and not busy and (found.drop or found.retry):
+    if not found.delete_in_cloud and (found.drop or found.retry) and _caught_up(place):
         with app.stopped(), closing(sqlite3.connect(place.database)) as db:
             again = plan(db, drive=place.drive)
             _take_off_the_list(db, again)
