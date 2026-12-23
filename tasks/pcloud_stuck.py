@@ -12,10 +12,11 @@ from typing import Protocol
 
 from app_support import processes
 from app_support.pcloud import running
+from app_support.pcloud.own_list import GAVE_UP, read_only
 from app_support.pcloud.places import where_pcloud_drive_shows_pcloud
 from app_support.threading_utils import wait_until
 
-from tasks.pcloud_place import THE_TOP_OF_THE_DRIVE, Place, read_only
+from tasks.pcloud_place import THE_TOP_OF_THE_DRIVE, Place
 from util.stage_result import StageResult
 
 log = logging.getLogger(__name__)
@@ -25,7 +26,6 @@ FILE_DELETION = 7
 FOLDER_DELETION = 9
 FOLDER_RENAME = 13
 FILE_RENAME = 15
-GAVE_UP = 4
 
 
 @dataclass(frozen=True)
