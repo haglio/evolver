@@ -33,7 +33,7 @@ ASKED_FOR = "it is the video asked for now"
 class EncodeSettings:
     max_runtime_hours: float = 24
     max_attempts: int = 2
-    died_partway_below: float = 0.98
+    whole_within_seconds: float = 1.0
     min_available_ram_gb: float = 8.0
     min_free_disk_gb: float = 250.0
     cooldown_minutes: int = 30

@@ -1162,6 +1162,19 @@ class TestRunSupervisesAJob(unittest.TestCase):
             assert not overrides["NONAI_SKIP_LIST"].exists()
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
 
+    def test_a_long_video_missing_its_last_ten_seconds_died_partway(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, _tmp, out = write_job(root, overrides, expected=2000.0)
+
+            stack, _mocks = probes(is_running=False, duration=1990.0)
+            with override_config(**overrides), stack:
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
+            assert not out.exists()
+            assert source.exists()
+
     def test_an_encode_that_died_partway_logs_the_last_words_its_ffmpeg_wrote(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
