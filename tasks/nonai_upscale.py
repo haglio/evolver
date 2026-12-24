@@ -239,7 +239,7 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         log.warning("pCloud gave no answer about the length of %s, so Evolver's next run checks "
                     "it again.", unanswered)
         return Conclusion(no_answer=True)
-    finished = actual and expected and actual >= settings.died_partway_below * expected
+    finished = actual and expected and actual >= expected - settings.whole_within_seconds
 
     nonai_job.stamp_encode_ended(files.cooldown)
     if finished:
