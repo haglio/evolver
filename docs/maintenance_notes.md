@@ -4,6 +4,7 @@
 
 Evolver writes Topaz output to a temporary file outside the library, under `unfinished_encodes/non_ai` in its local state folder, and moves it into the library only once the encode is whole. pCloud syncs the library, and a file it meets half written it can rename as a conflicted copy while ffmpeg is still writing it, which leaves nothing to file when the encode ends.
 
+- A non-AI video is first copied whole to an `originals` folder in there, and Topaz reads that copy, so pCloud restarting during the encode's hours cannot spoil it. The copy is deleted once the encode is over.
 - Temporary outputs are named `<stem>.partial.<uuid>`, with no video extension, so Fun Time, Nau, Genau and anything else that lists videos by extension never takes an unfinished encode for a video.
 - ffmpeg is told the container with `-f mp4`, since the name gives it nothing to infer one from.
 - Stages that scan for videos must ignore partial files. Any name holding `.partial.` is one, whatever it ends in:

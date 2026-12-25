@@ -108,7 +108,7 @@ def run(mode: RunMode | None = None, files: StageFiles | None = None,
         job = nonai_job.load_job(files.job)
         if job is None:
             job = nonai_encode.adopt_orphan(files.job)
-        nonai_encode.sweep_unfinished_encodes(keep=job.tmp if job is not None else None)
+        nonai_encode.sweep_what_encodes_left(but=job)
         request = nonai_job.load_request(files.request) if mode.take_requests else None
         if job is not None and request is not None:
             job, result.stopped = nonai_request.make_way_for(request.video, job, files)
@@ -166,26 +166,29 @@ def _what_supervision_found(supervised: Supervision, *, stopped_for_a_request: s
 
 def throttle_to_presence(*, job_file: Path | None = None,
                          settings: EncodeSettings | None = None) -> str:
-    job_file = StageFiles.configured(job=job_file).job
+    files = StageFiles.configured(job=job_file)
     settings = EncodeSettings() if settings is None else settings
     if not run_poll_and_window_lock.acquire(blocking=False):
         return ""
     try:
-        return _match_presence(job_file, settings)
+        return _match_presence(files, settings)
     finally:
         run_poll_and_window_lock.release()
 
 
-def _match_presence(job_file: Path, settings: EncodeSettings) -> str:
-    job = nonai_job.load_job(job_file)
+def _match_presence(files: StageFiles, settings: EncodeSettings) -> str:
+    job = nonai_job.load_job(files.job)
+    if job is not None and nonai_encode.is_copied(job):
+        nonai_encode.encode_the_copy_once_free(job, files, settings)
+        return ""
     if job is None or not job.is_running() or job.on_request:
         return ""
     present = nonai_encode.user_present(settings)
     if present and not job.suspended:
-        nonai_encode.suspend_job(job, job_file, because=_USER_IS_BACK)
+        nonai_encode.suspend_job(job, files.job, because=_USER_IS_BACK)
         return "suspended"
     if not present and job.suspended:
-        nonai_encode.resume_job(job, job_file, because=_COMPUTER_IS_IDLE)
+        nonai_encode.resume_job(job, files.job, because=_COMPUTER_IS_IDLE)
         return "resumed"
     return ""
 
@@ -193,29 +196,19 @@ def _match_presence(job_file: Path, settings: EncodeSettings) -> str:
 def _supervise(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings, *,
                stop: bool = False, presence_managed: bool = False) -> Supervision:
     source = job.source
+    copied = nonai_encode.is_copied(job)
+    if stop and not job.on_request and (copied or job.is_running()):
+        return Supervision(stopped=nonai_encode.stop_in_flight(
+            job, "Enhance non-AI when idle is off", files))
+    if copied:
+        nonai_encode.encode_the_copy_once_free(job, files, settings)
+        return Supervision(in_flight=queue_key(source))
     if job.is_running():
-        on_request = job.on_request
-        if stop and not on_request:
-            return Supervision(
-                stopped=nonai_encode.stop_in_flight(job, "Enhance non-AI when idle is off", files))
-        if nonai_encode.is_low_disk(settings):
-            return Supervision(
-                deferred_low_disk=True,
-                stopped=nonai_encode.stop_in_flight(
-                    job, "free disk fell below the safety floor mid-encode", files),
-            )
-        if presence_managed and not on_request and nonai_encode.user_present(settings):
-            nonai_encode.suspend_job(job, files.job, because=_USER_IS_BACK)
-            return Supervision(in_flight=queue_key(source), suspended=True,
-                               in_flight_percent=nonai_encode.percent_encoded(job))
-        if presence_managed or on_request:
-            nonai_encode.resume_job(job, files.job,
-                                    because=nonai_encode.ASKED_FOR if on_request else _COMPUTER_IS_IDLE)
-        if not nonai_encode.overran(job, settings):
-            return Supervision(in_flight=queue_key(source),
-                               in_flight_percent=nonai_encode.percent_encoded(job))
-        nonai_encode.terminate_ffmpeg(
-            job.pid, f"it exceeded the {settings.max_runtime_hours}h runtime cap")
+        goes_on = _supervise_running(job, files, settings, presence_managed=presence_managed)
+        if goes_on is not None:
+            return goes_on
+        nonai_encode.end_the_process_of(
+            job, f"it exceeded the {settings.max_runtime_hours}h runtime cap")
     conclusion = _conclude(job, files, settings)
     if conclusion.unreachable_archive or conclusion.no_answer or conclusion.waiting_for_upload:
         return Supervision(in_flight=queue_key(source),
@@ -224,6 +217,27 @@ def _supervise(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings, 
                            waiting_for_upload=conclusion.waiting_for_upload)
     nonai_job.clear_job(files.job)
     return Supervision(promoted=conclusion.promoted, failed=conclusion.failed)
+
+
+def _supervise_running(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings, *,
+                       presence_managed: bool) -> Supervision | None:
+    if nonai_encode.is_low_disk(settings):
+        return Supervision(
+            deferred_low_disk=True,
+            stopped=nonai_encode.stop_in_flight(
+                job, "free disk fell below the safety floor mid-encode", files),
+        )
+    if presence_managed and not job.on_request and nonai_encode.user_present(settings):
+        nonai_encode.suspend_job(job, files.job, because=_USER_IS_BACK)
+        return Supervision(in_flight=queue_key(job.source), suspended=True,
+                           in_flight_percent=nonai_encode.percent_encoded(job))
+    if presence_managed or job.on_request:
+        nonai_encode.resume_job(job, files.job,
+                                because=nonai_encode.ASKED_FOR if job.on_request else _COMPUTER_IS_IDLE)
+    if nonai_encode.overran(job, settings):
+        return None
+    return Supervision(in_flight=queue_key(job.source),
+                       in_flight_percent=nonai_encode.percent_encoded(job))
 
 
 def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -> Conclusion:
@@ -252,9 +266,10 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         nonai_job.save_job(files.job, job)
         return _file_away_once_uploaded(job, files)
 
-    if job.started_before(computer.started_at()) or job.started_before(pcloud_stuck.Pcloud().started_at()):
-        log.info("The computer or pCloud started again partway through enhancing %s, so it starts "
-                 "again.", source)
+    if job.started_before(computer.started_at()) or (
+            job.copying and job.started_before(pcloud_stuck.Pcloud().started_at())):
+        log.info("The computer started again partway through enhancing %s, or pCloud partway through "
+                 "copying it, so it starts again.", source)
         nonai_encode.delete_tmp(tmp)
         nonai_job.take_back_attempt(files.attempts, queue_key(source))
         return Conclusion()
