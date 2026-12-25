@@ -260,10 +260,11 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
         return Conclusion()
     nonai_encode.report_died_partway(source, actual, expected)
     nonai_encode.delete_tmp(tmp)
-    if nonai_job.attempts_of(files.attempts, queue_key(source)) >= settings.max_attempts:
-        add_to_skip_list(files.skip_list, source,
-                             f"failed {settings.max_attempts} attempts")
-        nonai_job.clear_attempts(files.attempts, queue_key(source))
+    if nonai_job.attempts_of(files.attempts, queue_key(source)) < settings.max_attempts:
+        log.info("Evolver will enhance %s again from its start.", source)
+        return Conclusion()
+    add_to_skip_list(files.skip_list, source, f"failed {settings.max_attempts} attempts")
+    nonai_job.clear_attempts(files.attempts, queue_key(source))
     return Conclusion(failed=queue_key(source))
 
 
