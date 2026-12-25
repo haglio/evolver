@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from app_support.video_names import could_be_finished, is_partial
@@ -83,18 +84,19 @@ def path_key(path: str | Path) -> str:
     return str(path).strip().lower()
 
 
-def remove_partial_files(root: Path, logger: logging.Logger, *, keep: Path | None = None) -> int:
+def remove_partial_files(root: Path, logger: logging.Logger, *, keep: Path | None = None,
+                         spent: Callable[[Path], bool] = is_partial_path) -> int:
     if not root.is_dir():
         return 0
 
     removed = 0
     for path in root.rglob("*"):
-        if path == keep or not (is_partial_path(path) and path.is_file()):
+        if path == keep or not (spent(path) and path.is_file()):
             continue
         try:
             path.unlink()
         except OSError:
-            logger.exception("Failed to delete stale partial output: %s", path)
+            logger.exception("Failed to delete stale file: %s", path)
             continue
         removed += 1
     return removed

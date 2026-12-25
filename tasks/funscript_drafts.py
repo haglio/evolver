@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import shutil
-import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,10 +13,9 @@ from pathlib import Path
 from app_support import funscript, gallery_rows, library_layout, processes
 from app_support.file_channel import write_whole
 from app_support.json_store import read_json_or_empty
-from app_support.subprocess_utils import hidden_subprocess_kwargs
 
 from tasks import vr_draft
-from util import lanes
+from util import background_program, lanes
 from util.script_library import (
     delete_script,
     is_marked_generated,
@@ -150,13 +148,6 @@ class Waiting:
         return cls(video, script_path_for_video(video))
 
 
-def launch(command: list[str], log: Path, *, popen=subprocess.Popen) -> int:
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with open(log, "w", encoding="utf-8") as errors:
-        return popen(command, stdout=subprocess.DEVNULL, stderr=errors,
-                     **hidden_subprocess_kwargs(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)).pid
-
-
 def drafting_by(goblin: Goblin) -> Callable[[int], bool]:
     def still_running(pid: int) -> bool:
         return (processes.is_running(pid)
@@ -184,7 +175,7 @@ def _now(now: float | None) -> float:
 
 
 def run(*, library: Library, goblin: Goblin, drafting: Drafting,
-        start: Callable[[list[str], Path], int] = launch,
+        start: Callable[[list[str], Path], int] = background_program.start,
         still_running: Callable[[int], bool] | None = None,
         max_items: int = DRAFTS_PER_RUN,
         now: float | None = None) -> FunscriptDraftsResult:

@@ -4,9 +4,7 @@ import json
 import logging
 import os
 import sqlite3
-import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from app_support import funscript, library_layout
@@ -420,26 +418,6 @@ def test_a_video_in_trash_gets_no_draft(library, goblin_home, tmp_path):
     result = _drafted(goblin_home, tmp_path, fake)
 
     assert (fake.started, result.waiting) == ([], 0)
-
-
-class FakePopen:
-    def __init__(self) -> None:
-        self.asked: list[tuple[list[str], dict]] = []
-
-    def __call__(self, command: list[str], **how):
-        self.asked.append((command, {**how, "stderr": Path(how["stderr"].name)}))
-        return SimpleNamespace(pid=4242)
-
-
-def test_goblinscript_starts_hidden_and_below_normal_with_its_errors_in_the_stages_log(tmp_path):
-    popen = FakePopen()
-    log = tmp_path / "state" / "funscript_drafts.log"
-
-    pid = funscript_drafts.launch(["goblin", "draft"], log, popen=popen)
-
-    (command, how), = popen.asked
-    assert (pid, command, how["stdout"], how["stderr"]) == (4242, ["goblin", "draft"], subprocess.DEVNULL, log)
-    assert how["creationflags"] == subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
 
 
 def test_a_batch_is_still_running_only_while_its_pid_is_goblinscripts_python(goblin_home):

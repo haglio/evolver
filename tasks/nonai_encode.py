@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
-import subprocess
 import sys
 import time
 from collections.abc import Callable
@@ -11,7 +9,6 @@ from pathlib import Path
 
 from app_support import live_session, processes, topaz
 from app_support.presence import seconds_since_he_was_here
-from app_support.subprocess_utils import hidden_subprocess_kwargs
 from app_support.topaz import sign_in_expired
 from app_support.video_names import partial_path
 
@@ -19,7 +16,15 @@ import config
 from tasks import local_copy
 from tasks.nonai_files import StageFiles
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, queue_key
-from util import ffprobe, geometries, nonai_job, nonai_library, provenance, system_resources
+from util import (
+    background_program,
+    ffprobe,
+    geometries,
+    nonai_job,
+    nonai_library,
+    provenance,
+    system_resources,
+)
 from util.media_files import remove_partial_files
 from util.topaz import SIGN_IN_EXPIRED
 
@@ -75,10 +80,9 @@ def sweep_what_encodes_left(*, but: nonai_job.Job | None) -> None:
     removed = remove_partial_files(_unfinished_encodes(), log, keep=but.tmp if but is not None else None)
     if removed:
         log.info("Removed %d stale partial output file(s)", removed)
-    in_use = _local_copy_of(but.source) if but is not None and not but.written else None
-    for copy in _local_copies().rglob("*"):
-        if copy.is_file() and copy != in_use and not (but is not None and but.copying):
-            _delete(copy)
+    if but is None or not but.copying:
+        in_use = _local_copy_of(but.source) if but is not None and not but.written else None
+        remove_partial_files(_local_copies(), log, keep=in_use, spent=lambda _copy: True)
 
 
 def _local_copy_of(source: Path) -> Path:
@@ -184,7 +188,7 @@ def _last_words(lines: int = 3) -> str:
     return " | ".join(said[-lines:]) or "none"
 
 
-def _delete(spent: Path) -> None:
+def delete_spent(spent: Path) -> None:
     try:
         spent.unlink(missing_ok=True)
     except OSError:
@@ -192,25 +196,16 @@ def _delete(spent: Path) -> None:
         log.exception("Could not delete %s yet.", spent)
 
 
-def delete_tmp(tmp: Path) -> None:
-    _delete(tmp)
-
-
 def launch(source: Path, tmp: Path, geometry: str) -> int:
     ffmpeg, *arguments = topaz.command(source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometry))
-    return _in_the_background([ffmpeg, *_LOG_WARNINGS_AND_PROGRESS_ONLY, *arguments], env=topaz.environment())
+    return background_program.start([ffmpeg, *_LOG_WARNINGS_AND_PROGRESS_ONLY, *arguments], _ffmpeg_log(),
+                                    env=topaz.environment())
 
 
 def _copy_to_this_computer(source: Path) -> int:
-    return _in_the_background([sys.executable, str(local_copy.__file__), str(source), str(_local_copy_of(source))],
-                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
-
-
-def _in_the_background(command: list[str], *, env: dict[str, str]) -> int:
-    with open(_ffmpeg_log(), "w", encoding="utf-8") as said:
-        return subprocess.Popen(
-            command, env=env, stdout=subprocess.DEVNULL, stderr=said,
-            **hidden_subprocess_kwargs(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)).pid
+    return background_program.start(
+        [str(Path(sys.executable).with_name("pythonw.exe")), str(local_copy.__file__),
+         str(source), str(_local_copy_of(source))], _ffmpeg_log())
 
 
 def is_copied(job: nonai_job.Job) -> bool:
@@ -277,7 +272,7 @@ def end_the_process_of(job: nonai_job.Job, reason: str) -> None:
 def stop_in_flight(job: nonai_job.Job, reason: str, files: StageFiles) -> str:
     source = job.source
     end_the_process_of(job, reason)
-    delete_tmp(job.tmp)
+    delete_spent(job.tmp)
     nonai_job.clear_attempts(files.attempts, queue_key(source))
     nonai_job.clear_job(files.job)
     log.info("Stopped the in-flight non-AI enhancement of %s; it stays queued.", source)
