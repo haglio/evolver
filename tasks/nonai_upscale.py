@@ -270,11 +270,11 @@ def _conclude(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -
             job.copying and job.started_before(pcloud_stuck.Pcloud().started_at())):
         log.info("The computer started again partway through enhancing %s, or pCloud partway through "
                  "copying it, so it starts again.", source)
-        nonai_encode.delete_tmp(tmp)
+        nonai_encode.delete_spent(tmp)
         nonai_job.take_back_attempt(files.attempts, queue_key(source))
         return Conclusion()
     nonai_encode.report_died_partway(source, actual, expected)
-    nonai_encode.delete_tmp(tmp)
+    nonai_encode.delete_spent(tmp)
     if nonai_job.attempts_of(files.attempts, queue_key(source)) < settings.max_attempts:
         log.info("Evolver will enhance %s again from its start.", source)
         return Conclusion()

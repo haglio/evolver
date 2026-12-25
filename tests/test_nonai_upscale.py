@@ -68,7 +68,7 @@ class TestRunStartsAJob(unittest.TestCase):
             assert mocks["popen"].return_value.method_calls == []
             [launch] = mocks["popen"].call_args_list
             assert launch.args[0] == [
-                sys.executable, local_copy.__file__, str(video),
+                str(Path(sys.executable).with_name("pythonw.exe")), local_copy.__file__, str(video),
                 str(local_copy_of(overrides, f"{ORIGINAL}lagoon/a.mp4"))]
 
     def test_a_copy_still_being_made_is_not_encoded_yet(self):
