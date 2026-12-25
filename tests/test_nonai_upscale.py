@@ -1145,7 +1145,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             rewrite.assert_called_once_with(tmp)
             assert out.read_bytes() == b"index in front"
 
-    def test_an_output_short_of_its_source_died_partway_and_is_retried(self):
+    def test_an_encode_that_died_partway_and_will_be_tried_again_is_no_failure_yet(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             source, tmp, out = write_job(root, overrides, expected=100.0)
@@ -1154,7 +1154,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
+            assert result.ok
             assert result.promoted == ""
             assert not out.exists()
             assert not tmp.exists()
@@ -1171,7 +1171,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
+            assert result.promoted == ""
             assert not out.exists()
             assert source.exists()
 
@@ -1250,7 +1250,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
             mocks["terminate"].assert_called_once_with(4242)
-            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
+            assert result.promoted == ""
             assert result.in_flight == ""
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
 
