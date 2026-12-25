@@ -18,10 +18,12 @@ class Job:
     @classmethod
     def started(cls, *, pid: int, source: Path | str, tmp: Path | str, out: Path | str,
                 expected_duration: float, started_at: float, provenance: dict,
-                on_request: bool = False) -> Job:
+                copying: bool = False, on_request: bool = False) -> Job:
         fields = {"pid": pid, "source": str(source), "tmp": str(tmp), "out": str(out),
                   "expected_duration": expected_duration, "started_at": started_at,
                   "provenance": provenance, "process_started": process_started(pid)}
+        if copying:
+            fields["copying"] = True
         if on_request:
             fields["on_request"] = True
         return cls(fields)
@@ -60,6 +62,15 @@ class Job:
     @property
     def provenance(self) -> dict | None:
         return self._fields.get("provenance") or None
+
+    @property
+    def copying(self) -> bool:
+        return bool(self._fields.get("copying"))
+
+    def encoding_from_now(self, *, pid: int, now: float) -> None:
+        for the_copys_own in ("copying", "suspended", "suspended_at", "suspended_seconds"):
+            self._fields.pop(the_copys_own, None)
+        self._fields.update(pid=pid, process_started=process_started(pid), started_at=now)
 
     @property
     def suspended(self) -> bool:

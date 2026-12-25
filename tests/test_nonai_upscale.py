@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 import unittest
@@ -12,20 +13,23 @@ from app_support import funscript, topaz, video_probe
 from app_support.video_names import partial_path
 
 import config
-from tasks import nonai_encode, nonai_files, nonai_upscale
+from tasks import local_copy, nonai_encode, nonai_files, nonai_upscale
 from tasks.pcloud_place import Upload
 from tests.temp_helpers import (
+    IDLE_SECONDS_AWAY,
     ORIGINAL,
     STARTED_UNDER,
     a_drive_that_is_not_there,
     ask_for,
     each_folder_on_a_drive_of_its_own,
+    local_copy_of,
     make_video,
     non_ai_enhanced,
     non_ai_originals,
     override_config,
     probes,
     request_of,
+    the_copy_finishes,
     workspace_temp_dir,
     write_job,
     write_sidecar,
@@ -45,11 +49,16 @@ from util import (
 
 
 class TestRunStartsAJob(unittest.TestCase):
-    def test_launches_detached_ffmpeg_for_the_top_candidate_and_returns_without_waiting_out_its_hours(self):
+    def _start_and_copy(self, overrides, mocks):
+        video = make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
+        nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
+        copy = the_copy_finishes(overrides, mocks, video)
+        return video, copy
+
+    def test_a_start_only_copies_the_top_candidate_to_this_computer_and_returns_without_waiting(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            non_ai = non_ai_originals(overrides)
-            video = make_video(non_ai / "lagoon" / "a.mp4")
+            video = make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
             stack, mocks = probes()
             with override_config(**overrides), stack:
@@ -57,8 +66,72 @@ class TestRunStartsAJob(unittest.TestCase):
 
             assert result.started == f"{ORIGINAL}lagoon/a.mp4"
             assert mocks["popen"].return_value.method_calls == []
+            [launch] = mocks["popen"].call_args_list
+            assert launch.args[0] == [
+                sys.executable, local_copy.__file__, str(video),
+                str(local_copy_of(overrides, f"{ORIGINAL}lagoon/a.mp4"))]
+
+    def test_a_copy_still_being_made_is_not_encoded_yet(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            stack, mocks = probes()
+            with override_config(**overrides), stack:
+                self._start_and_copy(overrides, mocks)
+                mocks["is_running"].return_value = True
+                nonai_upscale.throttle_to_presence()
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
+
+            assert result.in_flight == f"{ORIGINAL}lagoon/a.mp4"
+            assert mocks["popen"].call_count == 1
+
+    def test_the_presence_poll_starts_the_encode_as_soon_as_the_copy_is_whole(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            stack, mocks = probes()
+            with override_config(**overrides), stack:
+                _video, copy = self._start_and_copy(overrides, mocks)
+                nonai_upscale.throttle_to_presence()
+
+            assert str(copy) in mocks["popen"].call_args.args[0]
+
+    def test_a_finished_copy_waits_for_whatever_keeps_an_encode_from_starting(self):
+        for busy, reading, free_again in (
+                ("another Topaz encode", {"topaz_pids": (31337,)}, None),
+                ("low memory", {"available_ram": 2.5}, ("available_ram", 64.0)),
+                ("the user back at the computer", {"idle_seconds": 5.0}, ("idle_seconds", IDLE_SECONDS_AWAY))):
+            with self.subTest(busy), workspace_temp_dir() as root:
+                overrides = library_overrides(root)
+                source, _tmp, _out = write_job(root, overrides, copying=True, tmp_bytes=None)
+                stack, mocks = probes(**reading)
+                with override_config(**overrides), stack:
+                    the_copy_finishes(overrides, mocks, source)
+                    nonai_upscale.throttle_to_presence()
+                    result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
+
+                    assert result.in_flight == f"{ORIGINAL}lagoon/busy.mp4"
+                    mocks["popen"].assert_not_called()
+
+                    if free_again is None:
+                        mocks["running"].side_effect = list
+                    else:
+                        mocks[free_again[0]].return_value = free_again[1]
+                    nonai_upscale.throttle_to_presence()
+
+                    mocks["popen"].assert_called_once()
+
+    def test_a_finished_copy_is_encoded_from_this_computer_and_never_from_the_library(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            stack, mocks = probes()
+            with override_config(**overrides), stack:
+                video, copy = self._start_and_copy(overrides, mocks)
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
+
+            assert result.in_flight == f"{ORIGINAL}lagoon/a.mp4"
+            assert mocks["popen"].return_value.method_calls == []
             cmd = mocks["popen"].call_args.args[0]
-            assert str(video) in cmd
+            assert str(copy) in cmd
+            assert str(video) not in cmd
             assert "-an" not in cmd
             assert "aac" in cmd
             filter_arg = cmd[cmd.index("-filter_complex") + 1]
@@ -73,10 +146,9 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_the_encodes_log_gets_its_warnings_and_progress_and_no_readout_of_the_video(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
-
             stack, mocks = probes()
             with override_config(**overrides), stack:
+                self._start_and_copy(overrides, mocks)
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
             cmd = mocks["popen"].call_args.args[0]
@@ -86,10 +158,9 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_an_unfinished_encode_is_written_outside_the_library_so_pcloud_never_syncs_it_half_made(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
-
             stack, mocks = probes()
             with override_config(**overrides), stack:
+                self._start_and_copy(overrides, mocks)
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
             written_to = Path(mocks["popen"].call_args.args[0][-1])
@@ -99,10 +170,9 @@ class TestRunStartsAJob(unittest.TestCase):
     def test_the_file_an_encode_writes_until_promotion_carries_no_video_extension(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
-
             stack, mocks = probes()
             with override_config(**overrides), stack:
+                self._start_and_copy(overrides, mocks)
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
 
             job = json.loads(overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
@@ -511,12 +581,17 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
     def test_a_started_encode_writes_exactly_these_keys(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
+            video = make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
 
-            stack, _ = probes()
+            stack, mocks = probes()
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
+                copying = json.loads(
+                    overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
+                the_copy_finishes(overrides, mocks, video)
+                nonai_upscale.throttle_to_presence()
 
+            assert set(copying) == JOB_KEYS_AT_START | {"copying"}
             written = json.loads(
                 overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
             assert set(written) == JOB_KEYS_AT_START
@@ -524,12 +599,14 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
     def test_an_encode_started_on_request_adds_only_the_mark_that_says_so(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
+            video = make_video(non_ai_originals(overrides) / "lagoon" / "a.mp4")
             ask_for(overrides, f"{ORIGINAL}lagoon/a.mp4")
 
-            stack, _ = probes()
+            stack, mocks = probes()
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, take_requests=True))
+                the_copy_finishes(overrides, mocks, video)
+                nonai_upscale.throttle_to_presence()
 
             written = json.loads(
                 overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
@@ -553,6 +630,23 @@ class TestAJobFileARunningEncodeWroteIsReadBackByTheseKeys(unittest.TestCase):
             written = json.loads(
                 overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
             assert set(written) == JOB_KEYS_ON_ADOPTION
+
+    def test_an_encode_adopted_while_it_reads_a_copy_is_the_originals(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source = make_video(non_ai_originals(overrides) / "lagoon" / "busy.mp4")
+            copy = local_copy_of(overrides, f"{ORIGINAL}lagoon/busy.mp4")
+            tmp = make_video(overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "busy.partial.deadbeefcafe")
+            arguments = topaz.command(
+                copy, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometries.LANDSCAPE))
+
+            stack, _ = probes(topaz_pids=(31337,), arguments=arguments)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            written = json.loads(
+                overrides["NONAI_JOB_STATE_FILE"].read_text(encoding="utf-8"))
+            assert written["source"] == str(source)
 
     def test_suspending_and_resuming_add_no_keys_of_their_own(self):
         with workspace_temp_dir() as root:
@@ -1050,11 +1144,13 @@ class TestPortraitTargets(unittest.TestCase):
     def test_portrait_video_gets_swapped_target_edges(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
-            make_video(non_ai_originals(overrides) / "lagoon" / "tall.mp4")
+            video = make_video(non_ai_originals(overrides) / "lagoon" / "tall.mp4")
 
             stack, mocks = probes(geometry="portrait")
             with override_config(**overrides), stack:
                 nonai_upscale.run(nonai_upscale.RunMode(allow_start=True))
+                the_copy_finishes(overrides, mocks, video)
+                nonai_upscale.throttle_to_presence()
 
             cmd = mocks["popen"].call_args.args[0]
             filter_arg = cmd[cmd.index("-filter_complex") + 1]
@@ -1195,11 +1291,12 @@ class TestRunSupervisesAJob(unittest.TestCase):
             assert "the graphics card ran out of memory" in said
             assert "frame=3 " not in said
 
-    def test_an_encode_the_computer_or_pcloud_restarted_under_starts_over_without_counting_as_failed(self):
-        for restarted in ("computer_started_at", "pcloud_started_at"):
-            with self.subTest(restarted), workspace_temp_dir() as root:
+    def test_a_restart_an_encode_or_its_copy_cannot_outlive_starts_it_over_without_counting_as_failed(self):
+        for restarted, copying in (("computer_started_at", False), ("computer_started_at", True),
+                                   ("pcloud_started_at", True)):
+            with self.subTest(restarted, copying=copying), workspace_temp_dir() as root:
                 overrides = library_overrides(root)
-                source, tmp, out = write_job(root, overrides, expected=100.0,
+                source, tmp, out = write_job(root, overrides, expected=100.0, copying=copying,
                                              started_seconds_ago=10.0**9)
                 overrides["NONAI_ATTEMPTS_FILE"].write_text(
                     json.dumps({f"{ORIGINAL}lagoon/busy.mp4": 1}), encoding="utf-8")
@@ -1216,6 +1313,101 @@ class TestRunSupervisesAJob(unittest.TestCase):
                 assert source.exists()
                 assert not overrides["NONAI_JOB_STATE_FILE"].exists()
                 assert json.loads(overrides["NONAI_ATTEMPTS_FILE"].read_text(encoding="utf-8")) == {}
+
+    def test_pcloud_restarting_while_a_video_is_encoded_from_its_copy_costs_nothing(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, _tmp, out = write_job(root, overrides, started_seconds_ago=10.0**9)
+
+            stack, _mocks = probes(is_running=False, pcloud_started_at=10.0**9)
+            with override_config(**overrides), stack:
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert result.promoted == f"{ORIGINAL}lagoon/{source.name}"
+            assert out.exists()
+
+    def test_an_encode_that_dies_partway_is_a_failure_whatever_pcloud_did_meanwhile(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            write_job(root, overrides, started_seconds_ago=10.0**9)
+            overrides["NONAI_ATTEMPTS_FILE"].write_text(
+                json.dumps({f"{ORIGINAL}lagoon/busy.mp4": nonai_encode.EncodeSettings().max_attempts}),
+                encoding="utf-8")
+
+            stack, _mocks = probes(is_running=False, duration=80.0, pcloud_started_at=10.0**9)
+            with override_config(**overrides), stack, self.assertLogs("tasks", level="ERROR"):
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
+
+    def test_a_copy_that_ended_without_a_file_counts_as_a_failed_attempt(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            write_job(root, overrides, copying=True, tmp_bytes=None)
+            overrides["NONAI_ATTEMPTS_FILE"].write_text(
+                json.dumps({f"{ORIGINAL}lagoon/busy.mp4": nonai_encode.EncodeSettings().max_attempts}),
+                encoding="utf-8")
+
+            stack, mocks = probes(is_running=False, duration=None)
+            with override_config(**overrides), stack, self.assertLogs("tasks", level="ERROR"):
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
+            assert not overrides["NONAI_JOB_STATE_FILE"].exists()
+            mocks["popen"].assert_not_called()
+
+    def test_turning_enhancing_off_ends_a_copy_still_being_made(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            write_job(root, overrides, copying=True, tmp_bytes=None)
+
+            stack, mocks = probes(is_running=True, image="python.exe")
+            with override_config(**overrides), stack:
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, stop=True))
+
+            assert result.stopped == f"{ORIGINAL}lagoon/busy.mp4"
+            mocks["terminate"].assert_called_once_with(4242)
+
+    def test_turning_enhancing_off_drops_a_finished_copy_unencoded(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, _tmp, _out = write_job(root, overrides, copying=True, tmp_bytes=None)
+
+            stack, mocks = probes()
+            with override_config(**overrides), stack:
+                the_copy_finishes(overrides, mocks, source)
+                result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False, stop=True))
+
+            assert result.stopped == f"{ORIGINAL}lagoon/busy.mp4"
+            mocks["popen"].assert_not_called()
+            mocks["terminate"].assert_not_called()
+
+    def test_the_copy_being_encoded_stays_and_every_spent_one_is_deleted(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            source, _tmp, _out = write_job(root, overrides)
+            spent = make_video(local_copy_of(overrides, f"{ORIGINAL}lagoon/spent.mp4"))
+
+            stack, mocks = probes()
+            with override_config(**overrides), stack:
+                in_use = the_copy_finishes(overrides, mocks, source)
+                mocks["is_running"].return_value = True
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert in_use.exists()
+            assert not spent.exists()
+
+    def test_a_half_made_copy_is_left_to_the_program_making_it(self):
+        with workspace_temp_dir() as root:
+            overrides = library_overrides(root)
+            write_job(root, overrides, copying=True, tmp_bytes=None)
+            half_made = make_video(local_copy_of(overrides, f"{ORIGINAL}lagoon/busy.mp4.part"))
+
+            stack, _mocks = probes(is_running=True)
+            with override_config(**overrides), stack:
+                nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
+
+            assert half_made.exists()
 
     def test_a_final_failed_attempt_lands_in_the_skip_list(self):
         with workspace_temp_dir() as root:

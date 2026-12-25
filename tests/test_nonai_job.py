@@ -107,6 +107,18 @@ class TestAJobsFields(unittest.TestCase):
                                       "suspended_seconds", "provenance", "process_started"]
         assert not job.suspended
 
+    def test_an_encode_takes_over_from_its_copy_with_a_clock_and_a_process_of_its_own(self):
+        job = _started(copying=True, on_request=True)
+        job.suspend(now=1_100.0)
+
+        job.encoding_from_now(pid=5151, now=2_000.0)
+
+        assert not job.copying
+        assert not job.suspended
+        assert job.pid == 5151
+        assert job.active_runtime(now=2_060.0) == 60.0
+        assert job.on_request
+
     def test_a_record_missing_a_field_reads_as_that_fields_nothing(self):
         job = nonai_job.Job({})
 

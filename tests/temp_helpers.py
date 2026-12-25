@@ -166,6 +166,7 @@ _JOB_DEFAULTS = {
     "pid": 4242, "started_seconds_ago": 60.0, "expected": 100.0, "source": None,
     "tmp_bytes": b"partial", "suspended": False, "suspended_at": 0.0,
     "suspended_seconds": 0.0, "job_file": None, "stamp": STARTED_UNDER, "on_request": False,
+    "copying": False,
 }
 
 
@@ -198,6 +199,8 @@ def write_job(root, overrides, **given):
     }
     if options["stamp"] is not None:
         job["provenance"] = options["stamp"]
+    if options["copying"]:
+        job["copying"] = True
     if options["on_request"]:
         job["on_request"] = True
     job_file = options["job_file"] or overrides["NONAI_JOB_STATE_FILE"]
@@ -351,7 +354,7 @@ def probes(**given):
     # with a from-import is patched where it was imported.
     mocks = {
         "idle_seconds": stack.enter_context(
-            patch("tasks.nonai_encode.seconds_since_input",
+            patch("tasks.nonai_encode.seconds_since_he_was_here",
                   return_value=options["idle_seconds"])),
         "suspend": stack.enter_context(process_suspended(return_value=True)),
         "resume": stack.enter_context(process_resumed(return_value=True)),
@@ -386,6 +389,18 @@ def probes(**given):
             patch("tasks.pcloud_place.upload_of", return_value=options["upload"])),
     }
     return stack, mocks
+
+
+def local_copy_of(overrides, original: str) -> Path:
+    return overrides["NONAI_UNFINISHED_ENCODES_DIR"] / "originals" / original
+
+
+def the_copy_finishes(overrides, mocks, source: Path) -> Path:
+    copy = local_copy_of(overrides, source.relative_to(overrides["VIDEO_LIBRARY_DIR"]).as_posix())
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_bytes(source.read_bytes())
+    mocks["is_running"].return_value = False
+    return copy
 
 
 def ask_for(overrides, video):

@@ -1,19 +1,22 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from app_support import live_session, processes, topaz
+from app_support.presence import seconds_since_he_was_here
 from app_support.subprocess_utils import hidden_subprocess_kwargs
 from app_support.topaz import sign_in_expired
 from app_support.video_names import partial_path
-from app_support.win32 import seconds_since_input
 
 import config
+from tasks import local_copy
 from tasks.nonai_files import StageFiles
 from tasks.nonai_queue import QueuedVideo, add_to_skip_list, queue_key
 from util import ffprobe, geometries, nonai_job, nonai_library, provenance, system_resources
@@ -64,10 +67,28 @@ def _unfinished_encodes() -> Path:
     return config.NONAI_UNFINISHED_ENCODES_DIR
 
 
-def sweep_unfinished_encodes(*, keep: Path | None) -> None:
-    removed = remove_partial_files(_unfinished_encodes(), log, keep=keep)
+def _local_copies() -> Path:
+    return _unfinished_encodes() / "originals"
+
+
+def sweep_what_encodes_left(*, but: nonai_job.Job | None) -> None:
+    removed = remove_partial_files(_unfinished_encodes(), log, keep=but.tmp if but is not None else None)
     if removed:
         log.info("Removed %d stale partial output file(s)", removed)
+    in_use = _local_copy_of(but.source) if but is not None and not but.written else None
+    for copy in _local_copies().rglob("*"):
+        if copy.is_file() and copy != in_use and not (but is not None and but.copying):
+            _delete(copy)
+
+
+def _local_copy_of(source: Path) -> Path:
+    return _local_copies() / queue_key(source)
+
+
+def _original_of(encoded_from: Path) -> Path:
+    if not encoded_from.is_relative_to(_local_copies()):
+        return encoded_from
+    return nonai_library.filed().root / encoded_from.relative_to(_local_copies())
 
 
 def adopt_orphan(job_file: Path) -> nonai_job.Job | None:
@@ -98,7 +119,7 @@ def _parse_topaz_arguments(arguments: tuple[str, ...]) -> tuple[Path | None, Pat
         source = arguments[arguments.index("-i") + 1]
     except (ValueError, IndexError):
         return None, None
-    return Path(source), Path(arguments[-1])
+    return _original_of(Path(source)), Path(arguments[-1])
 
 
 def suspend_job(job: nonai_job.Job, job_file: Path, *, because: str) -> None:
@@ -145,7 +166,7 @@ def terminate_ffmpeg(pid: int, reason: str) -> None:
 
 def report_died_partway(source: Path, actual: float | None, expected: float | None) -> None:
     log.error("Non-AI enhancement did not complete (%s): output covers %s of expected %.1fs. "
-              "Its ffmpeg last wrote: %s",
+              "Its log ends: %s",
               source, f"{actual:.1f}s" if actual else "none", expected or 0.0,
               _last_words())
 
@@ -163,25 +184,48 @@ def _last_words(lines: int = 3) -> str:
     return " | ".join(said[-lines:]) or "none"
 
 
-def delete_tmp(tmp: Path) -> None:
+def _delete(spent: Path) -> None:
     try:
-        tmp.unlink(missing_ok=True)
+        spent.unlink(missing_ok=True)
     except OSError:
         # Windows refuses while a just-ended ffmpeg still holds the file; a later sweep takes it.
-        log.exception("Could not delete partial output %s yet.", tmp)
+        log.exception("Could not delete %s yet.", spent)
+
+
+def delete_tmp(tmp: Path) -> None:
+    _delete(tmp)
 
 
 def launch(source: Path, tmp: Path, geometry: str) -> int:
     ffmpeg, *arguments = topaz.command(source, tmp, topaz.framed(topaz.NON_AI_UPSCALE, geometry))
-    with open(_ffmpeg_log(), "w", encoding="utf-8") as ffmpeg_log:
-        proc = subprocess.Popen(
-            [ffmpeg, *_LOG_WARNINGS_AND_PROGRESS_ONLY, *arguments],
-            env=topaz.environment(),
-            stdout=subprocess.DEVNULL,
-            stderr=ffmpeg_log,
-            **hidden_subprocess_kwargs(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS),
-        )
-    return proc.pid
+    return _in_the_background([ffmpeg, *_LOG_WARNINGS_AND_PROGRESS_ONLY, *arguments], env=topaz.environment())
+
+
+def _copy_to_this_computer(source: Path) -> int:
+    return _in_the_background([sys.executable, str(local_copy.__file__), str(source), str(_local_copy_of(source))],
+                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+
+
+def _in_the_background(command: list[str], *, env: dict[str, str]) -> int:
+    with open(_ffmpeg_log(), "w", encoding="utf-8") as said:
+        return subprocess.Popen(
+            command, env=env, stdout=subprocess.DEVNULL, stderr=said,
+            **hidden_subprocess_kwargs(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)).pid
+
+
+def is_copied(job: nonai_job.Job) -> bool:
+    return job.copying and not job.is_running() and _local_copy_of(job.source).is_file()
+
+
+def encode_the_copy_once_free(job: nonai_job.Job, files: StageFiles, settings: EncodeSettings) -> None:
+    if computer_busy_reason(files.cooldown, settings, asked_for=job.on_request):
+        return
+    copy = _local_copy_of(job.source)
+    pid = launch(copy, job.tmp, ffprobe.geometry_of(copy))
+    job.encoding_from_now(pid=pid, now=time.time())
+    nonai_job.save_job(files.job, job)
+    log.info("Started detached non-AI enhancement (pid %d%s): %s -> %s",
+             pid, ", asked for" if job.on_request else "", job.source, job.out)
 
 
 def waits_for_pcloud(source: Path) -> StartAttempt:
@@ -206,16 +250,15 @@ def start(queued_video: QueuedVideo, files: StageFiles, *, on_request: bool = Fa
     tmp = partial_path(_unfinished_encodes(), source.stem)
     tmp.parent.mkdir(parents=True, exist_ok=True)
     nonai_job.bump_attempts(files.attempts, queue_key(source))
-    pid = launch(source, tmp, geometry)
+    pid = _copy_to_this_computer(source)
     job = nonai_job.Job.started(
         pid=pid, source=source, tmp=tmp, out=out, expected_duration=expected_duration,
         started_at=time.time(),
         provenance=provenance.by_evolver(method=topaz.NON_AI_UPSCALE.name,
                                          method_version=topaz.NON_AI_UPSCALE.version),
-        on_request=on_request)
+        copying=True, on_request=on_request)
     nonai_job.save_job(files.job, job)
-    log.info("Started detached non-AI enhancement (pid %d%s): %s -> %s",
-             pid, ", asked for" if on_request else "", source, out)
+    log.info("Copying %s to this computer (pid %d), to enhance it from there.", source, pid)
     return True
 
 
@@ -224,9 +267,16 @@ def _output_path(source: Path) -> Path:
     return folder / f"{source.stem}{config.NONAI_OUTPUT_SUFFIX}.mp4"
 
 
+def end_the_process_of(job: nonai_job.Job, reason: str) -> None:
+    if not job.copying:
+        terminate_ffmpeg(job.pid, reason)
+    elif job.is_running():
+        processes.terminate(job.pid)
+
+
 def stop_in_flight(job: nonai_job.Job, reason: str, files: StageFiles) -> str:
     source = job.source
-    terminate_ffmpeg(job.pid, reason)
+    end_the_process_of(job, reason)
     delete_tmp(job.tmp)
     nonai_job.clear_attempts(files.attempts, queue_key(source))
     nonai_job.clear_job(files.job)
@@ -266,7 +316,7 @@ def user_present(settings: EncodeSettings, *, idle_seconds=None,
     if session_is_live():
         return True
     try:
-        idle = (idle_seconds or seconds_since_input)()
+        idle = (idle_seconds or seconds_since_he_was_here)()
     except OSError:
         return True
     return idle < settings.reading_pause_seconds
