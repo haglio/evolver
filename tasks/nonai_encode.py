@@ -40,7 +40,7 @@ ASKED_FOR = "it is the video asked for now"
 @dataclass(frozen=True)
 class EncodeSettings:
     max_runtime_hours: float = 24
-    max_attempts: int = 3
+    max_attempts: int = 2
     whole_within_seconds: float = 1.0
     min_available_ram_gb: float = 8.0
     min_free_disk_gb: float = 250.0

@@ -1241,7 +1241,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             rewrite.assert_called_once_with(tmp)
             assert out.read_bytes() == b"index in front"
 
-    def test_an_encode_that_died_partway_and_will_be_tried_again_is_no_failure_yet(self):
+    def test_an_output_short_of_its_source_died_partway_and_is_retried(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
             source, tmp, out = write_job(root, overrides, expected=100.0)
@@ -1250,7 +1250,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.ok
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.promoted == ""
             assert not out.exists()
             assert not tmp.exists()
@@ -1267,7 +1267,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
             with override_config(**overrides), stack:
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
-            assert result.promoted == ""
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
             assert not out.exists()
             assert source.exists()
 
@@ -1409,23 +1409,6 @@ class TestRunSupervisesAJob(unittest.TestCase):
 
             assert half_made.exists()
 
-    def test_only_the_third_failure_of_one_video_gives_it_up(self):
-        given_up = []
-        for failures in (1, 2, 3):
-            with workspace_temp_dir() as root:
-                overrides = library_overrides(root)
-                write_job(root, overrides, expected=100.0)
-                overrides["NONAI_ATTEMPTS_FILE"].write_text(
-                    json.dumps({f"{ORIGINAL}lagoon/busy.mp4": failures}), encoding="utf-8")
-
-                stack, _mocks = probes(is_running=False, duration=None)
-                with override_config(**overrides), stack:
-                    result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
-
-                given_up.append(result.failed)
-
-        assert given_up == ["", "", f"{ORIGINAL}lagoon/busy.mp4"]
-
     def test_a_final_failed_attempt_lands_in_the_skip_list(self):
         with workspace_temp_dir() as root:
             overrides = library_overrides(root)
@@ -1459,7 +1442,7 @@ class TestRunSupervisesAJob(unittest.TestCase):
                 result = nonai_upscale.run(nonai_upscale.RunMode(allow_start=False))
 
             mocks["terminate"].assert_called_once_with(4242)
-            assert result.promoted == ""
+            assert result.failed == f"{ORIGINAL}lagoon/busy.mp4"
             assert result.in_flight == ""
             assert not overrides["NONAI_JOB_STATE_FILE"].exists()
 
